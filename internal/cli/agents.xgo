@@ -10,18 +10,20 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
-// ApplyOptions 是写入 agent 配置的统一入参。
+// ApplyOptions is the shared input for writing agent config.
 type ApplyOptions struct {
 	GatewayURL string
 	APIKey     string
-	Model      string // 空或 "auto" 表示智能选型
+	Model      string // empty or "auto" means smart selection
 	MaxContext int
 	DryRun     bool
 }
 
-// ApplyResult 描述一次配置写入的结果，供 TUI/CLI 展示与 --dry-run 预览。
+// ApplyResult describes the result of one config write, for TUI/CLI display and --dry-run previews.
 type ApplyResult struct {
 	Path    string
 	Changes []string
@@ -41,7 +43,7 @@ type Agent struct {
 
 func (a Agent) Alias(opts ApplyOptions) string {
 	if opts.Model == "" || opts.Model == "auto" {
-		return "xylem-v1" // 网关对未知模型名走智能选型
+		return "xylem-v1" // the gateway uses smart selection for unknown model names
 	}
 	return opts.Model
 }
@@ -165,14 +167,14 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	if opts.APIKey != "" {
 		set("ANTHROPIC_AUTH_TOKEN", opts.APIKey)
 	}
-	// 会话使用 Claude Code 认识的模型 ID，实际发给网关的是别名，避免 unrecognized_model 警告
+	// The session uses a model ID Claude Code recognizes; the gateway receives the alias, avoiding unrecognized_model warnings
 	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 	if opts.MaxContext > 0 {
 		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
 	}
 	if old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
-		delete(env, "ANTHROPIC_API_KEY") // 空 key 会让 claude 判定未登录
-		changes = append(changes, "env.ANTHROPIC_API_KEY: 删除空值")
+		delete(env, "ANTHROPIC_API_KEY") // an empty key makes claude treat the session as logged out
+		changes = append(changes, i18n.T("codex.env_removed"))
 	}
 	d["env"] = env
 
@@ -193,7 +195,7 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 	out = append(out, '\n')
 
-	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: `claude -p "只回复两个字：收到"`}
+	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: i18n.T("verify.claude")}
 	if opts.DryRun {
 		return res, nil
 	}
@@ -261,7 +263,7 @@ func tomlValue(line string) string {
 	return strings.Trim(strings.TrimSpace(line[i+1:]), `'"`)
 }
 
-// setTopLevel 在第一个 section 之前设置/替换顶层键。
+// setTopLevel sets/replaces a top-level key before the first section.
 func setTopLevel(lines []string, key, value string) []string {
 	re := topLevelRe(key)
 	out := []string{}
@@ -280,7 +282,7 @@ func setTopLevel(lines []string, key, value string) []string {
 	return append(out, "${key} = '${value}'")
 }
 
-// removeSection 删除某个 [section] 到下一个 section 之间的内容。
+// removeSection deletes the content between a [section] and the next section.
 func removeSection(lines []string, section string) ([]string, bool) {
 	out := []string{}
 	skip := false
@@ -316,9 +318,9 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	base := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
 	lines, had := removeSection(lines, "model_providers.xylem")
 	if had {
-		changes = append(changes, "[model_providers.xylem] 已更新")
+		changes = append(changes, i18n.T("codex.section_updated"))
 	} else {
-		changes = append(changes, "[model_providers.xylem] 已新增")
+		changes = append(changes, i18n.T("codex.section_added"))
 	}
 	block := []string{
 		"[model_providers.xylem]",
@@ -330,7 +332,7 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	if opts.APIKey != "" {
 		block = append(block, "experimental_bearer_token = '${opts.APIKey}'")
 	}
-	// 去掉文件末尾多余空行后追加
+	// trim trailing blank lines, then append
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
 		lines = lines[:len(lines)-1]
 	}
@@ -341,7 +343,7 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 		"base_url = ${base}")
 
 	out := strings.Join(lines, "\n") + "\n"
-	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: `codex exec "只回复两个字：收到"`}
+	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: i18n.T("verify.codex")}
 	if opts.DryRun {
 		return res, nil
 	}
@@ -357,8 +359,8 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	return res, nil
 }
 
-// stopStaleAppServer 在写入配置后停掉早于配置修改的 codex app-server：
-// 常驻进程缓存旧 provider 列表，TUI 会报 "model provider is no longer configured"。
+// stopStaleAppServer stops a codex app-server older than the config write after writing config:
+// the long-running process caches the old provider list, so the TUI reports "model provider is no longer configured".
 func stopStaleAppServer(cfgPath string) string {
 	pidPath := filepath.Join(filepath.Dir(cfgPath), "app-server-daemon", "daemon.pid")
 	st, err := os.Stat(pidPath)
@@ -386,17 +388,17 @@ func stopStaleAppServer(cfgPath string) string {
 	if err := p.Signal(syscall.SIGTERM); err != nil {
 		return ""
 	}
-	return "已停掉旧 codex app-server (pid ${v.PID}) 以便加载新配置"
+	return i18n.Tf("codex.stopped_appserver", v.PID)
 }
 
 func Agents() []Agent {
 	return []Agent{
 		{
-			ID: "claude", Name: "Claude Code", Desc: "Anthropic 协议 · /v1/messages",
+			ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"),
 			Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath,
 		},
 		{
-			ID: "codex", Name: "Codex CLI", Desc: "OpenAI Responses 协议 · /v1/responses",
+			ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"),
 			Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath,
 		},
 	}

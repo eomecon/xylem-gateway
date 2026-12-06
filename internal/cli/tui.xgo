@@ -6,6 +6,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
 var (
@@ -154,7 +156,7 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "enter":
 				m.key = strings.TrimSpace(m.keyBuf)
 				m.gw.APIKey = m.key
-				m.keyFrom = "手动输入"
+				m.keyFrom = i18n.T("common.manual")
 				m.st = stLoading
 				return m, loadCmd(m.gw)
 			case "backspace":
@@ -228,17 +230,17 @@ func (m *tui) header() string {
 	line := stTitle.Render("XYLEM") + stDim.Render("  ·  gateway onboarding")
 	status := stDim.Render(m.gw.BaseURL + "  ")
 	if m.st == stLoading {
-		status += stWarn.Render("连接中…")
+		status += stWarn.Render(i18n.T("tui.connecting"))
 	} else if m.st == stFailed && m.err != nil {
-		status += stBad.Render("不可用")
+		status += stBad.Render(i18n.T("tui.unavailable"))
 	} else {
-		status += stOK.Render("● 在线")
+		status += stOK.Render(i18n.T("tui.online"))
 	}
-	keyInfo := stDim.Render("平台 key: ")
+	keyInfo := stDim.Render(i18n.T("tui.key"))
 	if m.key == "" {
-		keyInfo += stWarn.Render("未配置")
+		keyInfo += stWarn.Render(i18n.T("common.not_set"))
 	} else {
-		keyInfo += stOK.Render("已配置") + stDim.Render(" ("+m.keyFrom+")")
+		keyInfo += stOK.Render(i18n.T("common.configured")) + stDim.Render(" ("+m.keyFrom+")")
 	}
 	return line + "\n" + status + "\n" + keyInfo
 }
@@ -250,29 +252,29 @@ func (m *tui) View() string {
 
 	switch m.st {
 	case stLoading:
-		b.WriteString(stDim.Render("正在读取网关状态与模型…"))
+		b.WriteString(stDim.Render(i18n.T("tui.loading")))
 
 	case stNeedKey:
-		b.WriteString(stWarn.Render("网关需要平台 key") + "\n\n")
+		b.WriteString(stWarn.Render(i18n.T("tui.need_key")) + "\n\n")
 		if m.err != nil {
 			b.WriteString(stBad.Render(m.err.Error()) + "\n\n")
 		}
 		shown := strings.Repeat("•", len(m.keyBuf))
 		b.WriteString(stText.Render("key: ") + shown + stSel.Render("▌") + "\n\n")
-		b.WriteString(stDim.Render("输入后回车确认 · Ctrl+C 退出"))
+		b.WriteString(stDim.Render(i18n.T("tui.key_hint")))
 
 	case stAgent:
-		b.WriteString(stSel.Render("① 选择 Agent") + "\n\n")
+		b.WriteString(stSel.Render(i18n.T("tui.step_agent")) + "\n\n")
 		for i, a := range m.agents {
 			ver, installed := a.Detect()
 			state := stOK.Render("✓ " + strings.TrimSpace(ver))
 			if !installed {
-				state = stBad.Render("✗ 未安装")
+				state = stBad.Render(i18n.T("agents.mark_missing"))
 			}
 			curModel, _ := a.Current()
 			cur := ""
 			if curModel != "" {
-				cur = stDim.Render("  当前: " + curModel)
+				cur = stDim.Render(i18n.T("tui.current") + curModel)
 			}
 			row := fmt.Sprintf("%-14s %-22s %s%s", a.Name, a.Desc, state, cur)
 			if i == m.aIdx {
@@ -281,12 +283,12 @@ func (m *tui) View() string {
 				b.WriteString("  " + stDim.Render(row) + "\n")
 			}
 		}
-		b.WriteString("\n" + stDim.Render("↑/↓ 选择 · Enter 下一步 · q 退出"))
+		b.WriteString("\n" + stDim.Render(i18n.T("tui.nav_agent")))
 
 	case stModel:
-		b.WriteString(stSel.Render("② 选择模型") + stDim.Render("   →  "+m.agents[m.aIdx].Name) + "\n\n")
+		b.WriteString(stSel.Render(i18n.T("tui.step_model")) + stDim.Render("   →  "+m.agents[m.aIdx].Name) + "\n\n")
 		rows := []string{}
-		autoLabel := "auto · 智能选型（质量/成本/延迟）"
+		autoLabel := i18n.T("tui.auto_label")
 		rows = append(rows, autoLabel)
 		for _, mo := range m.models {
 			label := fmt.Sprintf("%-34s q%.2f c%.4f %dms", mo.Ref(), mo.Quality, mo.Cost, mo.LatencyMs)
@@ -303,45 +305,45 @@ func (m *tui) View() string {
 				b.WriteString("  " + stText.Render(rows[i]) + "\n")
 			}
 		}
-		b.WriteString("\n" + stDim.Render("↑/↓ 选择 · Enter 下一步 · Esc 返回"))
+		b.WriteString("\n" + stDim.Render(i18n.T("tui.nav_model")))
 
 	case stConfirm:
 		a := m.agents[m.aIdx]
-		b.WriteString(stSel.Render("③ 确认写入") + "\n\n")
+		b.WriteString(stSel.Render(i18n.T("tui.step_confirm")) + "\n\n")
 		modelLabel := m.alias()
 		if m.mIdx == 0 {
-			modelLabel = "auto（网关智能选型，别名 xylem-v1）"
+			modelLabel = i18n.T("tui.confirm_auto")
 		}
 		b.WriteString(stText.Render("Agent : ") + a.Name + "\n")
-		b.WriteString(stText.Render("模型  : ") + modelLabel + "\n")
-		b.WriteString(stText.Render("网关  : ") + m.gw.BaseURL + "\n")
-		b.WriteString(stText.Render("文件  : ") + a.ConfigAt() + "\n")
+		b.WriteString(stText.Render(i18n.T("tui.field_model")) + modelLabel + "\n")
+		b.WriteString(stText.Render(i18n.T("tui.field_gateway")) + m.gw.BaseURL + "\n")
+		b.WriteString(stText.Render(i18n.T("tui.field_file")) + a.ConfigAt() + "\n")
 		if m.maxCtx > 0 {
-			b.WriteString(stText.Render("上下文: ") + "${m.maxCtx} tokens（用于告知 agent 真实窗口）" + "\n")
+			b.WriteString(stText.Render(i18n.T("tui.field_context")) + i18n.Tf("tui.confirm_ctx", m.maxCtx) + "\n")
 		}
-		b.WriteString("\n" + stWarn.Render("将修改上述文件（自动备份 .bak-时间戳）") + "\n\n")
-		b.WriteString(stDim.Render("Enter 写入 · Esc 返回"))
+		b.WriteString("\n" + stWarn.Render(i18n.T("tui.confirm_warn")) + "\n\n")
+		b.WriteString(stDim.Render(i18n.T("tui.confirm_hint")))
 
 	case stApplying:
-		b.WriteString(stDim.Render("正在写入配置…"))
+		b.WriteString(stDim.Render(i18n.T("tui.writing")))
 
 	case stDone:
-		b.WriteString(stOK.Render("✓ 已写入") + "\n\n")
+		b.WriteString(stOK.Render(i18n.T("tui.done")) + "\n\n")
 		if m.res != nil {
-			b.WriteString(stText.Render("文件: ") + m.res.Path + "\n\n")
+			b.WriteString(stText.Render(i18n.T("tui.file")) + m.res.Path + "\n\n")
 			for _, c := range m.res.Changes {
 				b.WriteString(stDim.Render("  · ") + stText.Render(c) + "\n")
 			}
-			b.WriteString("\n" + stText.Render("验证: ") + stSel.Render(m.res.Verify) + "\n")
+			b.WriteString("\n" + stText.Render(i18n.T("tui.verify")) + stSel.Render(m.res.Verify) + "\n")
 		}
-		b.WriteString("\n" + stDim.Render("Enter 退出"))
+		b.WriteString("\n" + stDim.Render(i18n.T("tui.enter_exit")))
 
 	case stFailed:
-		b.WriteString(stBad.Render("✗ 操作失败") + "\n\n")
+		b.WriteString(stBad.Render(i18n.T("tui.failed")) + "\n\n")
 		if m.err != nil {
 			b.WriteString(stText.Render(m.err.Error()) + "\n")
 		}
-		b.WriteString("\n" + stDim.Render("Enter 退出 · 也可用 xylem status 排查"))
+		b.WriteString("\n" + stDim.Render(i18n.T("tui.failed_hint")))
 	}
 
 	return stBox.Render(b.String()) + "\n"

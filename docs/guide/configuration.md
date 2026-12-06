@@ -42,6 +42,7 @@
 | 字段 | 说明 |
 |---|---|
 | `api_key` | 客户端访问网关用的 key；留空则不校验推理入口 |
+| `language` | 界面语言 `zh` / `en`；留空则跟随系统 |
 | `providers[]` | 厂商列表 |
 | `routing` | 选型策略 |
 
@@ -66,6 +67,12 @@
 | `quality` / `cost` / `latency_ms` | 选型权重，0–1 / 相对成本 / 毫秒 |
 | `max_context` | 上下文窗口，供 `auto` 过滤 |
 | `enabled` | 缺省启用，`false` 停用 |
+
+## 语言
+
+- 解析顺序：`--lang` > `XYLEM_LANG` > 配置里的 `language` > 系统语言（`LC_ALL` / `LC_MESSAGES` / `LANG`）
+- 系统语言不是中文时使用英文
+- `xylem lang <zh|en>` 会把选择写回本文件；控制台右上角的切换按钮同样写入
 
 ## 密钥处理
 

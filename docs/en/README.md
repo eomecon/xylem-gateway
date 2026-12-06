@@ -21,6 +21,7 @@ know one address and vendor keys never leave your machine.
 - **Observable**: records whether each request arrived, which model it hit, which client sent it, and how long it took
 - **Operable**: a web console for vendors, models and routing; both vendors and models can be disabled individually
 - **Single binary**: `xylem` is both gateway and CLI; static assets are embedded, no runtime dependencies
+- **Bilingual**: CLI, console and logs support Chinese / English, following the system locale by default
 
 Listens on `:10178` by default, console at `http://127.0.0.1:10178/ui/`.
 

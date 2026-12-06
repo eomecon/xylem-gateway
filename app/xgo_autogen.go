@@ -5,7 +5,9 @@ package main
 import (
 	"fmt"
 	"github.com/eomecon/xylem-gateway/internal/cli"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/httpapi"
+	"github.com/eomecon/xylem-gateway/internal/i18n"
 	"github.com/goplus/cobra"
 	"github.com/goplus/yap"
 	"os"
@@ -102,87 +104,148 @@ func (this *AppV2) Main() {
 	_xgo_obj15 := &put_api_config{AppV2: this}
 	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15)
 }
-//line app/commands.xgo:12:1
+//line app/commands.xgo:14:1
 // newRootCmd 组装 xylem 的子命令树。
 // 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
 //
 //	xylem            打印帮助
-//	xylem tui        打开 TUI（选择 Agent 与模型）
 //	xylem serve      启动网关
+//	xylem tui        打开 TUI（选择 Agent 与模型）
 //	xylem status     查看网关与各 Agent 状态
 //	xylem setup      非交互写入 Agent 配置
+//	xylem lang       查看 / 设置语言
 func newRootCmd() *cobra.Command {
-//line app/commands.xgo:21:1
-	root := &cobra.Command{Use: "xylem", Short: "Xylem Gateway：AI 路由网关 + Agent 接入工具", Long: `Xylem Gateway 单二进制工具。
-
-  网关:  xylem serve [--addr :10178]
-  接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]
-  查看:  xylem status / xylem agents
-  交互:  xylem tui（选择 Agent 与模型）`, SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:32:1
+//line app/commands.xgo:24:1
+	root := &cobra.Command{Use: "xylem", Short: i18n.T("cmd.short"), Long: i18n.T("cmd.long"), SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:30:1
 		return cmd.Help()
 	}}
-//line app/commands.xgo:36:1
-	var addr string
+//line app/commands.xgo:33:1
+	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
+//line app/commands.xgo:34:1
+		lang, _ := cmd.Flags().GetString("lang")
+//line app/commands.xgo:35:1
+		cli.InitLanguage(lang)
 //line app/commands.xgo:37:1
-	serve := &cobra.Command{Use: "serve", Short: "启动网关（默认监听 :10178）", RunE: func(cmd *cobra.Command, args []string) error {
+		root.Short = i18n.T("cmd.short")
+//line app/commands.xgo:38:1
+		root.Long = i18n.T("cmd.long")
+//line app/commands.xgo:165:1
+		refreshCommands(root)
+	}
+//line app/commands.xgo:41:1
+	root.PersistentFlags().String("lang", "", i18n.T("cmd.flag_lang"))
+//line app/commands.xgo:43:1
+	var addr string
+//line app/commands.xgo:44:1
+	serve := &cobra.Command{Use: "serve", Short: i18n.T("cmd.serve.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:48:1
+		if core.MigrateLegacyConfig() != "" {
+//line app/commands.xgo:49:1
+			fmt.Println(i18n.Tf("log.migrated", core.DefaultRegistryPath()))
+		}
 //line app/serve_gen.xgo:30:1
 		return serveApp(addr)
 	}}
-//line app/commands.xgo:44:1
-	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
-//line app/commands.xgo:45:1
+//line app/commands.xgo:54:1
+	serve.Flags().StringVar(&addr, "addr", ":10178", i18n.T("cmd.serve.addr"))
+//line app/commands.xgo:55:1
 	root.AddCommand(serve)
-//line app/commands.xgo:47:1
-	root.AddCommand(&cobra.Command{Use: "tui", Short: "交互式界面：选择 Agent 与模型并写入配置", RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:51:1
+//line app/commands.xgo:57:1
+	root.AddCommand(&cobra.Command{Use: "tui", Short: i18n.T("cmd.tui.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:61:1
 		return cli.RunTUI()
 	}})
-//line app/commands.xgo:55:1
-	setup := &cobra.Command{Use: "setup", Short: "写入 Agent 配置（Claude Code / Codex CLI）", DisableFlagParsing: true, RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:60:1
+//line app/commands.xgo:65:1
+	setup := &cobra.Command{Use: "setup", Short: i18n.T("cmd.setup.short"), DisableFlagParsing: true, RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:70:1
 		if
-//line app/commands.xgo:60:1
+//line app/commands.xgo:70:1
 		code := cli.RunSetup(args); code != 0 {
-//line app/commands.xgo:61:1
+//line app/commands.xgo:71:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:63:1
+//line app/commands.xgo:73:1
 		return nil
 	}}
-//line app/commands.xgo:66:1
+//line app/commands.xgo:76:1
 	root.AddCommand(setup)
-//line app/commands.xgo:68:1
-	root.AddCommand(&cobra.Command{Use: "status", Short: "查看网关状态、可用模型与各 Agent 当前配置", RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:72:1
+//line app/commands.xgo:78:1
+	root.AddCommand(&cobra.Command{Use: "status", Short: i18n.T("cmd.status.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:82:1
 		if
-//line app/commands.xgo:72:1
+//line app/commands.xgo:82:1
 		code := cli.RunStatus(); code != 0 {
-//line app/commands.xgo:73:1
+//line app/commands.xgo:83:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:75:1
-		return nil
-	}})
-//line app/commands.xgo:79:1
-	root.AddCommand(&cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: "列出支持的 Agent 与安装检测结果", RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:84:1
-		if
-//line app/commands.xgo:84:1
-		code := cli.RunAgents(); code != 0 {
 //line app/commands.xgo:85:1
-			os.Exit(code)
-		}
-//line app/commands.xgo:87:1
 		return nil
 	}})
-//line app/commands.xgo:91:1
-	root.AddCommand(&cobra.Command{Use: "version", Short: "打印版本号", Run: func(cmd *cobra.Command, args []string) {
+//line app/commands.xgo:89:1
+	root.AddCommand(&cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: i18n.T("cmd.agents.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:94:1
+		if
+//line app/commands.xgo:94:1
+		code := cli.RunAgents(); code != 0 {
 //line app/commands.xgo:95:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:97:1
+		return nil
+	}})
+//line app/commands.xgo:101:1
+	root.AddCommand(&cobra.Command{Use: "lang [zh|en]", Short: i18n.T("cmd.lang.short"), Long: i18n.T("cmd.lang.use"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:106:1
+		if
+//line app/commands.xgo:106:1
+		code := cli.RunLang(args); code != 0 {
+//line app/commands.xgo:107:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:109:1
+		return nil
+	}})
+//line app/commands.xgo:113:1
+	root.AddCommand(&cobra.Command{Use: "version", Short: i18n.T("cmd.version.short"), Run: func(cmd *cobra.Command, args []string) {
+//line app/commands.xgo:117:1
 		fmt.Println("xylem " + cli.Version())
 	}})
-//line app/commands.xgo:99:1
+//line app/commands.xgo:121:1
 	return root
+}
+//line app/commands.xgo:148:1
+// refreshCommands 按当前语言刷新子命令的说明文字。
+func refreshCommands(root *cobra.Command) {
+//line app/commands.xgo:150:1
+	keys := map[string]string{"serve": "cmd.serve.short", "tui": "cmd.tui.short", "setup": "cmd.setup.short", "status": "cmd.status.short", "agents": "cmd.agents.short", "lang": "cmd.lang.short", "version": "cmd.version.short"}
+	for
+//line app/commands.xgo:159:1
+	_, c := range root.Commands() {
+//line app/commands.xgo:160:1
+		if
+//line app/commands.xgo:160:1
+		k, ok := keys[c.Name()]; ok {
+//line app/commands.xgo:161:1
+			c.Short = i18n.T(k)
+		}
+	}
+//line app/commands.xgo:164:1
+	root.PersistentFlags().Lookup("lang").Usage = i18n.T("cmd.flag_lang")
+	for
+//line app/commands.xgo:165:1
+	_, c := range root.Commands() {
+//line app/commands.xgo:166:1
+		if c.Name() == "serve" {
+//line app/commands.xgo:167:1
+			if
+//line app/commands.xgo:167:1
+			f := c.Flags().Lookup("addr"); f != nil {
+//line app/commands.xgo:168:1
+				f.Usage = i18n.T("cmd.serve.addr")
+			}
+		}
+	}
 }
 //line app/serve_gen.xgo:8:1
 // serveApp 启动 yap 应用（handler 列表由 routes/routes.json 生成）
@@ -452,13 +515,42 @@ func (this *handle_ui_) Classclone() yap.HandlerProto {
 //line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
-//line app/commands.xgo:102:1
+//line app/commands.xgo:124:1
 func main() {
-//line app/commands.xgo:103:1
+//line app/commands.xgo:134:1
+	preparseLang(os.Args)
+//line app/commands.xgo:127:1
 	if
-//line app/commands.xgo:103:1
+//line app/commands.xgo:127:1
 	err := newRootCmd().Execute(); err != nil {
-//line app/commands.xgo:104:1
+//line app/commands.xgo:128:1
 		os.Exit(1)
+	}
+}
+//line app/commands.xgo:132:1
+// preparseLang 在 cobra 解析前扫描 --lang，使 Short/Long 与 flag 帮助都用正确语言。
+func preparseLang(argv []string) {
+//line app/commands.xgo:134:1
+	for
+//line app/commands.xgo:134:1
+	i := 0; i < len(argv);
+//line app/commands.xgo:134:1
+	i++ {
+//line app/commands.xgo:135:1
+		if argv[i] == "--lang" && i+1 < len(argv) {
+//line app/commands.xgo:136:1
+			if cli.InitLanguage(argv[i+1]) != "" {
+//line app/commands.xgo:137:1
+				return
+			}
+		}
+//line app/commands.xgo:140:1
+		if len(argv[i]) > 7 && argv[i][:7] == "--lang=" {
+//line app/commands.xgo:141:1
+			if cli.InitLanguage(argv[i][7:]) != "" {
+//line app/commands.xgo:142:1
+				return
+			}
+		}
 	}
 }

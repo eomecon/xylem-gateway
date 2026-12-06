@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
-// ModelInfo 对应网关 GET /v1/models 的元素。
+// ModelInfo is an element of the gateway's GET /v1/models response.
 type ModelInfo struct {
 	Provider   string  `json:"provider"`
 	Name       string  `json:"name"`
@@ -54,12 +56,12 @@ func (g *Gateway) Health() error {
 	}
 	resp, err := g.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("无法连接网关 %s：%w", g.BaseURL, err)
+		return fmt.Errorf(i18n.T("gw.connect_failed"), g.BaseURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("网关健康检查失败 %d：%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return fmt.Errorf(i18n.T("gw.health_failed"), resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
 }
@@ -76,7 +78,7 @@ func (g *Gateway) Models() ([]ModelInfo, error) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("读取模型失败 %d：%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf(i18n.T("gw.models_failed"), resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	var out []ModelInfo
 	if err := json.Unmarshal(body, &out); err != nil {
@@ -85,7 +87,7 @@ func (g *Gateway) Models() ([]ModelInfo, error) {
 	return out, nil
 }
 
-// MaxContext 返回启用模型中最大的上下文窗口，用于告诉 agent 真实窗口。
+// MaxContext returns the largest context window among enabled models, used to tell the agent the real window.
 func (g *Gateway) MaxContext(models []ModelInfo) int {
 	max := 0
 	for _, m := range models {
@@ -99,7 +101,7 @@ func (g *Gateway) MaxContext(models []ModelInfo) int {
 	return max
 }
 
-// ---- 网关地址 / 平台 key 解析 ----
+// ---- gateway URL / platform key resolution ----
 
 func DefaultGatewayURL() string {
 	if v := strings.TrimSpace(os.Getenv("XYLEM_GATEWAY_URL")); v != "" {
@@ -113,7 +115,7 @@ func configCandidates() []string {
 	if v := strings.TrimSpace(os.Getenv("AI_GATEWAY_CONFIG")); v != "" {
 		paths = append(paths, v)
 	}
-	// 优先用户级配置，其次才是历史遗留的仓库内 config.json
+	// user-level config first, then the legacy in-repo config.json
 	if home, err := os.UserHomeDir(); err == nil {
 		paths = append(paths, filepath.Join(home, ".xylem", "config.json"))
 	}
@@ -130,7 +132,7 @@ func configCandidates() []string {
 	return paths
 }
 
-// ResolveAPIKey 从环境变量或本地网关配置文件里找平台 key。
+// ResolveAPIKey finds the platform key from env vars or the local gateway config file.
 func ResolveAPIKey() (key, from string) {
 	if v := strings.TrimSpace(os.Getenv("XYLEM_API_KEY")); v != "" {
 		return v, "XYLEM_API_KEY"

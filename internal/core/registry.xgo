@@ -77,6 +77,7 @@ type ModelView struct {
 type ModelRegistry struct {
 	mu          sync.RWMutex
 	PlatformKey string // 平台鉴权 key（客户端→网关）；空表示不鉴权
+	Language    string // 配置里的语言（zh / en）；空表示跟随系统
 	Providers   map[string]*ProviderConfig
 	Clients     map[string]ProviderClient
 	Routing     RoutingConfig
@@ -101,6 +102,7 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	}
 	reg := &ModelRegistry{
 		PlatformKey: cfg.APIKey,
+		Language:    cfg.Language,
 		Providers:   make(map[string]*ProviderConfig, len(cfg.Providers)),
 		Clients:     make(map[string]ProviderClient),
 		Routing:     cfg.Routing,
@@ -133,7 +135,7 @@ func DefaultRegistryPath() string {
 }
 
 // MigrateLegacyConfig 把旧版仓库根目录的 config.json 迁移到 ~/.xylem/。
-// 只在默认路径生效，且目标不存在时才迁移，返回迁移后的说明（无迁移返回空串）。
+// 只在默认路径生效，且目标不存在时才迁移；返回迁移目标路径（无迁移返回空串）。
 func MigrateLegacyConfig() string {
 	dst := DefaultRegistryPath()
 	if _, err := os.Stat(dst); err == nil {
@@ -153,5 +155,5 @@ func MigrateLegacyConfig() string {
 	if err := os.WriteFile(dst, data, 0o600); err != nil {
 		return ""
 	}
-	return "已将 " + legacy + " 迁移到 " + dst + "（旧文件保留，可自行删除）"
+	return dst
 }

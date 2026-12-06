@@ -10,7 +10,8 @@ import (
 )
 
 type configFile struct {
-	APIKey    string           `json:"api_key,omitempty"` // 平台鉴权 key（客户端→网关）
+	APIKey    string           `json:"api_key,omitempty"` // platform auth key (client -> gateway)
+	Language  string           `json:"language,omitempty"` // UI / CLI language: zh | en (empty = follow system)
 	Providers []ProviderConfig `json:"providers"`
 	Routing   RoutingConfig    `json:"routing"`
 }
@@ -76,6 +77,7 @@ func (r *ModelRegistry) refresh() {
 		r.Providers[p.Name] = &p
 	}
 	r.PlatformKey = c.APIKey
+	r.Language = c.Language
 	r.Routing = c.Routing
 	if r.rr == nil {
 		r.rr = map[string]*uint64{}
@@ -116,7 +118,7 @@ func SaveConfig(body []byte) error {
 	if err := json.Unmarshal(body, &cf); err != nil {
 		return err
 	}
-	// 掩码还原：客户端提交 "***" 表示保留磁盘上的原值
+	// unmasking: a client submitting "***" means keep the on-disk value
 	reg.mu.RLock()
 	if cf.APIKey == keyMask {
 		cf.APIKey = reg.PlatformKey
@@ -153,7 +155,7 @@ func SaveConfig(body []byte) error {
 	return nil
 }
 
-// keyMask 是 API key 在 API 响应中的掩码；PUT 配置时表示"保留原值"。
+// keyMask masks an API key in API responses; in a config PUT it means "keep the existing value".
 const keyMask = "***"
 
 func maskKey(k string) string {
@@ -164,7 +166,7 @@ func maskKey(k string) string {
 }
 
 func configToFile(reg *ModelRegistry) configFile {
-	cf := configFile{APIKey: maskKey(reg.PlatformKey), Providers: []ProviderConfig{}, Routing: reg.Routing}
+	cf := configFile{APIKey: maskKey(reg.PlatformKey), Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing}
 	for _, p := range reg.Providers {
 		cp := *p
 		cp.APIKey = maskKey(cp.APIKey)

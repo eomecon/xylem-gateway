@@ -10,6 +10,12 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Chinese/English UI: CLI output, web console and command logs support `zh` / `en`, defaulting to the system locale
+- `xylem lang [zh|en]` plus a global `--lang` override; the choice is stored as `language` in `~/.xylem/config.json`
+- Language switch in the console header, persisted in localStorage and the config file
+
+
 ## [0.2.0] - 2026-12-06
 
 ### Breaking changes

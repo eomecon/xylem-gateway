@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+### 新增
+- 中英双语：CLI 提示、控制台页面、命令日志均支持 `zh` / `en`，默认跟随系统语言
+- `xylem lang [zh|en]` 与全局 `--lang` 覆盖；选择写入 `~/.xylem/config.json` 的 `language`
+- 控制台右上角语言切换按钮，选择保存在 localStorage 与配置文件
+
+
 ## [0.2.0] - 2026-12-06
 
 ### 破坏性变更

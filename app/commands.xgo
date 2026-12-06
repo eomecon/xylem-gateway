@@ -5,48 +5,58 @@ import (
 	"os"
 
 	"github.com/eomecon/xylem-gateway/internal/cli"
+	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/i18n"
 
 	"github.com/goplus/cobra"
 )
 
-// newRootCmd 组装 xylem 的子命令树。
-// 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
+// newRootCmd assembles the xylem subcommand tree.
+// One binary plays both roles: gateway and agent setup CLI:
 //
-//	xylem            打印帮助
-//	xylem tui        打开 TUI（选择 Agent 与模型）
-//	xylem serve      启动网关
-//	xylem status     查看网关与各 Agent 状态
-//	xylem setup      非交互写入 Agent 配置
+//	xylem            print help
+//	xylem serve      start the gateway
+//	xylem tui        open the TUI (choose agent and model)
+//	xylem status     show gateway and agent status
+//	xylem setup      write agent config non-interactively
+//	xylem lang       view / set language
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:   "xylem",
-		Short: "Xylem Gateway：AI 路由网关 + Agent 接入工具",
-		Long: `Xylem Gateway 单二进制工具。
-
-  网关:  xylem serve [--addr :10178]
-  接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]
-  查看:  xylem status / xylem agents
-  交互:  xylem tui（选择 Agent 与模型）`,
+		Use:          "xylem",
+		Short:        i18n.T("cmd.short"),
+		Long:         i18n.T("cmd.long"),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},
 	}
+	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
+		lang, _ := cmd.Flags().GetString("lang")
+		cli.InitLanguage(lang)
+		// Language may already have been used for Short/Long before parsing; reset it to the final language here
+		root.Short = i18n.T("cmd.short")
+		root.Long = i18n.T("cmd.long")
+		refreshCommands(root)
+	}
+	root.PersistentFlags().String("lang", "", i18n.T("cmd.flag_lang"))
 
 	var addr string
 	serve := &cobra.Command{
 		Use:   "serve",
-		Short: "启动网关（默认监听 :10178）",
+		Short: i18n.T("cmd.serve.short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if core.MigrateLegacyConfig() != "" {
+				fmt.Println(i18n.Tf("log.migrated", core.DefaultRegistryPath()))
+			}
 			return serveApp(addr)
 		},
 	}
-	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
+	serve.Flags().StringVar(&addr, "addr", ":10178", i18n.T("cmd.serve.addr"))
 	root.AddCommand(serve)
 
 	root.AddCommand(&cobra.Command{
 		Use:   "tui",
-		Short: "交互式界面：选择 Agent 与模型并写入配置",
+		Short: i18n.T("cmd.tui.short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cli.RunTUI()
 		},
@@ -54,8 +64,8 @@ func newRootCmd() *cobra.Command {
 
 	setup := &cobra.Command{
 		Use:                "setup",
-		Short:              "写入 Agent 配置（Claude Code / Codex CLI）",
-		DisableFlagParsing: true, // 参数交给 cli.RunSetup 统一解析
+		Short:              i18n.T("cmd.setup.short"),
+		DisableFlagParsing: true, // args are parsed centrally by cli.RunSetup
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := cli.RunSetup(args); code != 0 {
 				os.Exit(code)
@@ -67,7 +77,7 @@ func newRootCmd() *cobra.Command {
 
 	root.AddCommand(&cobra.Command{
 		Use:   "status",
-		Short: "查看网关状态、可用模型与各 Agent 当前配置",
+		Short: i18n.T("cmd.status.short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := cli.RunStatus(); code != 0 {
 				os.Exit(code)
@@ -79,7 +89,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(&cobra.Command{
 		Use:     "agents",
 		Aliases: []string{"list"},
-		Short:   "列出支持的 Agent 与安装检测结果",
+		Short:   i18n.T("cmd.agents.short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := cli.RunAgents(); code != 0 {
 				os.Exit(code)
@@ -89,8 +99,20 @@ func newRootCmd() *cobra.Command {
 	})
 
 	root.AddCommand(&cobra.Command{
+		Use:   "lang [zh|en]",
+		Short: i18n.T("cmd.lang.short"),
+		Long:  i18n.T("cmd.lang.use"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code := cli.RunLang(args); code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		},
+	})
+
+	root.AddCommand(&cobra.Command{
 		Use:   "version",
-		Short: "打印版本号",
+		Short: i18n.T("cmd.version.short"),
 		Run: func(cmd *cobra.Command, args []string) {
 			fmt.Println("xylem " + cli.Version())
 		},
@@ -100,7 +122,51 @@ func newRootCmd() *cobra.Command {
 }
 
 func main() {
+	// Args may include --lang; parse it early so help / error messages also use the selected language
+	preparseLang(os.Args)
 	if err := newRootCmd().Execute(); err != nil {
 		os.Exit(1)
+	}
+}
+
+// preparseLang scans --lang before cobra parses, so Short/Long and flag help use the right language.
+func preparseLang(argv []string) {
+	for i := 0; i < len(argv); i++ {
+		if argv[i] == "--lang" && i+1 < len(argv) {
+			if cli.InitLanguage(argv[i+1]) != "" {
+				return
+			}
+		}
+		if len(argv[i]) > 7 && argv[i][:7] == "--lang=" {
+			if cli.InitLanguage(argv[i][7:]) != "" {
+				return
+			}
+		}
+	}
+}
+
+// refreshCommands refreshes subcommand descriptions for the current language.
+func refreshCommands(root *cobra.Command) {
+	keys := map[string]string{
+		"serve":   "cmd.serve.short",
+		"tui":     "cmd.tui.short",
+		"setup":   "cmd.setup.short",
+		"status":  "cmd.status.short",
+		"agents":  "cmd.agents.short",
+		"lang":    "cmd.lang.short",
+		"version": "cmd.version.short",
+	}
+	for _, c := range root.Commands() {
+		if k, ok := keys[c.Name()]; ok {
+			c.Short = i18n.T(k)
+		}
+	}
+	root.PersistentFlags().Lookup("lang").Usage = i18n.T("cmd.flag_lang")
+	for _, c := range root.Commands() {
+		if c.Name() == "serve" {
+			if f := c.Flags().Lookup("addr"); f != nil {
+				f.Usage = i18n.T("cmd.serve.addr")
+			}
+		}
 	}
 }
