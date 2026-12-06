@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"time"
 )
 
 var registry *ModelRegistry
@@ -67,6 +68,13 @@ func ListModels() ([]ModelView, error) {
 }
 
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {
+	start := time.Now()
+	resp, err := handleChatInner(req)
+	RecordRequest(req, resp, err, time.Since(start))
+	return resp, err
+}
+
+func handleChatInner(req *ChatRequest) (*ChatResponse, error) {
 	reg := currentRegistry()
 	if reg == nil {
 		return nil, errors.New("model registry is not configured")
@@ -118,6 +126,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			// 未配置账号：不透传平台 key，仅保留入站会话头（本地 mock 等场景）
 			resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, "")
 			if err == nil {
+				attachRoute(resp, cand)
 				return resp, nil
 			}
 			lastErr = err
@@ -128,6 +137,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, acc.APIKey)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
+				attachRoute(resp, cand)
 				return resp, nil
 			}
 			r.markAccountFailure(name, acc)
@@ -138,6 +148,15 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		lastErr = errors.New("all providers failed")
 	}
 	return nil, lastErr
+}
+
+// attachRoute 把实际命中的厂商/模型挂到响应上，供统计与排查使用。
+func attachRoute(resp *ChatResponse, cand RouteDecision) {
+	if resp == nil {
+		return
+	}
+	c := cand
+	resp.Route = &c
 }
 
 // modelFor 返回指定厂商本次请求使用的模型：优先复用已选候选，

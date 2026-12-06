@@ -11,6 +11,7 @@ type ChatRequest struct {
 	MaxTokens   int               `json:"max_tokens"`
 	Temperature float64           `json:"temperature"`
 	Headers     map[string]string `json:"-"` // 入站请求透传头（Auth 等），内部使用
+	Source      string            `json:"-"` // 入站协议来源（openai/anthropic），用于统计
 }
 
 type Usage struct {
@@ -26,8 +27,10 @@ type ChatChoice struct {
 }
 
 type ChatResponse struct {
-	ID      string       `json:"id"`
-	Model   string       `json:"model"`
-	Choices []ChatChoice `json:"choices"`
-	Usage   Usage        `json:"usage"`
+	ID        string         `json:"id"`
+	Model     string         `json:"model"`
+	Choices   []ChatChoice   `json:"choices"`
+	Usage     Usage          `json:"usage"`
+	Route     *RouteDecision `json:"-"` // 实际路由结果（厂商/模型），用于统计与排查
+	LatencyMs int64          `json:"-"`
 }

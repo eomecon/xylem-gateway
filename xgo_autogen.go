@@ -25,6 +25,10 @@ type get_api_providers struct {
 	yap.Handler
 	*AppV2
 }
+type get_api_stats struct {
+	yap.Handler
+	*AppV2
+}
 type get_health struct {
 	yap.Handler
 	*AppV2
@@ -68,14 +72,15 @@ func (this *AppV2) Main() {
 	_xgo_obj1 := &delete_api_providers_name{AppV2: this}
 	_xgo_obj2 := &get_api_config{AppV2: this}
 	_xgo_obj3 := &get_api_providers{AppV2: this}
-	_xgo_obj4 := &get_health{AppV2: this}
-	_xgo_obj5 := &get_v1_models{AppV2: this}
-	_xgo_obj6 := &post_api_models{AppV2: this}
-	_xgo_obj7 := &post_api_providers{AppV2: this}
-	_xgo_obj8 := &post_v1_chat_completions{AppV2: this}
-	_xgo_obj9 := &post_v1_messages{AppV2: this}
-	_xgo_obj10 := &put_api_config{AppV2: this}
-	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10)
+	_xgo_obj4 := &get_api_stats{AppV2: this}
+	_xgo_obj5 := &get_health{AppV2: this}
+	_xgo_obj6 := &get_v1_models{AppV2: this}
+	_xgo_obj7 := &post_api_models{AppV2: this}
+	_xgo_obj8 := &post_api_providers{AppV2: this}
+	_xgo_obj9 := &post_v1_chat_completions{AppV2: this}
+	_xgo_obj10 := &post_v1_messages{AppV2: this}
+	_xgo_obj11 := &put_api_config{AppV2: this}
+	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11)
 }
 //line delete_api_models_#provider_#name.yap:1
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
@@ -168,6 +173,19 @@ func (this *get_api_providers) Classfname() string {
 	return "get_api_providers"
 }
 func (this *get_api_providers) Classclone() yap.HandlerProto {
+	_xgo_ret := *this
+	return &_xgo_ret
+}
+//line get_api_stats.yap:1
+func (this *get_api_stats) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line get_api_stats.yap:1:1
+	this.Context.JSON(200, GetStats())
+}
+func (this *get_api_stats) Classfname() string {
+	return "get_api_stats"
+}
+func (this *get_api_stats) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
@@ -278,33 +296,39 @@ func (this *post_v1_chat_completions) Main(_xgo_arg0 *yap.Context) {
 //line post_v1_chat_completions.yap:1:1
 	if !Authorize(this.Context.Request) {
 //line post_v1_chat_completions.yap:2:1
-		this.Context.JSON(401, Unauthorized())
+		RecordRejected("openai", "", "invalid api key")
 //line post_v1_chat_completions.yap:3:1
+		this.Context.JSON(401, Unauthorized())
+//line post_v1_chat_completions.yap:4:1
 		return
 	}
-//line post_v1_chat_completions.yap:5:1
+//line post_v1_chat_completions.yap:6:1
 	req := &ChatRequest{}
-//line post_v1_chat_completions.yap:6:1
-	if
-//line post_v1_chat_completions.yap:6:1
-	err := decodeBody(this.Context.Request, req); err != nil {
 //line post_v1_chat_completions.yap:7:1
-		this.Context.JSON(400, badRequest(err))
+	if
+//line post_v1_chat_completions.yap:7:1
+	err := decodeBody(this.Context.Request, req); err != nil {
 //line post_v1_chat_completions.yap:8:1
-		return
-	}
+		RecordRejected("openai", "", "invalid request body: "+err.Error())
+//line post_v1_chat_completions.yap:9:1
+		this.Context.JSON(400, badRequest(err))
 //line post_v1_chat_completions.yap:10:1
-	req.Headers = extractAuthHeaders(this.Context.Request)
-//line post_v1_chat_completions.yap:11:1
-	resp, err := HandleChat(req)
-//line post_v1_chat_completions.yap:12:1
-	if err != nil {
-//line post_v1_chat_completions.yap:13:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line post_v1_chat_completions.yap:14:1
 		return
 	}
+//line post_v1_chat_completions.yap:12:1
+	req.Source = "openai"
+//line post_v1_chat_completions.yap:13:1
+	req.Headers = extractAuthHeaders(this.Context.Request)
+//line post_v1_chat_completions.yap:14:1
+	resp, err := HandleChat(req)
+//line post_v1_chat_completions.yap:15:1
+	if err != nil {
 //line post_v1_chat_completions.yap:16:1
+		this.Context.JSON(errStatus(err), ErrorResponse(err))
+//line post_v1_chat_completions.yap:17:1
+		return
+	}
+//line post_v1_chat_completions.yap:19:1
 	this.Context.JSON(200, resp)
 }
 func (this *post_v1_chat_completions) Classfname() string {
@@ -320,42 +344,50 @@ func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
 //line post_v1_messages.yap:1:1
 	if !Authorize(this.Context.Request) {
 //line post_v1_messages.yap:2:1
-		this.Context.JSON(401, anthropicUnauthorized())
+		RecordRejected("anthropic", "", "invalid api key or auth token")
 //line post_v1_messages.yap:3:1
+		this.Context.JSON(401, anthropicUnauthorized())
+//line post_v1_messages.yap:4:1
 		return
 	}
-//line post_v1_messages.yap:5:1
+//line post_v1_messages.yap:6:1
 	req := &AnthropicIncomingRequest{}
-//line post_v1_messages.yap:6:1
-	if
-//line post_v1_messages.yap:6:1
-	err := decodeBody(this.Context.Request, req); err != nil {
 //line post_v1_messages.yap:7:1
-		this.Context.JSON(400, anthropicError(err))
+	if
+//line post_v1_messages.yap:7:1
+	err := decodeBody(this.Context.Request, req); err != nil {
 //line post_v1_messages.yap:8:1
-		return
-	}
+		RecordRejected("anthropic", "", "invalid request body: "+err.Error())
+//line post_v1_messages.yap:9:1
+		this.Context.JSON(400, anthropicError(err))
 //line post_v1_messages.yap:10:1
-	chat, err := toChatRequest(req)
-//line post_v1_messages.yap:11:1
-	if err != nil {
+		return
+	}
 //line post_v1_messages.yap:12:1
-		this.Context.JSON(errStatus(err), anthropicError(err))
+	chat, err := toChatRequest(req)
 //line post_v1_messages.yap:13:1
-		return
-	}
-//line post_v1_messages.yap:15:1
-	chat.Headers = extractAuthHeaders(this.Context.Request)
-//line post_v1_messages.yap:16:1
-	resp, err := HandleChat(chat)
-//line post_v1_messages.yap:17:1
 	if err != nil {
-//line post_v1_messages.yap:18:1
+//line post_v1_messages.yap:14:1
+		RecordRejected("anthropic", req.Model, err.Error())
+//line post_v1_messages.yap:15:1
 		this.Context.JSON(errStatus(err), anthropicError(err))
-//line post_v1_messages.yap:19:1
+//line post_v1_messages.yap:16:1
 		return
 	}
+//line post_v1_messages.yap:18:1
+	chat.Source = "anthropic"
+//line post_v1_messages.yap:19:1
+	chat.Headers = extractAuthHeaders(this.Context.Request)
+//line post_v1_messages.yap:20:1
+	resp, err := HandleChat(chat)
 //line post_v1_messages.yap:21:1
+	if err != nil {
+//line post_v1_messages.yap:22:1
+		this.Context.JSON(errStatus(err), anthropicError(err))
+//line post_v1_messages.yap:23:1
+		return
+	}
+//line post_v1_messages.yap:25:1
 	this.Context.JSON(200, toAnthropicResponse(resp))
 }
 func (this *post_v1_messages) Classfname() string {
