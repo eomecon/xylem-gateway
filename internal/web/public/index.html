@@ -587,6 +587,12 @@
     <h3 id="modalTitle">添加模型</h3>
     <div class="sub" id="modalSub">为厂商追加一个模型</div>
     <div class="form-grid">
+      <div class="field" style="grid-column:1 / -1;">
+        <label>从厂商列表选择</label>
+        <select id="mPreset">
+          <option value="">手动输入…</option>
+        </select>
+      </div>
       <div class="field">
         <label>模型名称 <span class="req">*</span></label>
         <input id="mName" placeholder="gpt-4o-mini">
@@ -847,6 +853,10 @@ const EN = {
   "权重": "weight",
   "删除账号": "delete account",
   "语言": "Language",
+  "从厂商列表选择": "Pick from provider list",
+  "手动输入…": "enter manually…",
+  "该厂商未返回模型列表，请手动输入": "the provider returned no model list; enter the name manually",
+  "无法获取厂商模型列表，请手动输入": "could not fetch the provider model list; enter the name manually",
   "切换界面语言 / switch language": "switch language / 切换界面语言",
   "保存路由策略与优先级改动": "save routing strategy and priority changes",
   "鉴权失败、上游错误等": "auth failures, upstream errors, etc.",
@@ -1315,12 +1325,32 @@ async function removeModel(provider, model) {
   } catch (e) { toast(e.message, true); }
 }
 
+async function loadUpstreamModels(provider) {
+  const sel = $("mPreset");
+  sel.innerHTML = '<option value="">' + tr("手动输入…") + "</option>";
+  sel.title = "";
+  try {
+    const res = await api("/api/providers/" + encodeURIComponent(provider) + "/models");
+    const ids = (res && res.models) || [];
+    ids.forEach(id => {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = id;
+      sel.appendChild(opt);
+    });
+    if (!ids.length) sel.title = tr("该厂商未返回模型列表，请手动输入");
+  } catch (e) {
+    sel.title = tr("无法获取厂商模型列表，请手动输入");
+  }
+}
+
 function openModelModal(provider) {
   modelTargetProvider = provider;
   $("modalSub").textContent = tr("为厂商 ") + provider + tr(" 追加模型");
   $("mName").value = ""; $("mDisplay").value = "";
   $("mQuality").value = "0.5"; $("mCost").value = "0.01";
   $("mLatency").value = "500"; $("mContext").value = "128000";
+  loadUpstreamModels(provider);
   $("modalError").classList.remove("show");
   $("modalBackdrop").classList.add("show");
   $("mName").focus();
@@ -1504,6 +1534,13 @@ $("routingPreference").onchange = () => {
 };
 $("pPreset").onchange = applyPreset;
 $("btnSave").onclick = saveConfig;
+$("mPreset").onchange = () => {
+  const v = $("mPreset").value;
+  if (!v) return;
+  $("mName").value = v;
+  if (!$("mDisplay").value.trim()) $("mDisplay").value = v;
+};
+
 $("btnCancelModel").onclick = () => $("modalBackdrop").classList.remove("show");
 $("btnConfirmModel").onclick = confirmAddModel;
 $("modalBackdrop").onclick = e => { if (e.target === $("modalBackdrop")) $("modalBackdrop").classList.remove("show"); };

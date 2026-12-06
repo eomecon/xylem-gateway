@@ -17,6 +17,7 @@
 | GET\|PUT | `/api/config` | 读取（key 掩码）/ 保存完整配置 |
 | GET\|POST | `/api/providers` | 厂商列表 / 新增 |
 | DELETE | `/api/providers/:name` | 删除厂商 |
+| GET | `/api/providers/:name/models` | 读取厂商自身 `/models`，供控制台下拉选择 |
 | POST | `/api/models` | 新增模型 |
 | DELETE | `/api/models/:provider/:name` | 删除模型 |
 | GET | `/api/stats` | 请求统计与最近留痕 |

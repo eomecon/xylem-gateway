@@ -11,6 +11,7 @@ versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Adding a model can now pick from the provider's own `/models` list (`GET /api/providers/:name/models`), falling back to manual input
 - Request stats persist to `~/.xylem/stats.jsonl` (append-only JSON Lines): no reset on restart; older lines are trimmed beyond 5000 down to the latest 2000
 
 ### Changed

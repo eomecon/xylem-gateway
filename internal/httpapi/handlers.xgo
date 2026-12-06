@@ -186,6 +186,17 @@ func DeleteModel(w http.ResponseWriter, r *http.Request, provider, name string) 
 	writeJSON(w, 200, map[string]string{"ok": "model deleted"})
 }
 
+// ProviderModels GET /api/providers/:name/models
+// Proxies the provider's own /models endpoint so the console can offer a dropdown.
+func ProviderModels(w http.ResponseWriter, r *http.Request, name string) {
+	models, err := core.UpstreamModels(name)
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]any{"models": models})
+}
+
 // Stats GET /api/stats
 func Stats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, core.GetStats())

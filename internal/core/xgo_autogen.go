@@ -2827,3 +2827,157 @@ func GetStats() StatsSnapshot {
 //line internal/core/stats.xgo:279:1
 	return StatsSnapshot{Total: statsTotal, OK: statsOK, Err: statsErr, BySource: cp(statsSource), ByClient: cp(statsClient), ByProvider: cp(statsProv), ByModel: cp(statsModel), Recent: recent}
 }
+//line internal/core/upstream_models.xgo:13:1
+// UpstreamModels asks a provider's own /models endpoint which model IDs it
+// exposes, so the console can offer a dropdown instead of hand typing names.
+// The provider key is used for auth; providers that do not implement /models
+// return an error and the caller falls back to manual input.
+func UpstreamModels(provider string) ([]string, error) {
+//line internal/core/upstream_models.xgo:18:1
+	reg := CurrentRegistry()
+//line internal/core/upstream_models.xgo:19:1
+	if reg == nil {
+//line internal/core/upstream_models.xgo:20:1
+		return nil, errors.New("model registry is not configured")
+	}
+//line internal/core/upstream_models.xgo:22:1
+	reg.mu.RLock()
+//line internal/core/upstream_models.xgo:23:1
+	p, ok := reg.Providers[provider]
+//line internal/core/upstream_models.xgo:24:1
+	reg.mu.RUnlock()
+//line internal/core/upstream_models.xgo:25:1
+	if !ok {
+//line internal/core/upstream_models.xgo:26:1
+		return nil, &NotFoundError{Message: "provider not found: " + provider}
+	}
+//line internal/core/upstream_models.xgo:28:1
+	base := strings.TrimRight(p.BaseURL, "/")
+//line internal/core/upstream_models.xgo:29:1
+	if base == "" {
+//line internal/core/upstream_models.xgo:30:1
+		return nil, &BadRequestError{Message: "provider " + provider + " has no base_url"}
+	}
+//line internal/core/upstream_models.xgo:32:1
+	key := p.APIKey
+//line internal/core/upstream_models.xgo:33:1
+	if key == "" && len(p.Accounts) > 0 {
+//line internal/core/upstream_models.xgo:34:1
+		key = p.Accounts[0].APIKey
+	}
+//line internal/core/upstream_models.xgo:37:1
+	req, err := http.NewRequest("GET", base+"/models", nil)
+//line internal/core/upstream_models.xgo:38:1
+	if err != nil {
+//line internal/core/upstream_models.xgo:39:1
+		return nil, err
+	}
+//line internal/core/upstream_models.xgo:41:1
+	if key != "" {
+//line internal/core/upstream_models.xgo:42:1
+		req.Header.Set("Authorization", "Bearer "+key)
+//line internal/core/upstream_models.xgo:43:1
+		req.Header.Set("X-Api-Key", key)
+	}
+//line internal/core/upstream_models.xgo:45:1
+	if strings.EqualFold(p.APIType, "anthropic") {
+//line internal/core/upstream_models.xgo:46:1
+		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+//line internal/core/upstream_models.xgo:48:1
+	client := &http.Client{Timeout: 15 * time.Second}
+//line internal/core/upstream_models.xgo:49:1
+	resp, err := client.Do(req)
+//line internal/core/upstream_models.xgo:50:1
+	if err != nil {
+//line internal/core/upstream_models.xgo:51:1
+		return nil, err
+	}
+//line internal/core/upstream_models.xgo:53:1
+	defer resp.Body.Close()
+//line internal/core/upstream_models.xgo:54:1
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+//line internal/core/upstream_models.xgo:55:1
+	if resp.StatusCode != 200 {
+//line internal/core/upstream_models.xgo:56:1
+		return nil, &BadRequestError{Message: "upstream /models returned " + resp.Status}
+	}
+//line internal/core/upstream_models.xgo:107:1
+	return parseModelIDs(body), nil
+}
+//line internal/core/upstream_models.xgo:61:1
+// parseModelIDs accepts the common shapes:
+// {"data":[{"id":"m"}]} (OpenAI), {"models":[{"name":"m"}]} (Anthropic),
+// or a bare ["m1","m2"].
+func parseModelIDs(body []byte) []string {
+//line internal/core/upstream_models.xgo:65:1
+	seen := map[string]struct {
+	}{}
+//line internal/core/upstream_models.xgo:66:1
+	add := func(id string) {
+//line internal/core/upstream_models.xgo:67:1
+		id = strings.TrimSpace(id)
+//line internal/core/upstream_models.xgo:68:1
+		if id != "" {
+//line internal/core/upstream_models.xgo:69:1
+			seen[id] = struct {
+			}{}
+		}
+	}
+//line internal/core/upstream_models.xgo:73:1
+	var openai struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+//line internal/core/upstream_models.xgo:78:1
+	if json.Unmarshal(body, &openai) == nil && len(openai.Data) > 0 {
+		for
+//line internal/core/upstream_models.xgo:79:1
+		_, m := range openai.Data {
+//line internal/core/upstream_models.xgo:80:1
+			add(m.ID)
+		}
+	}
+//line internal/core/upstream_models.xgo:83:1
+	var anthropic struct {
+		Models []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+//line internal/core/upstream_models.xgo:89:1
+	if json.Unmarshal(body, &anthropic) == nil && len(anthropic.Models) > 0 {
+		for
+//line internal/core/upstream_models.xgo:90:1
+		_, m := range anthropic.Models {
+//line internal/core/upstream_models.xgo:91:1
+			add(m.ID)
+//line internal/core/upstream_models.xgo:92:1
+			add(m.Name)
+		}
+	}
+//line internal/core/upstream_models.xgo:95:1
+	var bare []string
+//line internal/core/upstream_models.xgo:96:1
+	if json.Unmarshal(body, &bare) == nil {
+		for
+//line internal/core/upstream_models.xgo:97:1
+		_, id := range bare {
+//line internal/core/upstream_models.xgo:98:1
+			add(id)
+		}
+	}
+//line internal/core/upstream_models.xgo:102:1
+	out := make([]string, 0, len(seen))
+	for
+//line internal/core/upstream_models.xgo:103:1
+	id := range seen {
+//line internal/core/upstream_models.xgo:104:1
+		out = append(out, id)
+	}
+//line internal/core/upstream_models.xgo:106:1
+	sort.Strings(out)
+//line internal/core/upstream_models.xgo:107:1
+	return out
+}

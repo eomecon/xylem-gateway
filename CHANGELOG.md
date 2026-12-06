@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### 新增
+- 新增模型时可直接从厂商 `/models` 下拉选择（`GET /api/providers/:name/models`），取不到时仍可手动输入
 - 请求统计持久化到 `~/.xylem/stats.jsonl`（逐条追加）：重启不再清零，超过 5000 行自动截断到最近 2000 行
 
 ### 变更

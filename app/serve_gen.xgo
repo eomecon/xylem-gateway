@@ -19,6 +19,7 @@ func serveApp(addr string) error {
 		&get_api_providers{},
 		&post_api_providers{},
 		&delete_api_providers_name{},
+		&get_api_providers_name_models{},
 		&post_api_models{},
 		&delete_api_models_provider_name{},
 		&get_api_stats{},

@@ -31,6 +31,10 @@ type get_api_providers struct {
 	yap.Handler
 	*AppV2
 }
+type get_api_providers_name_models struct {
+	yap.Handler
+	*AppV2
+}
 type get_api_stats struct {
 	yap.Handler
 	*AppV2
@@ -90,19 +94,20 @@ func (this *AppV2) Main() {
 	_xgo_obj1 := &delete_api_providers_name{AppV2: this}
 	_xgo_obj2 := &get_api_config{AppV2: this}
 	_xgo_obj3 := &get_api_providers{AppV2: this}
-	_xgo_obj4 := &get_api_stats{AppV2: this}
-	_xgo_obj5 := &get_download_xylem{AppV2: this}
-	_xgo_obj6 := &get_health{AppV2: this}
-	_xgo_obj7 := &get_install{AppV2: this}
-	_xgo_obj8 := &get_v1_models{AppV2: this}
-	_xgo_obj9 := &handle_ui_{AppV2: this}
-	_xgo_obj10 := &post_api_models{AppV2: this}
-	_xgo_obj11 := &post_api_providers{AppV2: this}
-	_xgo_obj12 := &post_v1_chat_completions{AppV2: this}
-	_xgo_obj13 := &post_v1_messages{AppV2: this}
-	_xgo_obj14 := &post_v1_responses{AppV2: this}
-	_xgo_obj15 := &put_api_config{AppV2: this}
-	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15)
+	_xgo_obj4 := &get_api_providers_name_models{AppV2: this}
+	_xgo_obj5 := &get_api_stats{AppV2: this}
+	_xgo_obj6 := &get_download_xylem{AppV2: this}
+	_xgo_obj7 := &get_health{AppV2: this}
+	_xgo_obj8 := &get_install{AppV2: this}
+	_xgo_obj9 := &get_v1_models{AppV2: this}
+	_xgo_obj10 := &handle_ui_{AppV2: this}
+	_xgo_obj11 := &post_api_models{AppV2: this}
+	_xgo_obj12 := &post_api_providers{AppV2: this}
+	_xgo_obj13 := &post_v1_chat_completions{AppV2: this}
+	_xgo_obj14 := &post_v1_messages{AppV2: this}
+	_xgo_obj15 := &post_v1_responses{AppV2: this}
+	_xgo_obj16 := &put_api_config{AppV2: this}
+	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15, _xgo_obj16)
 }
 //line app/commands.xgo:14:1
 // newRootCmd assembles the xylem subcommand tree.
@@ -144,7 +149,7 @@ func newRootCmd() *cobra.Command {
 //line app/commands.xgo:49:1
 			fmt.Println(i18n.Tf("log.migrated", core.DefaultRegistryPath()))
 		}
-//line app/serve_gen.xgo:30:1
+//line app/serve_gen.xgo:31:1
 		return serveApp(addr)
 	}}
 //line app/commands.xgo:54:1
@@ -253,10 +258,10 @@ func serveApp(addr string) error {
 //line app/serve_gen.xgo:10:1
 	app := &AppV2{}
 //line app/serve_gen.xgo:11:1
-	yap.XGot_AppV2_Main(app, &get_health{}, &get_v1_models{}, &post_v1_chat_completions{}, &post_v1_messages{}, &post_v1_responses{}, &get_api_config{}, &put_api_config{}, &get_api_providers{}, &post_api_providers{}, &delete_api_providers_name{}, &post_api_models{}, &delete_api_models_provider_name{}, &get_api_stats{}, &get_install{}, &get_download_xylem{}, &handle_ui_{})
-//line app/serve_gen.xgo:29:1
-	app.Run(addr)
+	yap.XGot_AppV2_Main(app, &get_health{}, &get_v1_models{}, &post_v1_chat_completions{}, &post_v1_messages{}, &post_v1_responses{}, &get_api_config{}, &put_api_config{}, &get_api_providers{}, &post_api_providers{}, &delete_api_providers_name{}, &get_api_providers_name_models{}, &post_api_models{}, &delete_api_models_provider_name{}, &get_api_stats{}, &get_install{}, &get_download_xylem{}, &handle_ui_{})
 //line app/serve_gen.xgo:30:1
+	app.Run(addr)
+//line app/serve_gen.xgo:31:1
 	return nil
 }
 //line app/get_health.yap:5
@@ -414,6 +419,22 @@ func (this *delete_api_providers_name) Classfname() string {
 	return "delete_api_providers_#name"
 }
 func (this *delete_api_providers_name) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/get_api_providers_#name_models.yap:5
+func (this *get_api_providers_name_models) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/get_api_providers_#name_models.yap:5:1
+	httpapi.ProviderModels(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
+}
+func (this *get_api_providers_name_models) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "get_api_providers_#name_models"
+}
+func (this *get_api_providers_name_models) Classclone() yap.HandlerProto {
 //line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
 //line app/serve_gen.xgo:11:1

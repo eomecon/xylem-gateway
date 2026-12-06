@@ -55,6 +55,14 @@
       "desc": "DELETE /api/providers/:name"
     },
     {
+      "file": "get_api_providers_#name_models.yap",
+      "handler": "ProviderModels",
+      "params": [
+        "name"
+      ],
+      "desc": "GET /api/providers/:name/models"
+    },
+    {
       "file": "post_api_models.yap",
       "handler": "AddModel",
       "desc": "POST /api/models"
