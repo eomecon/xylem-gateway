@@ -27,7 +27,7 @@ def render(route):
     return (
         HEADER
         + "\n"
-        + 'import "ai-gateway/internal/httpapi"\n'
+        + 'import "github.com/eomecon/xylem-gateway/internal/httpapi"\n'
         + "\n"
         + call
         + "\n"

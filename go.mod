@@ -1,4 +1,4 @@
-module ai-gateway
+module github.com/eomecon/xylem-gateway
 
 go 1.27
 

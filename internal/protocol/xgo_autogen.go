@@ -3,12 +3,12 @@
 package protocol
 
 import (
-	"ai-gateway/internal/core"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"io"
 	"net/http"
 	"strings"

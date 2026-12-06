@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"ai-gateway/internal/cli"
+	"github.com/eomecon/xylem-gateway/internal/cli"
 
 	"github.com/goplus/cobra"
 )

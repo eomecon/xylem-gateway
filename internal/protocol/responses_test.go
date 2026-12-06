@@ -1,7 +1,7 @@
 package protocol
 
 import (
-	"ai-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"

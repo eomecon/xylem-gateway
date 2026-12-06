@@ -5,7 +5,7 @@ package protocol
 // Anthropic 格式。客户端无需关心厂商实际协议。
 
 import (
-	"ai-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"encoding/json"
 	"errors"
 	"strings"

@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"ai-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/core"
 )
 
 func TestToChatRequestFromAnthropic(t *testing.T) {

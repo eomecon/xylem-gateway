@@ -3,11 +3,11 @@
 package httpapi
 
 import (
-	"ai-gateway/internal/core"
-	"ai-gateway/internal/install"
-	"ai-gateway/internal/protocol"
-	"ai-gateway/internal/web"
 	"encoding/json"
+	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/install"
+	"github.com/eomecon/xylem-gateway/internal/protocol"
+	"github.com/eomecon/xylem-gateway/internal/web"
 	"io"
 	"net/http"
 )

@@ -3,9 +3,9 @@
 package main
 
 import (
-	"ai-gateway/internal/cli"
-	"ai-gateway/internal/httpapi"
 	"fmt"
+	"github.com/eomecon/xylem-gateway/internal/cli"
+	"github.com/eomecon/xylem-gateway/internal/httpapi"
 	"github.com/goplus/cobra"
 	"github.com/goplus/yap"
 	"os"

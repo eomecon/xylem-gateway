@@ -34,7 +34,7 @@ jobs:
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME#v}"
           case "$GITHUB_REF_TYPE" in tag) ;; *) VERSION="0.0.0-dev" ;; esac
-          go build -trimpath -ldflags "-s -w -X ai-gateway/internal/cli.version=${VERSION}" -o dist/xylem ./app
+          go build -trimpath -ldflags "-s -w -X github.com/eomecon/xylem-gateway/internal/cli.version=${VERSION}" -o dist/xylem ./app
       - name: Package
         run: |
           cd dist
