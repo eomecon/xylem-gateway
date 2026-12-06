@@ -10,7 +10,7 @@
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](LICENSE)
 
-把多个模型厂商统一到一个本地端点。Claude Code、Codex CLI、OpenCode 等 Agent 直接接入，
+把多个模型厂商统一到一个本地端点。Claude Code、Codex CLI、OpenCode、omp 等 Agent 直接接入，
 网关负责协议转换、模型选型与上游凭据保管：客户端只认一个地址，厂商 key 不出本机。
 
 ## 能力

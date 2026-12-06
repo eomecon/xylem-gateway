@@ -405,6 +405,10 @@ func Agents() []Agent {
 			ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"),
 			Detect: opencodeDetect, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath,
 		},
+		{
+			ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"),
+			Detect: ompDetect, Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath,
+		},
 	}
 }
 

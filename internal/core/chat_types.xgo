@@ -1,6 +1,10 @@
 package core
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
 
 type Message struct {
 	Role       string     `json:"role"`
@@ -8,6 +12,59 @@ type Message struct {
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
+}
+
+// UnmarshalJSON accepts both shapes clients send for message content:
+// a plain string, or an array of parts such as [{"type":"text","text":"..."}].
+// Text parts are concatenated; non-text parts (images, files) are ignored.
+func (m *Message) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Role       string          `json:"role"`
+		Content    json.RawMessage `json:"content"`
+		ToolCalls  []ToolCall      `json:"tool_calls"`
+		ToolCallID string          `json:"tool_call_id"`
+		Name       string          `json:"name"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	m.Role = raw.Role
+	m.ToolCalls = raw.ToolCalls
+	m.ToolCallID = raw.ToolCallID
+	m.Name = raw.Name
+	m.Content = decodeContent(raw.Content)
+	return nil
+}
+
+// decodeContent flattens string or part-array content into plain text.
+func decodeContent(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return ""
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if json.Unmarshal(trimmed, &s) == nil {
+			return s
+		}
+		return ""
+	}
+	if trimmed[0] == '[' {
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(trimmed, &parts) == nil {
+			var b strings.Builder
+			for _, part := range parts {
+				if part.Text != "" {
+					b.WriteString(part.Text)
+				}
+			}
+			return b.String()
+		}
+	}
+	return ""
 }
 
 // ToolCall is a tool call in OpenAI Chat format.

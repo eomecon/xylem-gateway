@@ -877,6 +877,88 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 //line internal/core/router.xgo:125:1
 	return candidates
 }
+//line internal/core/chat_types.xgo:17:1
+// UnmarshalJSON accepts both shapes clients send for message content:
+// a plain string, or an array of parts such as [{"type":"text","text":"..."}].
+// Text parts are concatenated; non-text parts (images, files) are ignored.
+func (m *Message) UnmarshalJSON(data []byte) error {
+//line internal/core/chat_types.xgo:21:1
+	var raw struct {
+		Role       string          `json:"role"`
+		Content    json.RawMessage `json:"content"`
+		ToolCalls  []ToolCall      `json:"tool_calls"`
+		ToolCallID string          `json:"tool_call_id"`
+		Name       string          `json:"name"`
+	}
+//line internal/core/chat_types.xgo:28:1
+	if
+//line internal/core/chat_types.xgo:28:1
+	err := json.Unmarshal(data, &raw); err != nil {
+//line internal/core/chat_types.xgo:29:1
+		return err
+	}
+//line internal/core/chat_types.xgo:31:1
+	m.Role = raw.Role
+//line internal/core/chat_types.xgo:32:1
+	m.ToolCalls = raw.ToolCalls
+//line internal/core/chat_types.xgo:33:1
+	m.ToolCallID = raw.ToolCallID
+//line internal/core/chat_types.xgo:34:1
+	m.Name = raw.Name
+//line internal/core/chat_types.xgo:35:1
+	m.Content = decodeContent(raw.Content)
+//line internal/core/chat_types.xgo:36:1
+	return nil
+}
+//line internal/core/chat_types.xgo:39:1
+// decodeContent flattens string or part-array content into plain text.
+func decodeContent(raw json.RawMessage) string {
+//line internal/core/chat_types.xgo:41:1
+	trimmed := bytes.TrimSpace(raw)
+//line internal/core/chat_types.xgo:42:1
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+//line internal/core/chat_types.xgo:43:1
+		return ""
+	}
+//line internal/core/chat_types.xgo:45:1
+	if trimmed[0] == '"' {
+//line internal/core/chat_types.xgo:46:1
+		var s string
+//line internal/core/chat_types.xgo:47:1
+		if json.Unmarshal(trimmed, &s) == nil {
+//line internal/core/chat_types.xgo:48:1
+			return s
+		}
+//line internal/core/chat_types.xgo:50:1
+		return ""
+	}
+//line internal/core/chat_types.xgo:52:1
+	if trimmed[0] == '[' {
+//line internal/core/chat_types.xgo:53:1
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+//line internal/core/chat_types.xgo:57:1
+		if json.Unmarshal(trimmed, &parts) == nil {
+//line internal/core/chat_types.xgo:58:1
+			var b strings.Builder
+			for
+//line internal/core/chat_types.xgo:59:1
+			_, part := range parts {
+//line internal/core/chat_types.xgo:60:1
+				if part.Text != "" {
+//line internal/core/chat_types.xgo:61:1
+					b.WriteString(part.Text)
+				}
+			}
+//line internal/core/chat_types.xgo:64:1
+			return b.String()
+		}
+	}
+//line internal/core/chat_types.xgo:67:1
+	return ""
+}
 //line internal/core/client.xgo:26:1
 func (e *UpstreamError) Error() string {
 //line internal/core/client.xgo:27:1

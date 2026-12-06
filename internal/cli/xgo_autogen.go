@@ -672,8 +672,8 @@ func stopStaleAppServer(cfgPath string) string {
 }
 //line internal/cli/agents.xgo:394:1
 func Agents() []Agent {
-//line internal/cli/opencode.xgo:187:1
-	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}, Agent{ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"), Detect: opencodeDetect, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath}}
+//line internal/cli/omp.xgo:256:1
+	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}, Agent{ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"), Detect: opencodeDetect, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath}, Agent{ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"), Detect: ompDetect, Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath}}
 }
 //line internal/cli/opencode.xgo:35:1
 func opencodeDetect() (string, bool) {
@@ -969,18 +969,438 @@ func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 //line internal/cli/opencode.xgo:187:1
 	return res, nil
 }
-//line internal/cli/agents.xgo:411:1
+//line internal/cli/omp.xgo:32:1
+func ompDetect() (string, bool) {
+//line internal/cli/omp.xgo:33:1
+	p, err := exec.LookPath("omp")
+//line internal/cli/omp.xgo:34:1
+	if err != nil {
+//line internal/cli/omp.xgo:35:1
+		return "", false
+	}
+//line internal/cli/omp.xgo:37:1
+	out, err := exec.Command(p, "--version").Output()
+//line internal/cli/omp.xgo:38:1
+	if err != nil {
+//line internal/cli/omp.xgo:39:1
+		return "", true
+	}
+//line internal/cli/omp.xgo:41:1
+	return strings.TrimSpace(string(out)), true
+}
+//line internal/cli/omp.xgo:44:1
+// ompCurrent returns modelRoles.default and the xylem baseUrl if present.
+func ompCurrent() (model string, base string) {
+//line internal/cli/omp.xgo:46:1
+	if
+//line internal/cli/omp.xgo:46:1
+	data, err := os.ReadFile(ompConfigPath()); err == nil {
+//line internal/cli/omp.xgo:47:1
+		inRoles := false
+		for
+//line internal/cli/omp.xgo:48:1
+		_, line := range strings.Split(string(data), "\n") {
+//line internal/cli/omp.xgo:49:1
+			trimmed := strings.TrimSpace(line)
+//line internal/cli/omp.xgo:50:1
+			if strings.HasPrefix(line, "modelRoles:") {
+//line internal/cli/omp.xgo:51:1
+				inRoles = true
+//line internal/cli/omp.xgo:52:1
+				continue
+			}
+//line internal/cli/omp.xgo:54:1
+			if !inRoles {
+//line internal/cli/omp.xgo:55:1
+				continue
+			}
+//line internal/cli/omp.xgo:57:1
+			if line == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+//line internal/cli/omp.xgo:58:1
+				if strings.HasPrefix(trimmed, "default:") {
+//line internal/cli/omp.xgo:59:1
+					model = strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "default:")), `"'`)
+				}
+//line internal/cli/omp.xgo:61:1
+				continue
+			}
+//line internal/cli/omp.xgo:63:1
+			inRoles = false
+		}
+	}
+//line internal/cli/omp.xgo:66:1
+	if
+//line internal/cli/omp.xgo:66:1
+	data, err := os.ReadFile(ompModelsPath()); err == nil {
+//line internal/cli/omp.xgo:67:1
+		inXylem := false
+		for
+//line internal/cli/omp.xgo:68:1
+		_, line := range strings.Split(string(data), "\n") {
+//line internal/cli/omp.xgo:69:1
+			if strings.HasPrefix(line, "    xylem:") {
+//line internal/cli/omp.xgo:70:1
+				inXylem = true
+//line internal/cli/omp.xgo:71:1
+				continue
+			}
+//line internal/cli/omp.xgo:73:1
+			if !inXylem {
+//line internal/cli/omp.xgo:74:1
+				continue
+			}
+//line internal/cli/omp.xgo:76:1
+			if strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "     ") {
+//line internal/cli/omp.xgo:77:1
+				inXylem = false
+//line internal/cli/omp.xgo:78:1
+				continue
+			}
+//line internal/cli/omp.xgo:80:1
+			if strings.HasPrefix(strings.TrimSpace(line), "baseUrl:") {
+//line internal/cli/omp.xgo:81:1
+				base = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "baseUrl:"))
+//line internal/cli/omp.xgo:82:1
+				break
+			}
+		}
+	}
+//line internal/cli/omp.xgo:86:1
+	return model, base
+}
+//line internal/cli/omp.xgo:30:1
+func ompConfigPath() string {
+//line internal/cli/omp.xgo:26:1
+	return filepath.Join(ompDir(), "agent", "config.yml")
+}
+//line internal/cli/omp.xgo:22:1
+func ompDir() string {
+//line internal/cli/omp.xgo:23:1
+	if
+//line internal/cli/omp.xgo:23:1
+	v := os.Getenv("OMP_HOME"); v != "" {
+//line internal/cli/omp.xgo:24:1
+		return v
+	}
+//line internal/cli/omp.xgo:26:1
+	return filepath.Join(homeDir(), ".omp")
+}
+//line internal/cli/omp.xgo:29:1
+func ompModelsPath() string {
+//line internal/cli/omp.xgo:29:1
+	return filepath.Join(ompDir(), "agent", "models.yml")
+}
+//line internal/cli/omp.xgo:205:1
+func ompApply(opts ApplyOptions) (*ApplyResult, error) {
+//line internal/cli/omp.xgo:206:1
+	modelsPath := ompModelsPath()
+//line internal/cli/omp.xgo:207:1
+	configPath := ompConfigPath()
+//line internal/cli/omp.xgo:208:1
+	alias := Agent{}.Alias(opts)
+//line internal/cli/omp.xgo:209:1
+	baseURL := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
+//line internal/cli/omp.xgo:211:1
+	if
+//line internal/cli/omp.xgo:211:1
+	err := os.MkdirAll(filepath.Dir(modelsPath), 0o755); err != nil {
+//line internal/cli/omp.xgo:212:1
+		return nil, err
+	}
+//line internal/cli/omp.xgo:215:1
+	modelsRaw, _ := os.ReadFile(modelsPath)
+//line internal/cli/omp.xgo:216:1
+	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey)
+//line internal/cli/omp.xgo:218:1
+	cfgRaw, _ := os.ReadFile(configPath)
+//line internal/cli/omp.xgo:219:1
+	cfgLines, oldRole := setDefaultRoleText(string(cfgRaw), "xylem/"+alias)
+//line internal/cli/omp.xgo:221:1
+	prefixed := "xylem/" + alias
+//line internal/cli/omp.xgo:222:1
+	var changes []string
+//line internal/cli/omp.xgo:223:1
+	if strings.Contains(string(modelsRaw), "    xylem:") {
+//line internal/cli/omp.xgo:224:1
+		changes = append(changes, "models.yml providers.xylem: 已更新")
+	} else {
+//line internal/cli/omp.xgo:226:1
+		changes = append(changes, "models.yml providers.xylem: 已新增")
+	}
+//line internal/cli/omp.xgo:228:1
+	if oldRole == "" {
+//line internal/cli/omp.xgo:229:1
+		changes = append(changes, "modelRoles.default = "+prefixed)
+	} else
+//line internal/cli/omp.xgo:230:1
+	if oldRole != prefixed {
+//line internal/cli/omp.xgo:231:1
+		changes = append(changes, "modelRoles.default: "+oldRole+" → "+prefixed)
+	}
+//line internal/cli/omp.xgo:234:1
+	content := "--- models.yml ---\n" + modelLines + "--- config.yml ---\n" + cfgLines
+//line internal/cli/omp.xgo:235:1
+	res := &ApplyResult{Path: modelsPath, Changes: changes, Content: content, Verify: i18n.T("verify.omp")}
+//line internal/cli/omp.xgo:241:1
+	if opts.DryRun {
+//line internal/cli/omp.xgo:242:1
+		return res, nil
+	}
+//line internal/cli/omp.xgo:244:1
+	if
+//line internal/cli/omp.xgo:244:1
+	_, err := backupFile(modelsPath); err != nil {
+//line internal/cli/omp.xgo:245:1
+		return nil, err
+	}
+//line internal/cli/omp.xgo:247:1
+	if
+//line internal/cli/omp.xgo:247:1
+	_, err := backupFile(configPath); err != nil {
+//line internal/cli/omp.xgo:248:1
+		return nil, err
+	}
+//line internal/cli/omp.xgo:250:1
+	if
+//line internal/cli/omp.xgo:250:1
+	err := writeAtomic(modelsPath, []byte(modelLines), 0o600); err != nil {
+//line internal/cli/omp.xgo:251:1
+		return nil, err
+	}
+//line internal/cli/omp.xgo:253:1
+	if
+//line internal/cli/omp.xgo:253:1
+	err := writeAtomic(configPath, []byte(cfgLines), 0o600); err != nil {
+//line internal/cli/omp.xgo:254:1
+		return nil, err
+	}
+//line internal/cli/omp.xgo:256:1
+	return res, nil
+}
+//line internal/cli/omp.xgo:259:1
+// replaceWithBlock returns models.yml content with the xylem provider block set.
+func replaceWithBlock(raw string, alias string, baseURL string, apiKey string) string {
+//line internal/cli/omp.xgo:261:1
+	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
+//line internal/cli/omp.xgo:262:1
+	if strings.TrimSpace(raw) == "" {
+//line internal/cli/omp.xgo:263:1
+		lines = nil
+	}
+//line internal/cli/omp.xgo:265:1
+	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey))
+//line internal/cli/omp.xgo:266:1
+	return strings.Join(out, "\n") + "\n"
+}
+//line internal/cli/omp.xgo:113:1
+// replaceProviderBlock swaps the "    xylem:" block (if any) with the new one.
+func replaceProviderBlock(lines []string, block []string) ([]string, bool) {
+//line internal/cli/omp.xgo:115:1
+	start := -1
+	for
+//line internal/cli/omp.xgo:116:1
+	i, line := range lines {
+//line internal/cli/omp.xgo:117:1
+		if strings.HasPrefix(line, "    xylem:") {
+//line internal/cli/omp.xgo:118:1
+			start = i
+//line internal/cli/omp.xgo:119:1
+			break
+		}
+	}
+//line internal/cli/omp.xgo:122:1
+	if start >= 0 {
+//line internal/cli/omp.xgo:123:1
+		end := len(lines)
+//line internal/cli/omp.xgo:124:1
+		for
+//line internal/cli/omp.xgo:124:1
+		i := start + 1; i < len(lines);
+//line internal/cli/omp.xgo:124:1
+		i++ {
+//line internal/cli/omp.xgo:125:1
+			line := lines[i]
+//line internal/cli/omp.xgo:126:1
+			if strings.TrimSpace(line) == "" {
+//line internal/cli/omp.xgo:127:1
+				continue
+			}
+//line internal/cli/omp.xgo:129:1
+			if !strings.HasPrefix(line, "     ") {
+//line internal/cli/omp.xgo:130:1
+				end = i
+//line internal/cli/omp.xgo:131:1
+				break
+			}
+		}
+//line internal/cli/omp.xgo:134:1
+		out := append([]string{}, lines[:start]...)
+//line internal/cli/omp.xgo:135:1
+		out = append(out, block...)
+//line internal/cli/omp.xgo:136:1
+		out = append(out, lines[end:]...)
+//line internal/cli/omp.xgo:137:1
+		return out, true
+	}
+//line internal/cli/omp.xgo:140:1
+	insertAt := -1
+	for
+//line internal/cli/omp.xgo:141:1
+	i, line := range lines {
+//line internal/cli/omp.xgo:142:1
+		if strings.HasPrefix(line, "providers:") {
+//line internal/cli/omp.xgo:143:1
+			insertAt = i + 1
+//line internal/cli/omp.xgo:144:1
+			break
+		}
+	}
+//line internal/cli/omp.xgo:147:1
+	if insertAt < 0 {
+//line internal/cli/omp.xgo:148:1
+		out := append([]string{"providers:"}, block...)
+//line internal/cli/omp.xgo:149:1
+		out = append(out, lines...)
+//line internal/cli/omp.xgo:150:1
+		return out, false
+	}
+//line internal/cli/omp.xgo:152:1
+	out := append([]string{}, lines[:insertAt]...)
+//line internal/cli/omp.xgo:153:1
+	out = append(out, block...)
+//line internal/cli/omp.xgo:154:1
+	out = append(out, lines[insertAt:]...)
+//line internal/cli/omp.xgo:155:1
+	return out, false
+}
+//line internal/cli/omp.xgo:89:1
+// ompProviderBlock is the models.yml block for the xylem provider
+// (4-space key indent, 8-space children).
+func ompProviderBlock(alias string, baseURL string, apiKey string) []string {
+//line internal/cli/omp.xgo:92:1
+	block := []string{"    xylem:", "        api: openai-completions"}
+//line internal/cli/omp.xgo:96:1
+	if apiKey != "" {
+//line internal/cli/omp.xgo:97:1
+		block = append(block, "        apiKey: "+apiKey)
+	}
+//line internal/cli/omp.xgo:99:1
+	block = append(block, "        baseUrl: "+baseURL, "        models:", "            - id: "+alias, "              name: "+alias, "              contextWindow: 128000", "              maxTokens: 64000", "              reasoning: false", "              input:", "                - text")
+//line internal/cli/omp.xgo:110:1
+	return block
+}
+//line internal/cli/omp.xgo:269:1
+// setDefaultRoleText returns config.yml content with modelRoles.default set.
+func setDefaultRoleText(raw string, model string) (string, string) {
+//line internal/cli/omp.xgo:271:1
+	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
+//line internal/cli/omp.xgo:272:1
+	if strings.TrimSpace(raw) == "" {
+//line internal/cli/omp.xgo:273:1
+		lines = nil
+	}
+//line internal/cli/omp.xgo:275:1
+	out, old := setDefaultRole(lines, model)
+//line internal/cli/omp.xgo:276:1
+	return strings.Join(out, "\n") + "\n", old
+}
+//line internal/cli/omp.xgo:158:1
+// setDefaultRole points modelRoles.default at the given model and returns the
+// previous value (empty when there was none).
+func setDefaultRole(lines []string, model string) ([]string, string) {
+//line internal/cli/omp.xgo:161:1
+	roleIdx := -1
+	for
+//line internal/cli/omp.xgo:162:1
+	i, line := range lines {
+//line internal/cli/omp.xgo:163:1
+		if strings.HasPrefix(line, "modelRoles:") {
+//line internal/cli/omp.xgo:164:1
+			roleIdx = i
+//line internal/cli/omp.xgo:165:1
+			break
+		}
+	}
+//line internal/cli/omp.xgo:168:1
+	entry := "    default: " + model
+//line internal/cli/omp.xgo:170:1
+	if roleIdx >= 0 {
+//line internal/cli/omp.xgo:171:1
+		end := len(lines)
+//line internal/cli/omp.xgo:172:1
+		for
+//line internal/cli/omp.xgo:172:1
+		i := roleIdx + 1; i < len(lines);
+//line internal/cli/omp.xgo:172:1
+		i++ {
+//line internal/cli/omp.xgo:173:1
+			line := lines[i]
+//line internal/cli/omp.xgo:174:1
+			if strings.TrimSpace(line) == "" {
+//line internal/cli/omp.xgo:175:1
+				continue
+			}
+//line internal/cli/omp.xgo:177:1
+			if !strings.HasPrefix(line, " ") {
+//line internal/cli/omp.xgo:178:1
+				end = i
+//line internal/cli/omp.xgo:179:1
+				break
+			}
+		}
+//line internal/cli/omp.xgo:182:1
+		for
+//line internal/cli/omp.xgo:182:1
+		i := roleIdx + 1; i < end;
+//line internal/cli/omp.xgo:182:1
+		i++ {
+//line internal/cli/omp.xgo:183:1
+			trimmed := strings.TrimSpace(lines[i])
+//line internal/cli/omp.xgo:184:1
+			if strings.HasPrefix(trimmed, "default:") {
+//line internal/cli/omp.xgo:185:1
+				old := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "default:")), `"'`)
+//line internal/cli/omp.xgo:186:1
+				out := append([]string{}, lines...)
+//line internal/cli/omp.xgo:187:1
+				out[i] = entry
+//line internal/cli/omp.xgo:188:1
+				return out, old
+			}
+		}
+//line internal/cli/omp.xgo:191:1
+		out := append([]string{}, lines[:roleIdx+1]...)
+//line internal/cli/omp.xgo:192:1
+		out = append(out, entry)
+//line internal/cli/omp.xgo:193:1
+		out = append(out, lines[roleIdx+1:]...)
+//line internal/cli/omp.xgo:194:1
+		return out, ""
+	}
+//line internal/cli/omp.xgo:197:1
+	out := append([]string{}, lines...)
+//line internal/cli/omp.xgo:198:1
+	if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+//line internal/cli/omp.xgo:199:1
+		out = out[:len(out)-1]
+	}
+//line internal/cli/omp.xgo:201:1
+	out = append(out, "modelRoles:", entry)
+//line internal/cli/omp.xgo:202:1
+	return out, ""
+}
+//line internal/cli/agents.xgo:415:1
 func FindAgent(id string) (Agent, bool) {
 	for
-//line internal/cli/agents.xgo:412:1
+//line internal/cli/agents.xgo:416:1
 	_, a := range Agents() {
-//line internal/cli/agents.xgo:413:1
+//line internal/cli/agents.xgo:417:1
 		if a.ID == id || strings.EqualFold(a.Name, id) {
-//line internal/cli/agents.xgo:414:1
+//line internal/cli/agents.xgo:418:1
 			return a, true
 		}
 	}
-//line internal/cli/agents.xgo:417:1
+//line internal/cli/agents.xgo:421:1
 	return Agent{}, false
 }
 // Version is injected at build time via -ldflags "-X ...internal/cli.version=..."

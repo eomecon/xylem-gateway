@@ -41,6 +41,8 @@
 - 流式事件序列：`response.created` → `output_item.added` → `*_delta` → `response.completed`
 
 内部统一结构定义在 `internal/core/chat_types.xgo`，协议侧只做映射，不重复实现路由逻辑。
+`message.content` 既接受字符串，也接受 `[{"type":"text","text":"..."}]` 分块数组（文本拼接，
+图片等非文本块目前忽略），因此 omp 这类客户端可直接接入。
 
 ## 流式
 
