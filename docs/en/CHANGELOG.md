@@ -31,10 +31,26 @@ versions follow [SemVer](https://semver.org/).
 - `xylem setup` writes the gateway's real window into every agent: Claude `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, Codex
   `model_context_window` + `model_auto_compact_token_limit`, OpenCode `limit.context`, omp `contextWindow`; the
   compact trigger is 80% of the window so the agent compacts before the gateway guard fires
-- `/v1/models` gained OpenAI-style `id` / `object` / `context_window` / `max_output_tokens`, and models accept a
-  `max_output_tokens` setting, so an agent reading the model catalog gets the real window instead of guessing
+- `/v1/models` gained OpenAI-style `id` / `object` / `context_window` / `max_input_tokens` / `max_output_tokens`,
+  and models accept a `max_output_tokens` setting, so an agent reading the catalog gets the real window and the
+  prompt budget instead of guessing
+- `/v1/models` now always lists `xylem-v1` (the auto alias) first, with the SMALLEST window among enabled models;
+  `routing.auto_context_window` overrides it. Previously the alias an agent is actually configured to send was
+  missing, so the agent found no window and fell back to a 256K guess
+- A `max_tokens` above the routed model's cap is clamped to it and reported in the
+  `X-Xylem-Max-Tokens-Clamped` response header (LiteLLM clamps too, but silently)
 
 ### Fixed
+- The gateway no longer substitutes a default `max_tokens`. It used to force 4096, which cut Hermes' context
+  compression summary at `finish_reason=length`; the incomplete summary aborted compaction and the session was
+  reset. LiteLLM, OpenRouter and one-api all forward "unset" untouched
+- The context guard now compares the prompt against the INPUT budget (window minus `max_output_tokens`). It used
+  to compare against the whole window, so prompt + reply could exceed the real limit together; the
+  `context_length_exceeded` figures now state the threshold actually crossed instead of reading as no overflow
+  ("800001 tokens > 934464 maximum")
+- `xylem setup` resolves the window from the model the agent is actually configured with (new `WindowFor`)
+  instead of the largest window on the gateway; every agent's compact trigger is now 80% of the input budget,
+  and Claude additionally gets `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`
 - Session passthrough now covers Codex's `Session-Id`: all three agent-native session headers
   (`X-Opencode-Session`, `X-Claude-Code-Session-Id`, `Session-Id`) are mapped to the `x-opencode-session` the
   upstream needs, instead of degrading to a random value

@@ -112,4 +112,8 @@ type ChatResponse struct {
 	Usage     Usage          `json:"usage"`
 	Route     *RouteDecision `json:"-"` // actual routing result (provider/model), used for stats and debugging
 	LatencyMs int64          `json:"-"`
+	// ClampedFrom holds the max_tokens the caller asked for when the gateway reduced it to the
+	// routed model's cap; 0 when nothing was changed. Clamping silently is the friendlier choice
+	// (the turn still succeeds) but it must not be invisible, so the HTTP layer reports it.
+	ClampedFrom int `json:"-"`
 }

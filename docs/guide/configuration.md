@@ -62,11 +62,13 @@
    | OpenCode | `models.<id>.limit.context` | 同字段派生的 auto-compact window |
    | omp | `models[].contextWindow` | 按窗口比例推导 |
 
-   `xylem setup` 会把窗口取成 `/v1/models` 里的 `context_window`，压缩阈值取窗口的 80%，
-   这样 Agent 会在网关守卫触发之前自己压缩。
+   `xylem setup` 会把窗口取成 `/v1/models` 里该 Agent 实际要用的那个模型的 `context_window`，
+   压缩阈值取 **输入预算的 80%**（预算 = 窗口 − `max_output_tokens`），这样 Agent 会在网关守卫
+   触发之前自己压缩。此前按总窗口算阈值，prompt + 回复一起会超出真实上限。
 
 2. **网关的 `context_guard_percent` 作为兜底**：Agent 没配窗口、或配置被改坏时，
-   网关按自己的 `max_context` 提前拦截，返回 `context_length_exceeded` 让 Agent 压缩。
+   网关按 **输入预算** 提前拦截，返回 `context_length_exceeded` 让 Agent 压缩。
+   错误信息里的数字是实际越过的阈值，不是窗口本身。
 
 网关本身无法强制压缩：压缩是 Agent 的行为（把历史摘要成更短的上下文），网关只能发信号。
 另外各家 Agent 的压缩触发点都是固定语义（比例或绝对 token），并不随版本号变化；写进配置即可，
@@ -75,8 +77,27 @@
 ## 模型元数据下发
 
 `/v1/models` 的每个条目同时给出两套字段：网关自有的 `provider` / `name` / `max_context`
-（CLI 用），以及 OpenAI 风格的 `id` / `object` / `context_window` / `max_output_tokens`
-（Agent 读模型目录时用）。这样 Agent 不必猜窗口大小。
+（CLI 用），以及 OpenAI 风格的 `id` / `object` / `context_window` / `max_input_tokens` /
+`max_output_tokens`（Agent 读模型目录时用）。这样 Agent 不必猜窗口大小。
+
+`max_input_tokens` = `context_window` − `max_output_tokens`，即 prompt 实际可用的空间。
+prompt 和回复共用一个窗口，只给总窗口会让客户端以为整窗都能塞历史（LiteLLM 同样分开下发
+`max_input_tokens` / `max_output_tokens`）。
+
+**`xylem-v1` 别名**（auto 选型）始终出现在列表首位。它的窗口取所有启用模型里的**最小值**：
+auto 可能路由到其中任意一个，报最大窗口会让 Agent 攒出落到的模型装不下的历史。
+需要固定成别的值时，配置 `routing.auto_context_window`。
+
+## max_tokens 的处理
+
+| 情况 | 行为 |
+|---|---|
+| 请求未传 `max_tokens` | 不下发，交给上游决定。**不补默认值** —— 补任何常数都会截断长生成（LiteLLM / OpenRouter / one-api 都是透传） |
+| `max_tokens` 超过模型上限 | 静默夹到上限，并在响应头 `X-Xylem-Max-Tokens-Clamped` 里说明原值和实际值 |
+| `max_tokens` 在范围内 | 原样透传 |
+
+夹取而不是报错，是为了不让一句话因为超限就中断整轮；但夹取必须可见，否则调用方会把
+「模型自己停了」当成正常结束。
 
 ## 统计文件
 

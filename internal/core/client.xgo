@@ -79,15 +79,19 @@ func NewOpenAIChatClient(baseURL string, timeoutMs int) *OpenAIChatClient {
 	}
 }
 
+// Chat forwards a plain chat request. max_tokens is only sent when the caller set one:
+// an agent that omits it (e.g. Hermes' compression summary call, which deliberately
+// leaves output unbounded) must get the upstream's own default. Substituting a small
+// constant here silently truncates long generations — the summary arrives cut in half
+// with finish_reason=length and the agent discards it.
 func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
-	if maxTokens <= 0 {
-		maxTokens = 4096
-	}
 	payload := map[string]any{
 		"model":       model,
 		"messages":    make([]map[string]any, 0, len(messages)),
-		"max_tokens":  maxTokens,
 		"temperature": temperature,
+	}
+	if maxTokens > 0 {
+		payload["max_tokens"] = maxTokens
 	}
 	for _, m := range messages {
 		payload["messages"] = append(payload["messages"].([]map[string]any), map[string]any{"role": m.Role, "content": m.Content})
@@ -152,11 +156,8 @@ type ToolChatClient interface {
 }
 
 // ChatWithTools forwards chat requests carrying tools (used by the Responses bridge and function calling).
+// max_tokens is forwarded only when the caller set one (see Chat).
 func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 4096
-	}
 	msgs := make([]map[string]any, 0, len(req.Messages))
 	for _, m := range req.Messages {
 		item := map[string]any{"role": m.Role}
@@ -192,8 +193,10 @@ func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req 
 	payload := map[string]any{
 		"model":       model,
 		"messages":    msgs,
-		"max_tokens":  maxTokens,
 		"temperature": req.Temperature,
+	}
+	if req.MaxTokens > 0 {
+		payload["max_tokens"] = req.MaxTokens
 	}
 	if len(req.Tools) > 0 {
 		payload["tools"] = json.RawMessage(req.Tools)
@@ -278,9 +281,14 @@ type ContentBlock struct {
 	Text string `json:"text"`
 }
 
+// anthropicDefaultMaxTokens is used only when the caller sends no max_tokens: the Anthropic
+// wire REQUIRES the field. It is deliberately generous — a small constant here truncates long
+// generations (a compression summary stops mid-sentence with stop_reason=max_tokens).
+const anthropicDefaultMaxTokens = 32000
+
 func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
 	if maxTokens <= 0 {
-		maxTokens = 4096
+		maxTokens = anthropicDefaultMaxTokens
 	}
 	system, msgs := anthropicMessages(messages)
 	payload := map[string]any{

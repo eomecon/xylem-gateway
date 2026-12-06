@@ -260,9 +260,19 @@ func TestListModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(views) != 3 {
-		t.Fatalf("want 3 models, got %d", len(views))
+	// 3 configured models plus the auto alias, which every agent is configured to use and must
+	// therefore be able to find (an unlisted id makes the agent guess its context window).
+	if len(views) != 4 {
+		t.Fatalf("want 3 models + auto alias, got %d", len(views))
 	}
+	if views[0].ID != AutoModelAlias {
+		t.Fatalf("auto alias must be listed first, got %q", views[0].ID)
+	}
+	// auto may route to ANY model, so the advertised window is the most conservative one.
+	if views[0].ContextWindow != 100000 {
+		t.Fatalf("auto window must be the smallest enabled window (100000), got %d", views[0].ContextWindow)
+	}
+
 }
 
 func TestModelCRUDPersist(t *testing.T) {
@@ -339,8 +349,10 @@ func TestAnthropicClientHoistsSystemAndDefaultsMaxTokens(t *testing.T) {
 	if !ok || len(msgs) != 1 {
 		t.Fatalf("want only the user message in messages, got %v", got["messages"])
 	}
-	if got["max_tokens"] != float64(4096) {
-		t.Fatalf("want default max_tokens 4096, got %v", got["max_tokens"])
+	// The Anthropic wire requires max_tokens, so a missing value gets a generous reservation; a
+	// small constant here truncates long generations (a compression summary stops mid-sentence).
+	if got["max_tokens"] != float64(anthropicDefaultMaxTokens) {
+		t.Fatalf("want default max_tokens %d, got %v", anthropicDefaultMaxTokens, got["max_tokens"])
 	}
 }
 

@@ -89,14 +89,16 @@ func ompCurrent() (model, base string) {
 
 // ompProviderBlock is the models.yml block for the xylem provider
 // (4-space key indent, 8-space children).
-func ompProviderBlock(alias, baseURL, apiKey string, maxContext int) []string {
+func ompProviderBlock(alias, baseURL, apiKey string, maxContext, maxOutput int) []string {
 	if maxContext <= 0 {
 		maxContext = 128000
 	}
-	// Output budget is half the window, which is how the console's xylem entry was sized before
-	// the window came from the gateway; keep it proportional so a bigger window gets a bigger
-	// output cap instead of the old fixed 64k.
-	maxTokens := maxContext / 2
+	// maxTokens is omp's reply reservation inside contextWindow; omp derives the prompt budget
+	// from the difference, so report the gateway's own output cap instead of half the window.
+	maxTokens := maxOutput
+	if maxTokens <= 0 || maxTokens >= maxContext {
+		maxTokens = maxContext / 2
+	}
 	block := []string{
 		"    xylem:",
 		"        api: openai-completions",
@@ -221,7 +223,7 @@ func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 
 	modelsRaw, _ := os.ReadFile(modelsPath)
-	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey, opts.MaxContext)
+	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey, opts.MaxContext, opts.MaxOutput)
 
 	cfgRaw, _ := os.ReadFile(configPath)
 	cfgLines, oldRole := setDefaultRoleText(string(cfgRaw), "xylem/"+alias)
@@ -265,12 +267,12 @@ func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 }
 
 // replaceWithBlock returns models.yml content with the xylem provider block set.
-func replaceWithBlock(raw, alias, baseURL, apiKey string, maxContext int) string {
+func replaceWithBlock(raw, alias, baseURL, apiKey string, maxContext, maxOutput int) string {
 	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
 	if strings.TrimSpace(raw) == "" {
 		lines = nil
 	}
-	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey, maxContext))
+	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey, maxContext, maxOutput))
 	return strings.Join(out, "\n") + "\n"
 }
 

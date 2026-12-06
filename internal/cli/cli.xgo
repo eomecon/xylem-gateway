@@ -141,7 +141,11 @@ func RunSetup(args []string) int {
 		fmt.Fprintln(os.Stderr, i18n.T("setup.models_hint"))
 		return 1
 	}
-	maxCtx := gw.MaxContext(models)
+	maxCtx, maxOut := gw.WindowFor(models, Agent{}.Alias(ApplyOptions{Model: *modelName}))
+	if maxCtx == 0 {
+		// The alias is not listed (older gateway): fall back to the largest known window.
+		maxCtx = gw.MaxContext(models)
+	}
 	if *modelName != "auto" {
 		found := false
 		for _, m := range models {
@@ -155,7 +159,7 @@ func RunSetup(args []string) int {
 		}
 	}
 
-	opts := ApplyOptions{GatewayURL: *gatewayURL, APIKey: resolvedKey, Model: *modelName, MaxContext: maxCtx, DryRun: true}
+	opts := ApplyOptions{GatewayURL: *gatewayURL, APIKey: resolvedKey, Model: *modelName, MaxContext: maxCtx, MaxOutput: maxOut, DryRun: true}
 	exit := 0
 	for _, id := range strings.Split(*agent, ",") {
 		id = strings.TrimSpace(id)

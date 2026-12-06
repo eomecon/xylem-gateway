@@ -36,6 +36,7 @@ type ApplyOptions struct {
 	APIKey     string
 	Model      string
 	MaxContext int
+	MaxOutput  int
 	DryRun     bool
 }
 // ApplyResult describes the result of one config write, for TUI/CLI display and --dry-run previews.
@@ -58,13 +59,17 @@ type Agent struct {
 }
 // ModelInfo is an element of the gateway's GET /v1/models response.
 type ModelInfo struct {
-	Provider   string  `json:"provider"`
-	Name       string  `json:"name"`
-	Display    string  `json:"display"`
-	Quality    float64 `json:"quality"`
-	Cost       float64 `json:"cost"`
-	LatencyMs  int     `json:"latency_ms"`
-	MaxContext int     `json:"max_context"`
+	Provider        string  `json:"provider"`
+	Name            string  `json:"name"`
+	Display         string  `json:"display"`
+	Quality         float64 `json:"quality"`
+	Cost            float64 `json:"cost"`
+	LatencyMs       int     `json:"latency_ms"`
+	MaxContext      int     `json:"max_context"`
+	ID              string  `json:"id"`
+	Object          string  `json:"object"`
+	ContextWindow   int     `json:"context_window"`
+	MaxOutputTokens int     `json:"max_output_tokens"`
 }
 type Gateway struct {
 	BaseURL string
@@ -119,6 +124,7 @@ type tui struct {
 	statuses    []AgentStatus
 	models      []ModelInfo
 	maxCtx      int
+	maxOut      int
 	installName string
 	installErr  error
 	installHint string
@@ -141,14 +147,14 @@ type releaseInfo struct {
 		URL  string `json:"browser_download_url"`
 	} `json:"assets"`
 }
-//line internal/cli/agents.xgo:48:1
+//line internal/cli/agents.xgo:51:1
 func (a Agent) Alias(opts ApplyOptions) string {
-//line internal/cli/agents.xgo:49:1
+//line internal/cli/agents.xgo:52:1
 	if opts.Model == "" || opts.Model == "auto" {
-//line internal/cli/agents.xgo:50:1
+//line internal/cli/agents.xgo:53:1
 		return "xylem-v1"
 	}
-//line internal/cli/agents.xgo:52:1
+//line internal/cli/agents.xgo:55:1
 	return opts.Model
 }
 //line internal/cli/install.xgo:25:1
@@ -184,605 +190,643 @@ func (a Agent) InstallCommand() (*exec.Cmd, string) {
 //line internal/cli/install.xgo:45:1
 	return nil, ""
 }
-//line internal/cli/agents.xgo:55:1
-func homeDir() string {
-//line internal/cli/agents.xgo:56:1
-	h, err := os.UserHomeDir()
-//line internal/cli/agents.xgo:57:1
-	if err != nil {
 //line internal/cli/agents.xgo:58:1
+func homeDir() string {
+//line internal/cli/agents.xgo:59:1
+	h, err := os.UserHomeDir()
+//line internal/cli/agents.xgo:60:1
+	if err != nil {
+//line internal/cli/agents.xgo:61:1
 		return "."
 	}
-//line internal/cli/agents.xgo:60:1
+//line internal/cli/agents.xgo:63:1
 	return h
 }
-//line internal/cli/agents.xgo:63:1
+//line internal/cli/agents.xgo:66:1
 func claudeSettingsPath() string {
-//line internal/cli/agents.xgo:64:1
+//line internal/cli/agents.xgo:67:1
 	if
-//line internal/cli/agents.xgo:64:1
+//line internal/cli/agents.xgo:67:1
 	v := os.Getenv("CLAUDE_SETTINGS"); v != "" {
-//line internal/cli/agents.xgo:65:1
+//line internal/cli/agents.xgo:68:1
 		return v
 	}
-//line internal/cli/agents.xgo:67:1
+//line internal/cli/agents.xgo:70:1
 	return filepath.Join(homeDir(), ".claude", "settings.json")
 }
-//line internal/cli/agents.xgo:70:1
+//line internal/cli/agents.xgo:73:1
 func codexConfigPath() string {
-//line internal/cli/agents.xgo:71:1
+//line internal/cli/agents.xgo:74:1
 	if
-//line internal/cli/agents.xgo:71:1
+//line internal/cli/agents.xgo:74:1
 	v := os.Getenv("CODEX_HOME"); v != "" {
-//line internal/cli/agents.xgo:72:1
+//line internal/cli/agents.xgo:75:1
 		return filepath.Join(v, "config.toml")
 	}
-//line internal/cli/agents.xgo:74:1
+//line internal/cli/agents.xgo:77:1
 	return filepath.Join(homeDir(), ".codex", "config.toml")
 }
-//line internal/cli/agents.xgo:77:1
-func backupFile(path string) (string, error) {
-//line internal/cli/agents.xgo:78:1
-	b, err := os.ReadFile(path)
-//line internal/cli/agents.xgo:79:1
-	if err != nil {
 //line internal/cli/agents.xgo:80:1
-		if os.IsNotExist(err) {
+func backupFile(path string) (string, error) {
 //line internal/cli/agents.xgo:81:1
+	b, err := os.ReadFile(path)
+//line internal/cli/agents.xgo:82:1
+	if err != nil {
+//line internal/cli/agents.xgo:83:1
+		if os.IsNotExist(err) {
+//line internal/cli/agents.xgo:84:1
 			return "", nil
 		}
-//line internal/cli/agents.xgo:83:1
-		return "", err
-	}
-//line internal/cli/agents.xgo:85:1
-	ts := time.Now().Format("20060102150405")
 //line internal/cli/agents.xgo:86:1
-	dst := stringutil.Concat(path, ".bak-", ts)
-//line internal/cli/agents.xgo:87:1
-	if
-//line internal/cli/agents.xgo:87:1
-	err := os.WriteFile(dst, b, 0o600); err != nil {
-//line internal/cli/agents.xgo:88:1
 		return "", err
 	}
+//line internal/cli/agents.xgo:88:1
+	ts := time.Now().Format("20060102150405")
+//line internal/cli/agents.xgo:89:1
+	dst := stringutil.Concat(path, ".bak-", ts)
 //line internal/cli/agents.xgo:90:1
+	if
+//line internal/cli/agents.xgo:90:1
+	err := os.WriteFile(dst, b, 0o600); err != nil {
+//line internal/cli/agents.xgo:91:1
+		return "", err
+	}
+//line internal/cli/agents.xgo:93:1
 	return dst, nil
 }
-//line internal/cli/agents.xgo:93:1
+//line internal/cli/agents.xgo:96:1
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
-//line internal/cli/agents.xgo:94:1
-	if
-//line internal/cli/agents.xgo:94:1
-	err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-//line internal/cli/agents.xgo:95:1
-		return err
-	}
 //line internal/cli/agents.xgo:97:1
-	tmp := path + ".tmp"
-//line internal/cli/agents.xgo:98:1
 	if
+//line internal/cli/agents.xgo:97:1
+	err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 //line internal/cli/agents.xgo:98:1
-	err := os.WriteFile(tmp, data, mode); err != nil {
-//line internal/cli/agents.xgo:99:1
 		return err
 	}
+//line internal/cli/agents.xgo:100:1
+	tmp := path + ".tmp"
 //line internal/cli/agents.xgo:101:1
+	if
+//line internal/cli/agents.xgo:101:1
+	err := os.WriteFile(tmp, data, mode); err != nil {
+//line internal/cli/agents.xgo:102:1
+		return err
+	}
+//line internal/cli/agents.xgo:104:1
 	return os.Rename(tmp, path)
 }
-//line internal/cli/agents.xgo:106:1
-func claudeDetect() (string, bool) {
-//line internal/cli/agents.xgo:107:1
-	p, err := exec.LookPath("claude")
-//line internal/cli/agents.xgo:108:1
-	if err != nil {
 //line internal/cli/agents.xgo:109:1
+func claudeDetect() (string, bool) {
+//line internal/cli/agents.xgo:110:1
+	p, err := exec.LookPath("claude")
+//line internal/cli/agents.xgo:111:1
+	if err != nil {
+//line internal/cli/agents.xgo:112:1
 		return "", false
 	}
-//line internal/cli/agents.xgo:111:1
+//line internal/cli/agents.xgo:114:1
 	out, err := exec.Command(p, "--version").Output()
-//line internal/cli/agents.xgo:112:1
+//line internal/cli/agents.xgo:115:1
 	if err != nil {
-//line internal/cli/agents.xgo:113:1
+//line internal/cli/agents.xgo:116:1
 		return "", true
 	}
-//line internal/cli/agents.xgo:115:1
+//line internal/cli/agents.xgo:118:1
 	return strings.TrimSpace(string(out)), true
 }
-//line internal/cli/agents.xgo:118:1
-func claudeReadSettings() map[string]interface{} {
-//line internal/cli/agents.xgo:119:1
-	b, err := os.ReadFile(claudeSettingsPath())
-//line internal/cli/agents.xgo:120:1
-	if err != nil {
 //line internal/cli/agents.xgo:121:1
-		return map[string]interface{}{}
-	}
+func claudeReadSettings() map[string]interface{} {
+//line internal/cli/agents.xgo:122:1
+	b, err := os.ReadFile(claudeSettingsPath())
 //line internal/cli/agents.xgo:123:1
-	var d map[string]interface{}
+	if err != nil {
 //line internal/cli/agents.xgo:124:1
-	if json.Unmarshal(b, &d) != nil || d == nil {
-//line internal/cli/agents.xgo:125:1
 		return map[string]interface{}{}
 	}
+//line internal/cli/agents.xgo:126:1
+	var d map[string]interface{}
 //line internal/cli/agents.xgo:127:1
+	if json.Unmarshal(b, &d) != nil || d == nil {
+//line internal/cli/agents.xgo:128:1
+		return map[string]interface{}{}
+	}
+//line internal/cli/agents.xgo:130:1
 	return d
 }
-//line internal/cli/agents.xgo:130:1
-func claudeCurrent() (model string, base string) {
-//line internal/cli/agents.xgo:131:1
-	d := claudeReadSettings()
-//line internal/cli/agents.xgo:132:1
-	env, _ := d["env"].(map[string]interface{})
 //line internal/cli/agents.xgo:133:1
-	if env != nil {
+func claudeCurrent() (model string, base string) {
 //line internal/cli/agents.xgo:134:1
-		if
-//line internal/cli/agents.xgo:134:1
-		v, ok := env["ANTHROPIC_MODEL"].(string); ok {
+	d := claudeReadSettings()
 //line internal/cli/agents.xgo:135:1
+	env, _ := d["env"].(map[string]interface{})
+//line internal/cli/agents.xgo:136:1
+	if env != nil {
+//line internal/cli/agents.xgo:137:1
+		if
+//line internal/cli/agents.xgo:137:1
+		v, ok := env["ANTHROPIC_MODEL"].(string); ok {
+//line internal/cli/agents.xgo:138:1
 			model = v
 		}
-//line internal/cli/agents.xgo:137:1
+//line internal/cli/agents.xgo:140:1
 		if
-//line internal/cli/agents.xgo:137:1
+//line internal/cli/agents.xgo:140:1
 		v, ok := env["ANTHROPIC_BASE_URL"].(string); ok {
-//line internal/cli/agents.xgo:138:1
+//line internal/cli/agents.xgo:141:1
 			base = v
 		}
 	}
-//line internal/cli/agents.xgo:141:1
+//line internal/cli/agents.xgo:144:1
 	if
-//line internal/cli/agents.xgo:141:1
+//line internal/cli/agents.xgo:144:1
 	ov, ok := d["modelOverrides"].(map[string]string); ok {
-//line internal/cli/agents.xgo:142:1
+//line internal/cli/agents.xgo:145:1
 		if
-//line internal/cli/agents.xgo:142:1
+//line internal/cli/agents.xgo:145:1
 		alias, ok := ov[model]; ok {
-//line internal/cli/agents.xgo:143:1
+//line internal/cli/agents.xgo:146:1
 			model = model + " → " + alias
 		}
 	}
-//line internal/cli/agents.xgo:146:1
+//line internal/cli/agents.xgo:149:1
 	return model, base
 }
-//line internal/cli/agents.xgo:149:1
+//line internal/cli/agents.xgo:152:1
 func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
-//line internal/cli/agents.xgo:150:1
-	path := claudeSettingsPath()
-//line internal/cli/agents.xgo:151:1
-	d := claudeReadSettings()
 //line internal/cli/agents.xgo:153:1
-	env, _ := d["env"].(map[string]interface{})
+	path := claudeSettingsPath()
 //line internal/cli/agents.xgo:154:1
+	d := claudeReadSettings()
+//line internal/cli/agents.xgo:156:1
+	env, _ := d["env"].(map[string]interface{})
+//line internal/cli/agents.xgo:157:1
 	if env == nil {
-//line internal/cli/agents.xgo:155:1
+//line internal/cli/agents.xgo:158:1
 		env = map[string]interface{}{}
 	}
-//line internal/cli/agents.xgo:157:1
-	var changes []string
-//line internal/cli/agents.xgo:158:1
-	set := func(k string, v string) {
-//line internal/cli/agents.xgo:159:1
-		old, _ := env[k].(string)
 //line internal/cli/agents.xgo:160:1
-		if old == v {
+	var changes []string
 //line internal/cli/agents.xgo:161:1
+	set := func(k string, v string) {
+//line internal/cli/agents.xgo:162:1
+		old, _ := env[k].(string)
+//line internal/cli/agents.xgo:163:1
+		if old == v {
+//line internal/cli/agents.xgo:164:1
 			return
 		}
-//line internal/cli/agents.xgo:163:1
+//line internal/cli/agents.xgo:166:1
 		if old == "" {
-//line internal/cli/agents.xgo:164:1
+//line internal/cli/agents.xgo:167:1
 			changes = append(changes, stringutil.Concat("env.", k, " = ", v))
 		} else {
-//line internal/cli/agents.xgo:166:1
+//line internal/cli/agents.xgo:169:1
 			changes = append(changes, stringutil.Concat("env.", k, ": ", old, " → ", v))
 		}
-//line internal/cli/agents.xgo:168:1
+//line internal/cli/agents.xgo:171:1
 		env[k] = v
 	}
-//line internal/cli/agents.xgo:170:1
+//line internal/cli/agents.xgo:173:1
 	set("ANTHROPIC_BASE_URL", opts.GatewayURL)
-//line internal/cli/agents.xgo:171:1
+//line internal/cli/agents.xgo:174:1
 	if opts.APIKey != "" {
-//line internal/cli/agents.xgo:172:1
+//line internal/cli/agents.xgo:175:1
 		set("ANTHROPIC_AUTH_TOKEN", opts.APIKey)
 	}
-//line internal/cli/agents.xgo:175:1
+//line internal/cli/agents.xgo:178:1
 	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
-//line internal/cli/agents.xgo:176:1
+//line internal/cli/agents.xgo:179:1
 	if opts.MaxContext > 0 {
-//line internal/cli/agents.xgo:177:1
-		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
-	}
-//line internal/cli/agents.xgo:179:1
-	if
-//line internal/cli/agents.xgo:179:1
-	old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
 //line internal/cli/agents.xgo:180:1
-		delete(env, "ANTHROPIC_API_KEY")
-//line internal/cli/agents.xgo:181:1
-		changes = append(changes, i18n.T("codex.env_removed"))
-	}
-//line internal/cli/agents.xgo:183:1
-	d["env"] = env
+		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
+//line internal/cli/agents.xgo:184:1
+		pct := compactPercent(opts.MaxContext, opts.MaxOutput)
 //line internal/cli/agents.xgo:185:1
-	ov, _ := d["modelOverrides"].(map[string]interface{})
+		if pct > 0 {
 //line internal/cli/agents.xgo:186:1
-	if ov == nil {
-//line internal/cli/agents.xgo:187:1
-		ov = map[string]interface{}{}
+			set("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", fmt.Sprint(pct))
+		}
 	}
 //line internal/cli/agents.xgo:189:1
-	alias := Agent{}.Alias(opts)
-//line internal/cli/agents.xgo:190:1
 	if
+//line internal/cli/agents.xgo:189:1
+	old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
 //line internal/cli/agents.xgo:190:1
-	old, _ := ov["claude-sonnet-4-6"].(string); old != alias {
+		delete(env, "ANTHROPIC_API_KEY")
 //line internal/cli/agents.xgo:191:1
-		changes = append(changes, stringutil.Concat("modelOverrides.claude-sonnet-4-6 = ", alias))
+		changes = append(changes, i18n.T("codex.env_removed"))
 	}
 //line internal/cli/agents.xgo:193:1
-	ov["claude-sonnet-4-6"] = alias
-//line internal/cli/agents.xgo:194:1
-	d["modelOverrides"] = ov
+	d["env"] = env
+//line internal/cli/agents.xgo:195:1
+	ov, _ := d["modelOverrides"].(map[string]interface{})
 //line internal/cli/agents.xgo:196:1
-	out, err := json.MarshalIndent(d, "", "  ")
+	if ov == nil {
 //line internal/cli/agents.xgo:197:1
+		ov = map[string]interface{}{}
+	}
+//line internal/cli/agents.xgo:199:1
+	alias := Agent{}.Alias(opts)
+//line internal/cli/agents.xgo:200:1
+	if
+//line internal/cli/agents.xgo:200:1
+	old, _ := ov["claude-sonnet-4-6"].(string); old != alias {
+//line internal/cli/agents.xgo:201:1
+		changes = append(changes, stringutil.Concat("modelOverrides.claude-sonnet-4-6 = ", alias))
+	}
+//line internal/cli/agents.xgo:203:1
+	ov["claude-sonnet-4-6"] = alias
+//line internal/cli/agents.xgo:204:1
+	d["modelOverrides"] = ov
+//line internal/cli/agents.xgo:206:1
+	out, err := json.MarshalIndent(d, "", "  ")
+//line internal/cli/agents.xgo:207:1
 	if err != nil {
-//line internal/cli/agents.xgo:198:1
+//line internal/cli/agents.xgo:208:1
 		return nil, err
 	}
-//line internal/cli/agents.xgo:200:1
+//line internal/cli/agents.xgo:210:1
 	out = append(out, '\n')
-//line internal/cli/agents.xgo:202:1
+//line internal/cli/agents.xgo:212:1
 	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: i18n.T("verify.claude")}
-//line internal/cli/agents.xgo:203:1
+//line internal/cli/agents.xgo:213:1
 	if opts.DryRun {
-//line internal/cli/agents.xgo:204:1
+//line internal/cli/agents.xgo:214:1
 		return res, nil
 	}
-//line internal/cli/agents.xgo:206:1
+//line internal/cli/agents.xgo:216:1
 	if
-//line internal/cli/agents.xgo:206:1
+//line internal/cli/agents.xgo:216:1
 	_, err := backupFile(path); err != nil {
-//line internal/cli/agents.xgo:207:1
-		return nil, err
-	}
-//line internal/cli/agents.xgo:209:1
-	if
-//line internal/cli/agents.xgo:209:1
-	err := writeAtomic(path, out, 0o600); err != nil {
-//line internal/cli/agents.xgo:210:1
-		return nil, err
-	}
-//line internal/cli/agents.xgo:212:1
-	return res, nil
-}
 //line internal/cli/agents.xgo:217:1
-func codexDetect() (string, bool) {
-//line internal/cli/agents.xgo:218:1
-	p, err := exec.LookPath("codex")
+		return nil, err
+	}
 //line internal/cli/agents.xgo:219:1
-	if err != nil {
+	if
+//line internal/cli/agents.xgo:219:1
+	err := writeAtomic(path, out, 0o600); err != nil {
 //line internal/cli/agents.xgo:220:1
-		return "", false
+		return nil, err
 	}
 //line internal/cli/agents.xgo:222:1
-	out, err := exec.Command(p, "--version").Output()
-//line internal/cli/agents.xgo:223:1
+	return res, nil
+}
+//line internal/cli/agents.xgo:337:1
+// compactPercent is the same budget rule expressed as a percentage of the RAW window, for agents
+// whose compact trigger is a ratio (Claude Code's CLAUDE_AUTOCOMPACT_PCT_OVERRIDE). Never exceeds
+// 80, so prompt+reply stay inside the window.
+func compactPercent(maxContext int, maxOutput int) int {
+//line internal/cli/agents.xgo:341:1
+	if maxContext <= 0 {
+//line internal/cli/agents.xgo:342:1
+		return 0
+	}
+//line internal/cli/agents.xgo:344:1
+	budget := compactLimit(maxContext, maxOutput)
+//line internal/cli/agents.xgo:345:1
+	pct := budget * 100 / maxContext
+//line internal/cli/agents.xgo:346:1
+	if pct > 80 {
+//line internal/cli/agents.xgo:347:1
+		pct = 80
+	}
+//line internal/cli/agents.xgo:349:1
+	return pct
+}
+//line internal/cli/agents.xgo:320:1
+// compactLimit is the token count at which the agent should start compacting. It is derived from
+// the INPUT budget (window minus the model's output reservation), not the raw window: prompt and
+// reply share the window, so triggering on the full window lets prompt+output overflow it. 80% of
+// the budget is high enough not to compact eagerly, low enough that the compaction call itself
+// still fits, and BELOW the gateway context guard so the agent acts on its own instead of
+// receiving a context_length_exceeded refusal.
+func compactLimit(maxContext int, maxOutput int) int {
+//line internal/cli/agents.xgo:327:1
+	if maxContext <= 0 {
+//line internal/cli/agents.xgo:328:1
+		return 0
+	}
+//line internal/cli/agents.xgo:330:1
+	budget := maxContext
+//line internal/cli/agents.xgo:331:1
+	if maxOutput > 0 && maxOutput < maxContext {
+//line internal/cli/agents.xgo:332:1
+		budget = maxContext - maxOutput
+	}
+//line internal/cli/agents.xgo:334:1
+	return budget * 80 / 100
+}
+//line internal/cli/agents.xgo:227:1
+func codexDetect() (string, bool) {
+//line internal/cli/agents.xgo:228:1
+	p, err := exec.LookPath("codex")
+//line internal/cli/agents.xgo:229:1
 	if err != nil {
-//line internal/cli/agents.xgo:224:1
+//line internal/cli/agents.xgo:230:1
+		return "", false
+	}
+//line internal/cli/agents.xgo:232:1
+	out, err := exec.Command(p, "--version").Output()
+//line internal/cli/agents.xgo:233:1
+	if err != nil {
+//line internal/cli/agents.xgo:234:1
 		return "", true
 	}
-//line internal/cli/agents.xgo:226:1
+//line internal/cli/agents.xgo:236:1
 	return strings.TrimSpace(string(out)), true
 }
 
 var topLevelRe = func(key string) *regexp.Regexp {
-//line internal/cli/agents.xgo:231:1
+//line internal/cli/agents.xgo:241:1
 	return regexp.MustCompile(`^\s*` + regexp.QuoteMeta(key) + `\s*=`)
 }
-//line internal/cli/agents.xgo:235:1
+//line internal/cli/agents.xgo:245:1
 func codexCurrent() (model string, base string) {
-//line internal/cli/agents.xgo:236:1
+//line internal/cli/agents.xgo:246:1
 	b, err := os.ReadFile(codexConfigPath())
-//line internal/cli/agents.xgo:237:1
+//line internal/cli/agents.xgo:247:1
 	if err != nil {
-//line internal/cli/agents.xgo:238:1
+//line internal/cli/agents.xgo:248:1
 		return "", ""
 	}
-//line internal/cli/agents.xgo:240:1
+//line internal/cli/agents.xgo:250:1
 	lines := strings.Split(string(b), "\n")
-//line internal/cli/agents.xgo:241:1
+//line internal/cli/agents.xgo:251:1
 	section := ""
 	for
-//line internal/cli/agents.xgo:242:1
+//line internal/cli/agents.xgo:252:1
 	_, l := range lines {
-//line internal/cli/agents.xgo:243:1
+//line internal/cli/agents.xgo:253:1
 		t := strings.TrimSpace(l)
-//line internal/cli/agents.xgo:244:1
+//line internal/cli/agents.xgo:254:1
 		if strings.HasPrefix(t, "[") {
-//line internal/cli/agents.xgo:245:1
+//line internal/cli/agents.xgo:255:1
 			section = strings.Trim(t, "[]")
-//line internal/cli/agents.xgo:246:1
+//line internal/cli/agents.xgo:256:1
 			continue
 		}
-//line internal/cli/agents.xgo:248:1
+//line internal/cli/agents.xgo:258:1
 		if strings.HasPrefix(t, "model ") || strings.HasPrefix(t, "model=") {
 		}
-//line internal/cli/agents.xgo:250:1
+//line internal/cli/agents.xgo:260:1
 		switch {
-//line internal/cli/agents.xgo:251:1
+//line internal/cli/agents.xgo:261:1
 		case section == "" && topLevelRe("model").MatchString(l):
-//line internal/cli/agents.xgo:267:1
+//line internal/cli/agents.xgo:277:1
 			model = tomlValue(l)
-//line internal/cli/agents.xgo:253:1
+//line internal/cli/agents.xgo:263:1
 		case section == "" && topLevelRe("model_provider").MatchString(l):
-//line internal/cli/agents.xgo:254:1
+//line internal/cli/agents.xgo:264:1
 			model = model + " @ " + tomlValue(l)
-//line internal/cli/agents.xgo:255:1
+//line internal/cli/agents.xgo:265:1
 		case section == "model_providers.xylem" && topLevelRe("base_url").MatchString(l):
-//line internal/cli/agents.xgo:256:1
+//line internal/cli/agents.xgo:266:1
 			base = tomlValue(l)
 		}
 	}
-//line internal/cli/agents.xgo:259:1
+//line internal/cli/agents.xgo:269:1
 	return model, base
 }
-//line internal/cli/agents.xgo:262:1
+//line internal/cli/agents.xgo:272:1
 func tomlValue(line string) string {
-//line internal/cli/agents.xgo:263:1
+//line internal/cli/agents.xgo:273:1
 	i := strings.Index(line, "=")
-//line internal/cli/agents.xgo:264:1
+//line internal/cli/agents.xgo:274:1
 	if i < 0 {
-//line internal/cli/agents.xgo:265:1
+//line internal/cli/agents.xgo:275:1
 		return ""
 	}
-//line internal/cli/agents.xgo:267:1
+//line internal/cli/agents.xgo:277:1
 	return strings.Trim(strings.TrimSpace(line[i+1:]), `'"`)
 }
-//line internal/cli/agents.xgo:270:1
+//line internal/cli/agents.xgo:280:1
 // setTopLevel sets/replaces a top-level key before the first section.
 func setTopLevel(lines []string, key string, value string) []string {
-//line internal/cli/agents.xgo:272:1
+//line internal/cli/agents.xgo:282:1
 	re := topLevelRe(key)
-//line internal/cli/agents.xgo:273:1
+//line internal/cli/agents.xgo:283:1
 	out := []string{}
 	for
-//line internal/cli/agents.xgo:274:1
+//line internal/cli/agents.xgo:284:1
 	i, l := range lines {
-//line internal/cli/agents.xgo:275:1
+//line internal/cli/agents.xgo:285:1
 		t := strings.TrimSpace(l)
-//line internal/cli/agents.xgo:276:1
+//line internal/cli/agents.xgo:286:1
 		if strings.HasPrefix(t, "[") {
-//line internal/cli/agents.xgo:277:1
+//line internal/cli/agents.xgo:287:1
 			out = append(out, stringutil.Concat(key, " = '", value, "'"))
-//line internal/cli/agents.xgo:278:1
+//line internal/cli/agents.xgo:288:1
 			return append(out, lines[i:]...)
 		}
-//line internal/cli/agents.xgo:280:1
+//line internal/cli/agents.xgo:290:1
 		if re.MatchString(l) {
-//line internal/cli/agents.xgo:281:1
+//line internal/cli/agents.xgo:291:1
 			out = append(out, stringutil.Concat(key, " = '", value, "'"))
-//line internal/cli/agents.xgo:282:1
+//line internal/cli/agents.xgo:292:1
 			return append(out, lines[i+1:]...)
 		}
-//line internal/cli/agents.xgo:284:1
+//line internal/cli/agents.xgo:294:1
 		out = append(out, l)
 	}
-//line internal/cli/agents.xgo:286:1
+//line internal/cli/agents.xgo:296:1
 	return append(out, stringutil.Concat(key, " = '", value, "'"))
 }
-//line internal/cli/agents.xgo:289:1
+//line internal/cli/agents.xgo:299:1
 // removeSection deletes the content between a [section] and the next section.
 func removeSection(lines []string, section string) ([]string, bool) {
-//line internal/cli/agents.xgo:291:1
+//line internal/cli/agents.xgo:301:1
 	out := []string{}
-//line internal/cli/agents.xgo:292:1
+//line internal/cli/agents.xgo:302:1
 	skip := false
-//line internal/cli/agents.xgo:293:1
+//line internal/cli/agents.xgo:303:1
 	found := false
 	for
-//line internal/cli/agents.xgo:294:1
+//line internal/cli/agents.xgo:304:1
 	_, l := range lines {
-//line internal/cli/agents.xgo:295:1
+//line internal/cli/agents.xgo:305:1
 		t := strings.TrimSpace(l)
-//line internal/cli/agents.xgo:296:1
+//line internal/cli/agents.xgo:306:1
 		if strings.HasPrefix(t, "[") {
-//line internal/cli/agents.xgo:297:1
+//line internal/cli/agents.xgo:307:1
 			skip = t == "["+section+"]"
-//line internal/cli/agents.xgo:298:1
+//line internal/cli/agents.xgo:308:1
 			if skip {
-//line internal/cli/agents.xgo:299:1
+//line internal/cli/agents.xgo:309:1
 				found = true
 			}
 		}
-//line internal/cli/agents.xgo:302:1
+//line internal/cli/agents.xgo:312:1
 		if skip {
-//line internal/cli/agents.xgo:303:1
+//line internal/cli/agents.xgo:313:1
 			continue
 		}
-//line internal/cli/agents.xgo:305:1
+//line internal/cli/agents.xgo:315:1
 		out = append(out, l)
 	}
-//line internal/cli/agents.xgo:307:1
+//line internal/cli/agents.xgo:317:1
 	return out, found
 }
-//line internal/cli/agents.xgo:310:1
-// compactLimit is the token count at which the agent should start compacting, for a given
-// context window. It sits at 80% of the window: high enough not to compact eagerly, low enough
-// that the compaction call itself still fits, and BELOW the gateway context guard default so
-// the agent acts on its own instead of receiving a context_length_exceeded refusal.
-func compactLimit(maxContext int) int {
-//line internal/cli/agents.xgo:315:1
-	if maxContext <= 0 {
-//line internal/cli/agents.xgo:316:1
-		return 0
-	}
-//line internal/cli/agents.xgo:318:1
-	return maxContext * 80 / 100
-}
-//line internal/cli/agents.xgo:321:1
+//line internal/cli/agents.xgo:352:1
 func codexApply(opts ApplyOptions) (*ApplyResult, error) {
-//line internal/cli/agents.xgo:322:1
+//line internal/cli/agents.xgo:353:1
 	path := codexConfigPath()
-//line internal/cli/agents.xgo:323:1
+//line internal/cli/agents.xgo:354:1
 	var lines []string
-//line internal/cli/agents.xgo:324:1
+//line internal/cli/agents.xgo:355:1
 	if
-//line internal/cli/agents.xgo:324:1
+//line internal/cli/agents.xgo:355:1
 	b, err := os.ReadFile(path); err == nil {
-//line internal/cli/agents.xgo:325:1
+//line internal/cli/agents.xgo:356:1
 		lines = strings.Split(string(b), "\n")
 	}
-//line internal/cli/agents.xgo:327:1
+//line internal/cli/agents.xgo:358:1
 	var changes []string
-//line internal/cli/agents.xgo:328:1
+//line internal/cli/agents.xgo:359:1
 	alias := Agent{}.Alias(opts)
-//line internal/cli/agents.xgo:330:1
+//line internal/cli/agents.xgo:361:1
 	lines = setTopLevel(lines, "model_provider", "xylem")
-//line internal/cli/agents.xgo:331:1
+//line internal/cli/agents.xgo:362:1
 	lines = setTopLevel(lines, "model", alias)
-//line internal/cli/agents.xgo:337:1
+//line internal/cli/agents.xgo:368:1
 	if opts.MaxContext > 0 {
-//line internal/cli/agents.xgo:338:1
+//line internal/cli/agents.xgo:369:1
 		lines = setTopLevel(lines, "model_context_window", strconv.Itoa(opts.MaxContext))
-//line internal/cli/agents.xgo:339:1
-		lines = setTopLevel(lines, "model_auto_compact_token_limit", strconv.Itoa(compactLimit(opts.MaxContext)))
-//line internal/cli/agents.xgo:340:1
-		changes = append(changes, "model_context_window = "+strconv.Itoa(opts.MaxContext), "model_auto_compact_token_limit = "+strconv.Itoa(compactLimit(opts.MaxContext)))
+//line internal/cli/agents.xgo:370:1
+		lines = setTopLevel(lines, "model_auto_compact_token_limit", strconv.Itoa(compactLimit(opts.MaxContext, opts.MaxOutput)))
+//line internal/cli/agents.xgo:371:1
+		changes = append(changes, "model_context_window = "+strconv.Itoa(opts.MaxContext), "model_auto_compact_token_limit = "+strconv.Itoa(compactLimit(opts.MaxContext, opts.MaxOutput)))
 	}
-//line internal/cli/agents.xgo:345:1
+//line internal/cli/agents.xgo:376:1
 	base := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
-//line internal/cli/agents.xgo:346:1
+//line internal/cli/agents.xgo:377:1
 	lines, had := removeSection(lines, "model_providers.xylem")
-//line internal/cli/agents.xgo:347:1
+//line internal/cli/agents.xgo:378:1
 	if had {
-//line internal/cli/agents.xgo:348:1
+//line internal/cli/agents.xgo:379:1
 		changes = append(changes, i18n.T("codex.section_updated"))
 	} else {
-//line internal/cli/agents.xgo:350:1
+//line internal/cli/agents.xgo:381:1
 		changes = append(changes, i18n.T("codex.section_added"))
 	}
-//line internal/cli/agents.xgo:352:1
+//line internal/cli/agents.xgo:383:1
 	block := []string{"[model_providers.xylem]", "name = 'xylem'", stringutil.Concat("base_url = '", base, "'"), "wire_api = 'responses'", "requires_openai_auth = false"}
-//line internal/cli/agents.xgo:359:1
+//line internal/cli/agents.xgo:390:1
 	if opts.APIKey != "" {
-//line internal/cli/agents.xgo:360:1
+//line internal/cli/agents.xgo:391:1
 		block = append(block, stringutil.Concat("experimental_bearer_token = '", opts.APIKey, "'"))
 	}
-//line internal/cli/agents.xgo:363:1
+//line internal/cli/agents.xgo:394:1
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-//line internal/cli/agents.xgo:364:1
+//line internal/cli/agents.xgo:395:1
 		lines = lines[:len(lines)-1]
 	}
-//line internal/cli/agents.xgo:366:1
+//line internal/cli/agents.xgo:397:1
 	lines = append(lines, "")
-//line internal/cli/agents.xgo:367:1
+//line internal/cli/agents.xgo:398:1
 	lines = append(lines, block...)
-//line internal/cli/agents.xgo:368:1
+//line internal/cli/agents.xgo:399:1
 	changes = append(changes, stringutil.Concat("model = ", alias), stringutil.Concat("base_url = ", base))
-//line internal/cli/agents.xgo:372:1
+//line internal/cli/agents.xgo:403:1
 	out := strings.Join(lines, "\n") + "\n"
-//line internal/cli/agents.xgo:373:1
+//line internal/cli/agents.xgo:404:1
 	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: i18n.T("verify.codex")}
-//line internal/cli/agents.xgo:374:1
+//line internal/cli/agents.xgo:405:1
 	if opts.DryRun {
-//line internal/cli/agents.xgo:375:1
+//line internal/cli/agents.xgo:406:1
 		return res, nil
 	}
-//line internal/cli/agents.xgo:377:1
+//line internal/cli/agents.xgo:408:1
 	if
-//line internal/cli/agents.xgo:377:1
+//line internal/cli/agents.xgo:408:1
 	_, err := backupFile(path); err != nil {
-//line internal/cli/agents.xgo:378:1
+//line internal/cli/agents.xgo:409:1
 		return nil, err
 	}
-//line internal/cli/agents.xgo:380:1
+//line internal/cli/agents.xgo:411:1
 	if
-//line internal/cli/agents.xgo:380:1
+//line internal/cli/agents.xgo:411:1
 	err := writeAtomic(path, []byte(out), 0o600); err != nil {
-//line internal/cli/agents.xgo:381:1
+//line internal/cli/agents.xgo:412:1
 		return nil, err
 	}
-//line internal/cli/agents.xgo:383:1
+//line internal/cli/agents.xgo:414:1
 	if
-//line internal/cli/agents.xgo:383:1
+//line internal/cli/agents.xgo:414:1
 	note := stopStaleAppServer(path); note != "" {
-//line internal/cli/agents.xgo:384:1
+//line internal/cli/agents.xgo:415:1
 		res.Changes = append(res.Changes, note)
 	}
-//line internal/cli/agents.xgo:386:1
+//line internal/cli/agents.xgo:417:1
 	return res, nil
 }
-//line internal/cli/agents.xgo:389:1
+//line internal/cli/agents.xgo:420:1
 // stopStaleAppServer stops a codex app-server older than the config write after writing config:
 // the long-running process caches the old provider list, so the TUI reports "model provider is no longer configured".
 func stopStaleAppServer(cfgPath string) string {
-//line internal/cli/agents.xgo:392:1
+//line internal/cli/agents.xgo:423:1
 	pidPath := filepath.Join(filepath.Dir(cfgPath), "app-server-daemon", "daemon.pid")
-//line internal/cli/agents.xgo:393:1
+//line internal/cli/agents.xgo:424:1
 	st, err := os.Stat(pidPath)
-//line internal/cli/agents.xgo:394:1
+//line internal/cli/agents.xgo:425:1
 	if err != nil {
-//line internal/cli/agents.xgo:395:1
+//line internal/cli/agents.xgo:426:1
 		return ""
 	}
-//line internal/cli/agents.xgo:397:1
+//line internal/cli/agents.xgo:428:1
 	cfg, err := os.Stat(cfgPath)
-//line internal/cli/agents.xgo:398:1
+//line internal/cli/agents.xgo:429:1
 	if err != nil || !cfg.ModTime().After(st.ModTime()) {
-//line internal/cli/agents.xgo:399:1
+//line internal/cli/agents.xgo:430:1
 		return ""
 	}
-//line internal/cli/agents.xgo:401:1
+//line internal/cli/agents.xgo:432:1
 	b, err := os.ReadFile(pidPath)
-//line internal/cli/agents.xgo:402:1
+//line internal/cli/agents.xgo:433:1
 	if err != nil {
-//line internal/cli/agents.xgo:403:1
+//line internal/cli/agents.xgo:434:1
 		return ""
 	}
-//line internal/cli/agents.xgo:405:1
+//line internal/cli/agents.xgo:436:1
 	var v struct {
 		PID int `json:"pid"`
 	}
-//line internal/cli/agents.xgo:408:1
+//line internal/cli/agents.xgo:439:1
 	if json.Unmarshal(b, &v) != nil || v.PID <= 0 {
-//line internal/cli/agents.xgo:409:1
+//line internal/cli/agents.xgo:440:1
 		return ""
 	}
-//line internal/cli/agents.xgo:411:1
+//line internal/cli/agents.xgo:442:1
 	if runtime.GOOS == "windows" {
-//line internal/cli/agents.xgo:413:1
+//line internal/cli/agents.xgo:444:1
 		if
-//line internal/cli/agents.xgo:413:1
+//line internal/cli/agents.xgo:444:1
 		err := exec.Command("taskkill", "/PID", fmt.Sprint(v.PID), "/F").Run(); err != nil {
-//line internal/cli/agents.xgo:414:1
+//line internal/cli/agents.xgo:445:1
 			return ""
 		}
-//line internal/cli/agents.xgo:416:1
+//line internal/cli/agents.xgo:447:1
 		return i18n.Tf("codex.stopped_appserver", v.PID)
 	}
-//line internal/cli/agents.xgo:418:1
+//line internal/cli/agents.xgo:449:1
 	p, err := os.FindProcess(v.PID)
-//line internal/cli/agents.xgo:419:1
+//line internal/cli/agents.xgo:450:1
 	if err != nil {
-//line internal/cli/agents.xgo:420:1
+//line internal/cli/agents.xgo:451:1
 		return ""
 	}
-//line internal/cli/agents.xgo:422:1
+//line internal/cli/agents.xgo:453:1
 	if
-//line internal/cli/agents.xgo:422:1
+//line internal/cli/agents.xgo:453:1
 	err := p.Signal(syscall.SIGTERM); err != nil {
-//line internal/cli/agents.xgo:423:1
+//line internal/cli/agents.xgo:454:1
 		return ""
 	}
-//line internal/cli/agents.xgo:425:1
+//line internal/cli/agents.xgo:456:1
 	return i18n.Tf("codex.stopped_appserver", v.PID)
 }
-//line internal/cli/agents.xgo:428:1
+//line internal/cli/agents.xgo:459:1
 func Agents() []Agent {
-//line internal/cli/omp.xgo:264:1
+//line internal/cli/omp.xgo:266:1
 	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Latest: latestFromNPM("@anthropic-ai/claude-code"), Install: shellInstall("https://claude.ai/install.sh", "bash"), Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Latest: latestFromNPM("@openai/codex"), Install: codexInstall, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}, Agent{ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"), Detect: opencodeDetect, Latest: latestFromGitHub("anomalyco/opencode"), Install: opencodeInstall, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath}, Agent{ID: "hermes", Name: "Hermes Agent", Desc: i18n.T("agents.hermes.desc"), Detect: hermesDetect, Latest: latestFromGitHub("NousResearch/hermes-agent"), Install: hermesInstall, Current: hermesCurrent, Apply: hermesApply, ConfigAt: hermesConfigPath}, Agent{ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"), Detect: ompDetect, Latest: latestFromGitHub("can1357/oh-my-pi"), Install: shellInstall("https://omp.sh/install", "sh"), Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath}}
 }
 //line internal/cli/install.xgo:113:1
@@ -873,23 +917,23 @@ func codexInstall() (*exec.Cmd, string) {
 //line internal/cli/install.xgo:152:1
 	return exec.Command("sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"), ""
 }
-//line internal/cli/opencode.xgo:35:1
-func opencodeDetect() (string, bool) {
 //line internal/cli/opencode.xgo:36:1
-	p, err := exec.LookPath("opencode")
+func opencodeDetect() (string, bool) {
 //line internal/cli/opencode.xgo:37:1
-	if err != nil {
+	p, err := exec.LookPath("opencode")
 //line internal/cli/opencode.xgo:38:1
+	if err != nil {
+//line internal/cli/opencode.xgo:39:1
 		return "", false
 	}
-//line internal/cli/opencode.xgo:40:1
-	out, err := exec.Command(p, "--version").Output()
 //line internal/cli/opencode.xgo:41:1
-	if err != nil {
+	out, err := exec.Command(p, "--version").Output()
 //line internal/cli/opencode.xgo:42:1
+	if err != nil {
+//line internal/cli/opencode.xgo:43:1
 		return "", true
 	}
-//line internal/cli/opencode.xgo:44:1
+//line internal/cli/opencode.xgo:45:1
 	return strings.TrimSpace(string(out)), true
 }
 //line internal/cli/install.xgo:117:1
@@ -910,291 +954,298 @@ func opencodeInstall() (*exec.Cmd, string) {
 //line internal/cli/install.xgo:136:1
 	return exec.Command("sh", "-c", "curl -fsSL https://opencode.ai/v2/install | bash"), ""
 }
-//line internal/cli/opencode.xgo:105:1
-func opencodeCurrent() (model string, base string) {
 //line internal/cli/opencode.xgo:106:1
+func opencodeCurrent() (model string, base string) {
+//line internal/cli/opencode.xgo:107:1
 	d := readJSONC(opencodeConfigPath())
-//line internal/cli/opencode.xgo:107:1
-	if
-//line internal/cli/opencode.xgo:107:1
-	v, ok := d["model"].(string); ok {
 //line internal/cli/opencode.xgo:108:1
+	if
+//line internal/cli/opencode.xgo:108:1
+	v, ok := d["model"].(string); ok {
+//line internal/cli/opencode.xgo:109:1
 		model = v
 	}
-//line internal/cli/opencode.xgo:110:1
+//line internal/cli/opencode.xgo:111:1
 	if
-//line internal/cli/opencode.xgo:110:1
+//line internal/cli/opencode.xgo:111:1
 	providers, ok := d["providers"].(map[string]interface{}); ok {
-//line internal/cli/opencode.xgo:111:1
+//line internal/cli/opencode.xgo:112:1
 		if
-//line internal/cli/opencode.xgo:111:1
+//line internal/cli/opencode.xgo:112:1
 		x, ok := providers["xylem"].(map[string]interface{}); ok {
-//line internal/cli/opencode.xgo:112:1
-			if
-//line internal/cli/opencode.xgo:112:1
-			st, ok := x["settings"].(map[string]interface{}); ok {
 //line internal/cli/opencode.xgo:113:1
+			if
+//line internal/cli/opencode.xgo:113:1
+			st, ok := x["settings"].(map[string]interface{}); ok {
+//line internal/cli/opencode.xgo:114:1
 				base, _ = st["baseURL"].(string)
 			}
 		}
 	}
-//line internal/cli/opencode.xgo:117:1
+//line internal/cli/opencode.xgo:118:1
 	return model, base
 }
-//line internal/cli/opencode.xgo:47:1
+//line internal/cli/opencode.xgo:48:1
 // readJSONC parses a JSON/JSONC file, tolerating // and /* */ comments.
 func readJSONC(path string) map[string]interface{} {
-//line internal/cli/opencode.xgo:49:1
-	b, err := os.ReadFile(path)
 //line internal/cli/opencode.xgo:50:1
-	if err != nil {
+	b, err := os.ReadFile(path)
 //line internal/cli/opencode.xgo:51:1
+	if err != nil {
+//line internal/cli/opencode.xgo:52:1
 		return map[string]interface{}{}
 	}
-//line internal/cli/opencode.xgo:53:1
-	var d map[string]interface{}
 //line internal/cli/opencode.xgo:54:1
-	if json.Unmarshal([]byte(stripJSONC(string(b))), &d) != nil || d == nil {
+	var d map[string]interface{}
 //line internal/cli/opencode.xgo:55:1
+	if json.Unmarshal([]byte(stripJSONC(string(b))), &d) != nil || d == nil {
+//line internal/cli/opencode.xgo:56:1
 		return map[string]interface{}{}
 	}
-//line internal/cli/opencode.xgo:57:1
+//line internal/cli/opencode.xgo:58:1
 	return d
 }
-//line internal/cli/opencode.xgo:60:1
+//line internal/cli/opencode.xgo:61:1
 // stripJSONC removes // and /* */ comments that appear outside string literals.
 func stripJSONC(s string) string {
-//line internal/cli/opencode.xgo:62:1
-	var b strings.Builder
 //line internal/cli/opencode.xgo:63:1
+	var b strings.Builder
+//line internal/cli/opencode.xgo:64:1
 	inStr := false
-//line internal/cli/opencode.xgo:64:1
-	for
-//line internal/cli/opencode.xgo:64:1
-	i := 0; i < len(s);
-//line internal/cli/opencode.xgo:64:1
-	i++ {
 //line internal/cli/opencode.xgo:65:1
-		c := s[i]
+	for
+//line internal/cli/opencode.xgo:65:1
+	i := 0; i < len(s);
+//line internal/cli/opencode.xgo:65:1
+	i++ {
 //line internal/cli/opencode.xgo:66:1
-		if inStr {
+		c := s[i]
 //line internal/cli/opencode.xgo:67:1
-			b.WriteByte(c)
+		if inStr {
 //line internal/cli/opencode.xgo:68:1
-			if c == '\\' && i+1 < len(s) {
+			b.WriteByte(c)
 //line internal/cli/opencode.xgo:69:1
-				b.WriteByte(s[i+1])
+			if c == '\\' && i+1 < len(s) {
 //line internal/cli/opencode.xgo:70:1
+				b.WriteByte(s[i+1])
+//line internal/cli/opencode.xgo:71:1
 				i++
 			} else
-//line internal/cli/opencode.xgo:71:1
-			if c == '"' {
 //line internal/cli/opencode.xgo:72:1
+			if c == '"' {
+//line internal/cli/opencode.xgo:73:1
 				inStr = false
 			}
-//line internal/cli/opencode.xgo:74:1
+//line internal/cli/opencode.xgo:75:1
 			continue
 		}
-//line internal/cli/opencode.xgo:76:1
-		if c == '"' {
 //line internal/cli/opencode.xgo:77:1
-			inStr = true
+		if c == '"' {
 //line internal/cli/opencode.xgo:78:1
-			b.WriteByte(c)
+			inStr = true
 //line internal/cli/opencode.xgo:79:1
+			b.WriteByte(c)
+//line internal/cli/opencode.xgo:80:1
 			continue
 		}
-//line internal/cli/opencode.xgo:81:1
-		if c == '/' && i+1 < len(s) {
 //line internal/cli/opencode.xgo:82:1
-			switch s[i+1] {
+		if c == '/' && i+1 < len(s) {
 //line internal/cli/opencode.xgo:83:1
-			case '/':
+			switch s[i+1] {
 //line internal/cli/opencode.xgo:84:1
-				for i < len(s) && s[i] != '\n' {
+			case '/':
 //line internal/cli/opencode.xgo:85:1
+				for i < len(s) && s[i] != '\n' {
+//line internal/cli/opencode.xgo:86:1
 					i++
 				}
-//line internal/cli/opencode.xgo:87:1
-				if i < len(s) {
 //line internal/cli/opencode.xgo:88:1
+				if i < len(s) {
+//line internal/cli/opencode.xgo:89:1
 					b.WriteByte('\n')
 				}
-//line internal/cli/opencode.xgo:90:1
-				continue
 //line internal/cli/opencode.xgo:91:1
-			case '*':
+				continue
 //line internal/cli/opencode.xgo:92:1
-				i += 2
+			case '*':
 //line internal/cli/opencode.xgo:93:1
-				for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
+				i += 2
 //line internal/cli/opencode.xgo:94:1
+				for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
+//line internal/cli/opencode.xgo:95:1
 					i++
 				}
-//line internal/cli/opencode.xgo:96:1
-				i++
 //line internal/cli/opencode.xgo:97:1
+				i++
+//line internal/cli/opencode.xgo:98:1
 				continue
 			}
 		}
-//line internal/cli/opencode.xgo:100:1
+//line internal/cli/opencode.xgo:101:1
 		b.WriteByte(c)
 	}
-//line internal/cli/opencode.xgo:102:1
+//line internal/cli/opencode.xgo:103:1
 	return b.String()
 }
-//line internal/cli/opencode.xgo:18:1
+//line internal/cli/opencode.xgo:19:1
 func opencodeConfigPath() string {
-//line internal/cli/opencode.xgo:19:1
-	if
-//line internal/cli/opencode.xgo:19:1
-	v := os.Getenv("OPENCODE_CONFIG"); v != "" {
 //line internal/cli/opencode.xgo:20:1
+	if
+//line internal/cli/opencode.xgo:20:1
+	v := os.Getenv("OPENCODE_CONFIG"); v != "" {
+//line internal/cli/opencode.xgo:21:1
 		return v
 	}
-//line internal/cli/opencode.xgo:22:1
-	dir := os.Getenv("XDG_CONFIG_HOME")
 //line internal/cli/opencode.xgo:23:1
-	if dir == "" {
+	dir := os.Getenv("XDG_CONFIG_HOME")
 //line internal/cli/opencode.xgo:24:1
+	if dir == "" {
+//line internal/cli/opencode.xgo:25:1
 		dir = filepath.Join(homeDir(), ".config")
 	}
 	for
-//line internal/cli/opencode.xgo:26:1
-	_, name := range []string{"opencode.jsonc", "opencode.json"} {
 //line internal/cli/opencode.xgo:27:1
+	_, name := range []string{"opencode.jsonc", "opencode.json"} {
+//line internal/cli/opencode.xgo:28:1
 		p := filepath.Join(dir, "opencode", name)
-//line internal/cli/opencode.xgo:28:1
-		if
-//line internal/cli/opencode.xgo:28:1
-		_, err := os.Stat(p); err == nil {
 //line internal/cli/opencode.xgo:29:1
+		if
+//line internal/cli/opencode.xgo:29:1
+		_, err := os.Stat(p); err == nil {
+//line internal/cli/opencode.xgo:30:1
 			return p
 		}
 	}
-//line internal/cli/opencode.xgo:32:1
+//line internal/cli/opencode.xgo:33:1
 	return filepath.Join(dir, "opencode", "opencode.json")
 }
-//line internal/cli/opencode.xgo:120:1
-func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 //line internal/cli/opencode.xgo:121:1
-	path := opencodeConfigPath()
+func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 //line internal/cli/opencode.xgo:122:1
-	d := readJSONC(path)
+	path := opencodeConfigPath()
 //line internal/cli/opencode.xgo:123:1
-	raw, _ := os.ReadFile(path)
+	d := readJSONC(path)
 //line internal/cli/opencode.xgo:124:1
-	hadComments := strings.TrimSpace(stripJSONC(string(raw))) != strings.TrimSpace(string(raw))
+	raw, _ := os.ReadFile(path)
 //line internal/cli/opencode.xgo:125:1
-	alias := Agent{}.Alias(opts)
+	hadComments := strings.TrimSpace(stripJSONC(string(raw))) != strings.TrimSpace(string(raw))
 //line internal/cli/opencode.xgo:126:1
+	alias := Agent{}.Alias(opts)
+//line internal/cli/opencode.xgo:127:1
 	prefixed := "xylem/" + alias
-//line internal/cli/opencode.xgo:128:1
+//line internal/cli/opencode.xgo:129:1
 	var changes []string
-//line internal/cli/opencode.xgo:129:1
-	if
-//line internal/cli/opencode.xgo:129:1
-	old, _ := d["model"].(string); old != prefixed {
 //line internal/cli/opencode.xgo:130:1
-		if old == "" {
+	if
+//line internal/cli/opencode.xgo:130:1
+	old, _ := d["model"].(string); old != prefixed {
 //line internal/cli/opencode.xgo:131:1
+		if old == "" {
+//line internal/cli/opencode.xgo:132:1
 			changes = append(changes, "model = "+prefixed)
 		} else {
-//line internal/cli/opencode.xgo:133:1
+//line internal/cli/opencode.xgo:134:1
 			changes = append(changes, "model: "+old+" → "+prefixed)
 		}
 	}
-//line internal/cli/opencode.xgo:136:1
+//line internal/cli/opencode.xgo:137:1
 	d["model"] = prefixed
-//line internal/cli/opencode.xgo:138:1
-	providers, _ := d["providers"].(map[string]interface{})
 //line internal/cli/opencode.xgo:139:1
-	if providers == nil {
+	providers, _ := d["providers"].(map[string]interface{})
 //line internal/cli/opencode.xgo:140:1
+	if providers == nil {
+//line internal/cli/opencode.xgo:141:1
 		providers = map[string]interface{}{}
 	}
-//line internal/cli/opencode.xgo:142:1
-	settings := map[string]interface{}{"baseURL": strings.TrimRight(opts.GatewayURL, "/") + "/v1"}
 //line internal/cli/opencode.xgo:143:1
-	if opts.APIKey != "" {
+	settings := map[string]interface{}{"baseURL": strings.TrimRight(opts.GatewayURL, "/") + "/v1"}
 //line internal/cli/opencode.xgo:144:1
+	if opts.APIKey != "" {
+//line internal/cli/opencode.xgo:145:1
 		settings["apiKey"] = opts.APIKey
 	}
-//line internal/cli/opencode.xgo:148:1
-	modelEntry := func(name string) map[string]interface{} {
-//line internal/cli/opencode.xgo:149:1
-		e := map[string]interface{}{"name": name}
-//line internal/cli/opencode.xgo:150:1
-		if opts.MaxContext > 0 {
 //line internal/cli/opencode.xgo:151:1
-			e["limit"] = map[string]interface{}{"context": opts.MaxContext, "output": compactLimit(opts.MaxContext) / 2}
-		}
+	modelEntry := func(name string) map[string]interface{} {
+//line internal/cli/opencode.xgo:152:1
+		e := map[string]interface{}{"name": name}
+//line internal/cli/opencode.xgo:153:1
+		if opts.MaxContext > 0 {
+//line internal/cli/opencode.xgo:154:1
+			out := opts.MaxOutput
+//line internal/cli/opencode.xgo:155:1
+			if out <= 0 || out >= opts.MaxContext {
 //line internal/cli/opencode.xgo:156:1
+				out = compactLimit(opts.MaxContext, 0) / 2
+			}
+//line internal/cli/opencode.xgo:158:1
+			e["limit"] = map[string]interface{}{"context": opts.MaxContext, "output": out}
+		}
+//line internal/cli/opencode.xgo:163:1
 		return e
 	}
-//line internal/cli/opencode.xgo:158:1
-	models := map[string]interface{}{"xylem-v1": modelEntry("xylem-v1")}
-//line internal/cli/opencode.xgo:159:1
-	if alias != "xylem-v1" {
-//line internal/cli/opencode.xgo:160:1
+//line internal/cli/opencode.xgo:165:1
+	models := map[string]interface{}{core.AutoModelAlias: modelEntry(core.AutoModelAlias)}
+//line internal/cli/opencode.xgo:166:1
+	if alias != core.AutoModelAlias {
+//line internal/cli/opencode.xgo:167:1
 		models[alias] = modelEntry(alias)
 	}
-//line internal/cli/opencode.xgo:162:1
-	providers["xylem"] = map[string]interface{}{"name": "Xylem", "package": "@opencode/ai/providers/openai-compatible", "settings": settings, "models": models}
-//line internal/cli/opencode.xgo:168:1
-	d["providers"] = providers
 //line internal/cli/opencode.xgo:169:1
+	providers["xylem"] = map[string]interface{}{"name": "Xylem", "package": "@opencode/ai/providers/openai-compatible", "settings": settings, "models": models}
+//line internal/cli/opencode.xgo:175:1
+	d["providers"] = providers
+//line internal/cli/opencode.xgo:176:1
 	changes = append(changes, "providers.xylem.settings.baseURL = "+settings["baseURL"].(string))
-//line internal/cli/opencode.xgo:171:1
+//line internal/cli/opencode.xgo:178:1
 	if hadComments {
-//line internal/cli/opencode.xgo:172:1
+//line internal/cli/opencode.xgo:179:1
 		changes = append(changes, i18n.T("opencode.comments_dropped"))
 	}
-//line internal/cli/opencode.xgo:176:1
+//line internal/cli/opencode.xgo:183:1
 	if
-//line internal/cli/opencode.xgo:176:1
+//line internal/cli/opencode.xgo:183:1
 	legacy, ok := d["provider"].(map[string]interface{}); ok {
-//line internal/cli/opencode.xgo:177:1
+//line internal/cli/opencode.xgo:184:1
 		if
-//line internal/cli/opencode.xgo:177:1
+//line internal/cli/opencode.xgo:184:1
 		_, had := legacy["xylem"]; had {
-//line internal/cli/opencode.xgo:178:1
+//line internal/cli/opencode.xgo:185:1
 			delete(legacy, "xylem")
-//line internal/cli/opencode.xgo:179:1
+//line internal/cli/opencode.xgo:186:1
 			changes = append(changes, i18n.T("opencode.legacy_removed"))
 		}
 	}
-//line internal/cli/opencode.xgo:183:1
+//line internal/cli/opencode.xgo:190:1
 	out, err := json.MarshalIndent(d, "", "  ")
-//line internal/cli/opencode.xgo:184:1
+//line internal/cli/opencode.xgo:191:1
 	if err != nil {
-//line internal/cli/opencode.xgo:185:1
+//line internal/cli/opencode.xgo:192:1
 		return nil, err
 	}
-//line internal/cli/opencode.xgo:187:1
+//line internal/cli/opencode.xgo:194:1
 	out = append(out, '\n')
-//line internal/cli/opencode.xgo:189:1
+//line internal/cli/opencode.xgo:196:1
 	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: i18n.T("verify.opencode")}
-//line internal/cli/opencode.xgo:190:1
+//line internal/cli/opencode.xgo:197:1
 	if opts.DryRun {
-//line internal/cli/opencode.xgo:191:1
+//line internal/cli/opencode.xgo:198:1
 		return res, nil
 	}
-//line internal/cli/opencode.xgo:193:1
+//line internal/cli/opencode.xgo:200:1
 	if
-//line internal/cli/opencode.xgo:193:1
+//line internal/cli/opencode.xgo:200:1
 	_, err := backupFile(path); err != nil {
-//line internal/cli/opencode.xgo:194:1
+//line internal/cli/opencode.xgo:201:1
 		return nil, err
 	}
-//line internal/cli/opencode.xgo:196:1
+//line internal/cli/opencode.xgo:203:1
 	if
-//line internal/cli/opencode.xgo:196:1
+//line internal/cli/opencode.xgo:203:1
 	err := writeAtomic(path, out, 0o600); err != nil {
-//line internal/cli/opencode.xgo:197:1
+//line internal/cli/opencode.xgo:204:1
 		return nil, err
 	}
-//line internal/cli/opencode.xgo:199:1
+//line internal/cli/opencode.xgo:206:1
 	return res, nil
 }
 //line internal/cli/hermes.xgo:32:1
@@ -1572,324 +1623,329 @@ func ompModelsPath() string {
 //line internal/cli/omp.xgo:30:1
 	return filepath.Join(ompDir(), "agent", "models.yml")
 }
-//line internal/cli/omp.xgo:213:1
-func ompApply(opts ApplyOptions) (*ApplyResult, error) {
-//line internal/cli/omp.xgo:214:1
-	modelsPath := ompModelsPath()
 //line internal/cli/omp.xgo:215:1
-	configPath := ompConfigPath()
+func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 //line internal/cli/omp.xgo:216:1
-	alias := Agent{}.Alias(opts)
+	modelsPath := ompModelsPath()
 //line internal/cli/omp.xgo:217:1
+	configPath := ompConfigPath()
+//line internal/cli/omp.xgo:218:1
+	alias := Agent{}.Alias(opts)
+//line internal/cli/omp.xgo:219:1
 	baseURL := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
-//line internal/cli/omp.xgo:219:1
+//line internal/cli/omp.xgo:221:1
 	if
-//line internal/cli/omp.xgo:219:1
+//line internal/cli/omp.xgo:221:1
 	err := os.MkdirAll(filepath.Dir(modelsPath), 0o755); err != nil {
-//line internal/cli/omp.xgo:220:1
+//line internal/cli/omp.xgo:222:1
 		return nil, err
 	}
-//line internal/cli/omp.xgo:223:1
+//line internal/cli/omp.xgo:225:1
 	modelsRaw, _ := os.ReadFile(modelsPath)
-//line internal/cli/omp.xgo:224:1
-	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey, opts.MaxContext)
 //line internal/cli/omp.xgo:226:1
+	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey, opts.MaxContext, opts.MaxOutput)
+//line internal/cli/omp.xgo:228:1
 	cfgRaw, _ := os.ReadFile(configPath)
-//line internal/cli/omp.xgo:227:1
-	cfgLines, oldRole := setDefaultRoleText(string(cfgRaw), "xylem/"+alias)
 //line internal/cli/omp.xgo:229:1
-	prefixed := "xylem/" + alias
-//line internal/cli/omp.xgo:230:1
-	var changes []string
+	cfgLines, oldRole := setDefaultRoleText(string(cfgRaw), "xylem/"+alias)
 //line internal/cli/omp.xgo:231:1
-	if strings.Contains(string(modelsRaw), "    xylem:") {
+	prefixed := "xylem/" + alias
 //line internal/cli/omp.xgo:232:1
+	var changes []string
+//line internal/cli/omp.xgo:233:1
+	if strings.Contains(string(modelsRaw), "    xylem:") {
+//line internal/cli/omp.xgo:234:1
 		changes = append(changes, "models.yml providers.xylem: 已更新")
 	} else {
-//line internal/cli/omp.xgo:234:1
+//line internal/cli/omp.xgo:236:1
 		changes = append(changes, "models.yml providers.xylem: 已新增")
 	}
-//line internal/cli/omp.xgo:236:1
+//line internal/cli/omp.xgo:238:1
 	if oldRole == "" {
-//line internal/cli/omp.xgo:237:1
+//line internal/cli/omp.xgo:239:1
 		changes = append(changes, "modelRoles.default = "+prefixed)
 	} else
-//line internal/cli/omp.xgo:238:1
+//line internal/cli/omp.xgo:240:1
 	if oldRole != prefixed {
-//line internal/cli/omp.xgo:239:1
+//line internal/cli/omp.xgo:241:1
 		changes = append(changes, "modelRoles.default: "+oldRole+" → "+prefixed)
 	}
-//line internal/cli/omp.xgo:242:1
+//line internal/cli/omp.xgo:244:1
 	content := "--- models.yml ---\n" + modelLines + "--- config.yml ---\n" + cfgLines
-//line internal/cli/omp.xgo:243:1
+//line internal/cli/omp.xgo:245:1
 	res := &ApplyResult{Path: modelsPath, Changes: changes, Content: content, Verify: i18n.T("verify.omp")}
-//line internal/cli/omp.xgo:249:1
+//line internal/cli/omp.xgo:251:1
 	if opts.DryRun {
-//line internal/cli/omp.xgo:250:1
+//line internal/cli/omp.xgo:252:1
 		return res, nil
 	}
-//line internal/cli/omp.xgo:252:1
+//line internal/cli/omp.xgo:254:1
 	if
-//line internal/cli/omp.xgo:252:1
+//line internal/cli/omp.xgo:254:1
 	_, err := backupFile(modelsPath); err != nil {
-//line internal/cli/omp.xgo:253:1
+//line internal/cli/omp.xgo:255:1
 		return nil, err
 	}
-//line internal/cli/omp.xgo:255:1
+//line internal/cli/omp.xgo:257:1
 	if
-//line internal/cli/omp.xgo:255:1
+//line internal/cli/omp.xgo:257:1
 	_, err := backupFile(configPath); err != nil {
-//line internal/cli/omp.xgo:256:1
+//line internal/cli/omp.xgo:258:1
 		return nil, err
 	}
-//line internal/cli/omp.xgo:258:1
+//line internal/cli/omp.xgo:260:1
 	if
-//line internal/cli/omp.xgo:258:1
+//line internal/cli/omp.xgo:260:1
 	err := writeAtomic(modelsPath, []byte(modelLines), 0o600); err != nil {
-//line internal/cli/omp.xgo:259:1
+//line internal/cli/omp.xgo:261:1
 		return nil, err
 	}
-//line internal/cli/omp.xgo:261:1
+//line internal/cli/omp.xgo:263:1
 	if
-//line internal/cli/omp.xgo:261:1
+//line internal/cli/omp.xgo:263:1
 	err := writeAtomic(configPath, []byte(cfgLines), 0o600); err != nil {
-//line internal/cli/omp.xgo:262:1
+//line internal/cli/omp.xgo:264:1
 		return nil, err
 	}
-//line internal/cli/omp.xgo:264:1
+//line internal/cli/omp.xgo:266:1
 	return res, nil
 }
-//line internal/cli/omp.xgo:267:1
-// replaceWithBlock returns models.yml content with the xylem provider block set.
-func replaceWithBlock(raw string, alias string, baseURL string, apiKey string, maxContext int) string {
 //line internal/cli/omp.xgo:269:1
-	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
-//line internal/cli/omp.xgo:270:1
-	if strings.TrimSpace(raw) == "" {
+// replaceWithBlock returns models.yml content with the xylem provider block set.
+func replaceWithBlock(raw string, alias string, baseURL string, apiKey string, maxContext int, maxOutput int) string {
 //line internal/cli/omp.xgo:271:1
+	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
+//line internal/cli/omp.xgo:272:1
+	if strings.TrimSpace(raw) == "" {
+//line internal/cli/omp.xgo:273:1
 		lines = nil
 	}
-//line internal/cli/omp.xgo:273:1
-	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey, maxContext))
-//line internal/cli/omp.xgo:274:1
+//line internal/cli/omp.xgo:275:1
+	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey, maxContext, maxOutput))
+//line internal/cli/omp.xgo:276:1
 	return strings.Join(out, "\n") + "\n"
 }
-//line internal/cli/omp.xgo:121:1
+//line internal/cli/omp.xgo:123:1
 // replaceProviderBlock swaps the "    xylem:" block (if any) with the new one.
 func replaceProviderBlock(lines []string, block []string) ([]string, bool) {
-//line internal/cli/omp.xgo:123:1
+//line internal/cli/omp.xgo:125:1
 	start := -1
 	for
-//line internal/cli/omp.xgo:124:1
-	i, line := range lines {
-//line internal/cli/omp.xgo:125:1
-		if strings.HasPrefix(line, "    xylem:") {
 //line internal/cli/omp.xgo:126:1
-			start = i
+	i, line := range lines {
 //line internal/cli/omp.xgo:127:1
+		if strings.HasPrefix(line, "    xylem:") {
+//line internal/cli/omp.xgo:128:1
+			start = i
+//line internal/cli/omp.xgo:129:1
 			break
 		}
 	}
-//line internal/cli/omp.xgo:130:1
+//line internal/cli/omp.xgo:132:1
 	if start >= 0 {
-//line internal/cli/omp.xgo:131:1
-		end := len(lines)
-//line internal/cli/omp.xgo:132:1
-		for
-//line internal/cli/omp.xgo:132:1
-		i := start + 1; i < len(lines);
-//line internal/cli/omp.xgo:132:1
-		i++ {
 //line internal/cli/omp.xgo:133:1
-			line := lines[i]
+		end := len(lines)
 //line internal/cli/omp.xgo:134:1
-			if strings.TrimSpace(line) == "" {
+		for
+//line internal/cli/omp.xgo:134:1
+		i := start + 1; i < len(lines);
+//line internal/cli/omp.xgo:134:1
+		i++ {
 //line internal/cli/omp.xgo:135:1
+			line := lines[i]
+//line internal/cli/omp.xgo:136:1
+			if strings.TrimSpace(line) == "" {
+//line internal/cli/omp.xgo:137:1
 				continue
 			}
-//line internal/cli/omp.xgo:137:1
-			if !strings.HasPrefix(line, "     ") {
-//line internal/cli/omp.xgo:138:1
-				end = i
 //line internal/cli/omp.xgo:139:1
+			if !strings.HasPrefix(line, "     ") {
+//line internal/cli/omp.xgo:140:1
+				end = i
+//line internal/cli/omp.xgo:141:1
 				break
 			}
 		}
-//line internal/cli/omp.xgo:142:1
-		out := append([]string{}, lines[:start]...)
-//line internal/cli/omp.xgo:143:1
-		out = append(out, block...)
 //line internal/cli/omp.xgo:144:1
-		out = append(out, lines[end:]...)
+		out := append([]string{}, lines[:start]...)
 //line internal/cli/omp.xgo:145:1
+		out = append(out, block...)
+//line internal/cli/omp.xgo:146:1
+		out = append(out, lines[end:]...)
+//line internal/cli/omp.xgo:147:1
 		return out, true
 	}
-//line internal/cli/omp.xgo:148:1
+//line internal/cli/omp.xgo:150:1
 	insertAt := -1
 	for
-//line internal/cli/omp.xgo:149:1
-	i, line := range lines {
-//line internal/cli/omp.xgo:150:1
-		if strings.HasPrefix(line, "providers:") {
 //line internal/cli/omp.xgo:151:1
-			insertAt = i + 1
+	i, line := range lines {
 //line internal/cli/omp.xgo:152:1
+		if strings.HasPrefix(line, "providers:") {
+//line internal/cli/omp.xgo:153:1
+			insertAt = i + 1
+//line internal/cli/omp.xgo:154:1
 			break
 		}
 	}
-//line internal/cli/omp.xgo:155:1
-	if insertAt < 0 {
-//line internal/cli/omp.xgo:156:1
-		out := append([]string{"providers:"}, block...)
 //line internal/cli/omp.xgo:157:1
-		out = append(out, lines...)
+	if insertAt < 0 {
 //line internal/cli/omp.xgo:158:1
+		out := append([]string{"providers:"}, block...)
+//line internal/cli/omp.xgo:159:1
+		out = append(out, lines...)
+//line internal/cli/omp.xgo:160:1
 		return out, false
 	}
-//line internal/cli/omp.xgo:160:1
-	out := append([]string{}, lines[:insertAt]...)
-//line internal/cli/omp.xgo:161:1
-	out = append(out, block...)
 //line internal/cli/omp.xgo:162:1
-	out = append(out, lines[insertAt:]...)
+	out := append([]string{}, lines[:insertAt]...)
 //line internal/cli/omp.xgo:163:1
+	out = append(out, block...)
+//line internal/cli/omp.xgo:164:1
+	out = append(out, lines[insertAt:]...)
+//line internal/cli/omp.xgo:165:1
 	return out, false
 }
 //line internal/cli/omp.xgo:90:1
 // ompProviderBlock is the models.yml block for the xylem provider
 // (4-space key indent, 8-space children).
-func ompProviderBlock(alias string, baseURL string, apiKey string, maxContext int) []string {
+func ompProviderBlock(alias string, baseURL string, apiKey string, maxContext int, maxOutput int) []string {
 //line internal/cli/omp.xgo:93:1
 	if maxContext <= 0 {
 //line internal/cli/omp.xgo:94:1
 		maxContext = 128000
 	}
+//line internal/cli/omp.xgo:98:1
+	maxTokens := maxOutput
 //line internal/cli/omp.xgo:99:1
-	maxTokens := maxContext / 2
+	if maxTokens <= 0 || maxTokens >= maxContext {
 //line internal/cli/omp.xgo:100:1
+		maxTokens = maxContext / 2
+	}
+//line internal/cli/omp.xgo:102:1
 	block := []string{"    xylem:", "        api: openai-completions"}
-//line internal/cli/omp.xgo:104:1
+//line internal/cli/omp.xgo:106:1
 	if apiKey != "" {
-//line internal/cli/omp.xgo:105:1
+//line internal/cli/omp.xgo:107:1
 		block = append(block, "        apiKey: "+apiKey)
 	}
-//line internal/cli/omp.xgo:107:1
+//line internal/cli/omp.xgo:109:1
 	block = append(block, "        baseUrl: "+baseURL, "        models:", "            - id: "+alias, "              name: "+alias, "              contextWindow: "+strconv.Itoa(maxContext), "              maxTokens: "+strconv.Itoa(maxTokens), "              reasoning: false", "              input:", "                - text")
-//line internal/cli/omp.xgo:118:1
+//line internal/cli/omp.xgo:120:1
 	return block
 }
-//line internal/cli/omp.xgo:277:1
+//line internal/cli/omp.xgo:279:1
 // setDefaultRoleText returns config.yml content with modelRoles.default set.
 func setDefaultRoleText(raw string, model string) (string, string) {
-//line internal/cli/omp.xgo:279:1
-	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
-//line internal/cli/omp.xgo:280:1
-	if strings.TrimSpace(raw) == "" {
 //line internal/cli/omp.xgo:281:1
+	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
+//line internal/cli/omp.xgo:282:1
+	if strings.TrimSpace(raw) == "" {
+//line internal/cli/omp.xgo:283:1
 		lines = nil
 	}
-//line internal/cli/omp.xgo:283:1
+//line internal/cli/omp.xgo:285:1
 	out, old := setDefaultRole(lines, model)
-//line internal/cli/omp.xgo:284:1
+//line internal/cli/omp.xgo:286:1
 	return strings.Join(out, "\n") + "\n", old
 }
-//line internal/cli/omp.xgo:166:1
+//line internal/cli/omp.xgo:168:1
 // setDefaultRole points modelRoles.default at the given model and returns the
 // previous value (empty when there was none).
 func setDefaultRole(lines []string, model string) ([]string, string) {
-//line internal/cli/omp.xgo:169:1
+//line internal/cli/omp.xgo:171:1
 	roleIdx := -1
 	for
-//line internal/cli/omp.xgo:170:1
-	i, line := range lines {
-//line internal/cli/omp.xgo:171:1
-		if strings.HasPrefix(line, "modelRoles:") {
 //line internal/cli/omp.xgo:172:1
-			roleIdx = i
+	i, line := range lines {
 //line internal/cli/omp.xgo:173:1
+		if strings.HasPrefix(line, "modelRoles:") {
+//line internal/cli/omp.xgo:174:1
+			roleIdx = i
+//line internal/cli/omp.xgo:175:1
 			break
 		}
 	}
-//line internal/cli/omp.xgo:176:1
-	entry := "    default: " + model
 //line internal/cli/omp.xgo:178:1
+	entry := "    default: " + model
+//line internal/cli/omp.xgo:180:1
 	if roleIdx >= 0 {
-//line internal/cli/omp.xgo:179:1
-		end := len(lines)
-//line internal/cli/omp.xgo:180:1
-		for
-//line internal/cli/omp.xgo:180:1
-		i := roleIdx + 1; i < len(lines);
-//line internal/cli/omp.xgo:180:1
-		i++ {
 //line internal/cli/omp.xgo:181:1
-			line := lines[i]
+		end := len(lines)
 //line internal/cli/omp.xgo:182:1
-			if strings.TrimSpace(line) == "" {
+		for
+//line internal/cli/omp.xgo:182:1
+		i := roleIdx + 1; i < len(lines);
+//line internal/cli/omp.xgo:182:1
+		i++ {
 //line internal/cli/omp.xgo:183:1
+			line := lines[i]
+//line internal/cli/omp.xgo:184:1
+			if strings.TrimSpace(line) == "" {
+//line internal/cli/omp.xgo:185:1
 				continue
 			}
-//line internal/cli/omp.xgo:185:1
-			if !strings.HasPrefix(line, " ") {
-//line internal/cli/omp.xgo:186:1
-				end = i
 //line internal/cli/omp.xgo:187:1
+			if !strings.HasPrefix(line, " ") {
+//line internal/cli/omp.xgo:188:1
+				end = i
+//line internal/cli/omp.xgo:189:1
 				break
 			}
 		}
-//line internal/cli/omp.xgo:190:1
-		for
-//line internal/cli/omp.xgo:190:1
-		i := roleIdx + 1; i < end;
-//line internal/cli/omp.xgo:190:1
-		i++ {
-//line internal/cli/omp.xgo:191:1
-			trimmed := strings.TrimSpace(lines[i])
 //line internal/cli/omp.xgo:192:1
-			if strings.HasPrefix(trimmed, "default:") {
+		for
+//line internal/cli/omp.xgo:192:1
+		i := roleIdx + 1; i < end;
+//line internal/cli/omp.xgo:192:1
+		i++ {
 //line internal/cli/omp.xgo:193:1
-				old := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "default:")), `"'`)
+			trimmed := strings.TrimSpace(lines[i])
 //line internal/cli/omp.xgo:194:1
-				out := append([]string{}, lines...)
+			if strings.HasPrefix(trimmed, "default:") {
 //line internal/cli/omp.xgo:195:1
-				out[i] = entry
+				old := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "default:")), `"'`)
 //line internal/cli/omp.xgo:196:1
+				out := append([]string{}, lines...)
+//line internal/cli/omp.xgo:197:1
+				out[i] = entry
+//line internal/cli/omp.xgo:198:1
 				return out, old
 			}
 		}
-//line internal/cli/omp.xgo:199:1
-		out := append([]string{}, lines[:roleIdx+1]...)
-//line internal/cli/omp.xgo:200:1
-		out = append(out, entry)
 //line internal/cli/omp.xgo:201:1
-		out = append(out, lines[roleIdx+1:]...)
+		out := append([]string{}, lines[:roleIdx+1]...)
 //line internal/cli/omp.xgo:202:1
+		out = append(out, entry)
+//line internal/cli/omp.xgo:203:1
+		out = append(out, lines[roleIdx+1:]...)
+//line internal/cli/omp.xgo:204:1
 		return out, ""
 	}
-//line internal/cli/omp.xgo:205:1
-	out := append([]string{}, lines...)
-//line internal/cli/omp.xgo:206:1
-	if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 //line internal/cli/omp.xgo:207:1
+	out := append([]string{}, lines...)
+//line internal/cli/omp.xgo:208:1
+	if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+//line internal/cli/omp.xgo:209:1
 		out = out[:len(out)-1]
 	}
-//line internal/cli/omp.xgo:209:1
+//line internal/cli/omp.xgo:211:1
 	out = append(out, "modelRoles:", entry)
-//line internal/cli/omp.xgo:210:1
+//line internal/cli/omp.xgo:212:1
 	return out, ""
 }
-//line internal/cli/agents.xgo:461:1
+//line internal/cli/agents.xgo:492:1
 func FindAgent(id string) (Agent, bool) {
 	for
-//line internal/cli/agents.xgo:462:1
+//line internal/cli/agents.xgo:493:1
 	_, a := range Agents() {
-//line internal/cli/agents.xgo:463:1
+//line internal/cli/agents.xgo:494:1
 		if a.ID == id || strings.EqualFold(a.Name, id) {
-//line internal/cli/agents.xgo:464:1
+//line internal/cli/agents.xgo:495:1
 			return a, true
 		}
 	}
-//line internal/cli/agents.xgo:467:1
+//line internal/cli/agents.xgo:498:1
 	return Agent{}, false
 }
 // langSource records where the current language came from, for `xylem lang` to display.
@@ -1962,48 +2018,48 @@ func configLanguage() string {
 //line internal/cli/cli.xgo:63:1
 	return ""
 }
-//line internal/cli/gateway.xgo:113:1
+//line internal/cli/gateway.xgo:147:1
 func configCandidates() []string {
-//line internal/cli/gateway.xgo:114:1
+//line internal/cli/gateway.xgo:148:1
 	var paths []string
-//line internal/cli/gateway.xgo:115:1
+//line internal/cli/gateway.xgo:149:1
 	if
-//line internal/cli/gateway.xgo:115:1
+//line internal/cli/gateway.xgo:149:1
 	v := strings.TrimSpace(os.Getenv("AI_GATEWAY_CONFIG")); v != "" {
-//line internal/cli/gateway.xgo:116:1
+//line internal/cli/gateway.xgo:150:1
 		paths = append(paths, v)
 	}
-//line internal/cli/gateway.xgo:119:1
+//line internal/cli/gateway.xgo:153:1
 	if
-//line internal/cli/gateway.xgo:119:1
+//line internal/cli/gateway.xgo:153:1
 	home, err := os.UserHomeDir(); err == nil {
-//line internal/cli/gateway.xgo:120:1
+//line internal/cli/gateway.xgo:154:1
 		paths = append(paths, filepath.Join(home, ".xylem", "config.json"))
 	}
-//line internal/cli/gateway.xgo:122:1
+//line internal/cli/gateway.xgo:156:1
 	if
-//line internal/cli/gateway.xgo:122:1
+//line internal/cli/gateway.xgo:156:1
 	wd, err := os.Getwd(); err == nil {
-//line internal/cli/gateway.xgo:123:1
+//line internal/cli/gateway.xgo:157:1
 		for
-//line internal/cli/gateway.xgo:123:1
+//line internal/cli/gateway.xgo:157:1
 		i := 0; i < 6;
-//line internal/cli/gateway.xgo:123:1
+//line internal/cli/gateway.xgo:157:1
 		i++ {
-//line internal/cli/gateway.xgo:124:1
+//line internal/cli/gateway.xgo:158:1
 			paths = append(paths, filepath.Join(wd, "config.json"))
-//line internal/cli/gateway.xgo:125:1
+//line internal/cli/gateway.xgo:159:1
 			parent := filepath.Dir(wd)
-//line internal/cli/gateway.xgo:126:1
+//line internal/cli/gateway.xgo:160:1
 			if parent == wd {
-//line internal/cli/gateway.xgo:127:1
+//line internal/cli/gateway.xgo:161:1
 				break
 			}
-//line internal/cli/gateway.xgo:129:1
+//line internal/cli/gateway.xgo:163:1
 			wd = parent
 		}
 	}
-//line internal/cli/gateway.xgo:132:1
+//line internal/cli/gateway.xgo:166:1
 	return paths
 }
 //line internal/cli/cli.xgo:66:1
@@ -2150,1012 +2206,1064 @@ func RunSetup(args []string) int {
 		return 1
 	}
 //line internal/cli/cli.xgo:144:1
-	maxCtx := gw.MaxContext(models)
+	maxCtx, maxOut := gw.WindowFor(models, Agent{}.Alias(ApplyOptions{Model: *modelName}))
 //line internal/cli/cli.xgo:145:1
+	if maxCtx == 0 {
+//line internal/cli/cli.xgo:147:1
+		maxCtx = gw.MaxContext(models)
+	}
+//line internal/cli/cli.xgo:149:1
 	if *modelName != "auto" {
-//line internal/cli/cli.xgo:146:1
+//line internal/cli/cli.xgo:150:1
 		found := false
 		for
-//line internal/cli/cli.xgo:147:1
+//line internal/cli/cli.xgo:151:1
 		_, m := range models {
-//line internal/cli/cli.xgo:148:1
+//line internal/cli/cli.xgo:152:1
 			if m.Name == *modelName || m.Ref() == *modelName {
-//line internal/cli/cli.xgo:149:1
+//line internal/cli/cli.xgo:153:1
 				found = true
-//line internal/cli/cli.xgo:150:1
+//line internal/cli/cli.xgo:154:1
 				break
 			}
 		}
-//line internal/cli/cli.xgo:153:1
+//line internal/cli/cli.xgo:157:1
 		if !found {
-//line internal/cli/cli.xgo:154:1
+//line internal/cli/cli.xgo:158:1
 			fmt.Fprintf(os.Stderr, i18n.T("setup.model_warn")+"\n", *modelName)
 		}
 	}
-//line internal/cli/cli.xgo:158:1
-	opts := ApplyOptions{GatewayURL: *gatewayURL, APIKey: resolvedKey, Model: *modelName, MaxContext: maxCtx, DryRun: true}
-//line internal/cli/cli.xgo:159:1
+//line internal/cli/cli.xgo:162:1
+	opts := ApplyOptions{GatewayURL: *gatewayURL, APIKey: resolvedKey, Model: *modelName, MaxContext: maxCtx, MaxOutput: maxOut, DryRun: true}
+//line internal/cli/cli.xgo:163:1
 	exit := 0
 	for
-//line internal/cli/cli.xgo:160:1
+//line internal/cli/cli.xgo:164:1
 	_, id := range strings.Split(*agent, ",") {
-//line internal/cli/cli.xgo:161:1
-		id = strings.TrimSpace(id)
-//line internal/cli/cli.xgo:162:1
-		if id == "" {
-//line internal/cli/cli.xgo:163:1
-			continue
-		}
 //line internal/cli/cli.xgo:165:1
-		a, ok := FindAgent(id)
+		id = strings.TrimSpace(id)
 //line internal/cli/cli.xgo:166:1
-		if !ok {
+		if id == "" {
 //line internal/cli/cli.xgo:167:1
-			fmt.Fprintf(os.Stderr, i18n.T("setup.unknown_agent")+"\n", id)
-//line internal/cli/cli.xgo:168:1
-			exit = 2
+			continue
+		}
 //line internal/cli/cli.xgo:169:1
-			continue
-		}
+		a, ok := FindAgent(id)
+//line internal/cli/cli.xgo:170:1
+		if !ok {
 //line internal/cli/cli.xgo:171:1
-		res, err := a.Apply(opts)
+			fmt.Fprintf(os.Stderr, i18n.T("setup.unknown_agent")+"\n", id)
 //line internal/cli/cli.xgo:172:1
-		if err != nil {
+			exit = 2
 //line internal/cli/cli.xgo:173:1
-			fmt.Fprintf(os.Stderr, i18n.T("setup.apply_failed")+"\n", a.Name, err)
-//line internal/cli/cli.xgo:174:1
-			exit = 1
-//line internal/cli/cli.xgo:175:1
 			continue
 		}
+//line internal/cli/cli.xgo:175:1
+		res, err := a.Apply(opts)
+//line internal/cli/cli.xgo:176:1
+		if err != nil {
 //line internal/cli/cli.xgo:177:1
-		fmt.Printf(i18n.T("setup.header"), a.Name, res.Path)
-		for
+			fmt.Fprintf(os.Stderr, i18n.T("setup.apply_failed")+"\n", a.Name, err)
 //line internal/cli/cli.xgo:178:1
-		_, c := range res.Changes {
+			exit = 1
 //line internal/cli/cli.xgo:179:1
-			fmt.Println("    " + c)
+			continue
 		}
 //line internal/cli/cli.xgo:181:1
-		if *dry {
+		fmt.Printf(i18n.T("setup.header"), a.Name, res.Path)
+		for
 //line internal/cli/cli.xgo:182:1
-			fmt.Println(i18n.T("setup.preview_start"))
+		_, c := range res.Changes {
 //line internal/cli/cli.xgo:183:1
-			fmt.Print(res.Content)
-//line internal/cli/cli.xgo:184:1
-			fmt.Println(i18n.T("setup.preview_end"))
+			fmt.Println("    " + c)
+		}
 //line internal/cli/cli.xgo:185:1
+		if *dry {
+//line internal/cli/cli.xgo:186:1
+			fmt.Println(i18n.T("setup.preview_start"))
+//line internal/cli/cli.xgo:187:1
+			fmt.Print(res.Content)
+//line internal/cli/cli.xgo:188:1
+			fmt.Println(i18n.T("setup.preview_end"))
+//line internal/cli/cli.xgo:189:1
 			continue
 		}
-//line internal/cli/cli.xgo:187:1
-		if !*yes {
-//line internal/cli/cli.xgo:188:1
-			fmt.Printf(i18n.T("setup.confirm_write"), res.Path)
-//line internal/cli/cli.xgo:189:1
-			var ans string
-//line internal/cli/cli.xgo:190:1
-			fmt.Scanln(&ans)
 //line internal/cli/cli.xgo:191:1
-			if strings.ToLower(strings.TrimSpace(ans)) != "y" {
+		if !*yes {
 //line internal/cli/cli.xgo:192:1
-				fmt.Println(i18n.T("setup.skipped"))
+			fmt.Printf(i18n.T("setup.confirm_write"), res.Path)
 //line internal/cli/cli.xgo:193:1
+			var ans string
+//line internal/cli/cli.xgo:194:1
+			fmt.Scanln(&ans)
+//line internal/cli/cli.xgo:195:1
+			if strings.ToLower(strings.TrimSpace(ans)) != "y" {
+//line internal/cli/cli.xgo:196:1
+				fmt.Println(i18n.T("setup.skipped"))
+//line internal/cli/cli.xgo:197:1
 				continue
 			}
 		}
-//line internal/cli/cli.xgo:196:1
-		opts2 := opts
-//line internal/cli/cli.xgo:197:1
-		opts2.DryRun = false
-//line internal/cli/cli.xgo:198:1
-		res2, err := a.Apply(opts2)
-//line internal/cli/cli.xgo:199:1
-		if err != nil {
 //line internal/cli/cli.xgo:200:1
-			fmt.Fprintf(os.Stderr, i18n.T("setup.write_failed")+"\n", err)
+		opts2 := opts
 //line internal/cli/cli.xgo:201:1
-			exit = 1
+		opts2.DryRun = false
 //line internal/cli/cli.xgo:202:1
+		res2, err := a.Apply(opts2)
+//line internal/cli/cli.xgo:203:1
+		if err != nil {
+//line internal/cli/cli.xgo:204:1
+			fmt.Fprintf(os.Stderr, i18n.T("setup.write_failed")+"\n", err)
+//line internal/cli/cli.xgo:205:1
+			exit = 1
+//line internal/cli/cli.xgo:206:1
 			continue
 		}
 		for
-//line internal/cli/cli.xgo:204:1
+//line internal/cli/cli.xgo:208:1
 		_, c := range res2.Changes {
-//line internal/cli/cli.xgo:205:1
+//line internal/cli/cli.xgo:209:1
 			if !containsStr(res.Changes, c) {
-//line internal/cli/cli.xgo:206:1
+//line internal/cli/cli.xgo:210:1
 				fmt.Println("    " + c)
 			}
 		}
-//line internal/cli/cli.xgo:209:1
+//line internal/cli/cli.xgo:213:1
 		keyHint := keyFrom
-//line internal/cli/cli.xgo:210:1
+//line internal/cli/cli.xgo:214:1
 		if keyHint == "" {
-//line internal/cli/cli.xgo:211:1
+//line internal/cli/cli.xgo:215:1
 			keyHint = i18n.T("setup.key_no_auth")
 		}
-//line internal/cli/cli.xgo:213:1
+//line internal/cli/cli.xgo:217:1
 		fmt.Printf(i18n.T("setup.written"), keyHint, res.Verify)
 	}
-//line internal/cli/cli.xgo:215:1
+//line internal/cli/cli.xgo:219:1
 	return exit
 }
-//line internal/cli/gateway.xgo:106:1
+//line internal/cli/gateway.xgo:140:1
 func DefaultGatewayURL() string {
-//line internal/cli/gateway.xgo:107:1
+//line internal/cli/gateway.xgo:141:1
 	if
-//line internal/cli/gateway.xgo:107:1
+//line internal/cli/gateway.xgo:141:1
 	v := strings.TrimSpace(os.Getenv("XYLEM_GATEWAY_URL")); v != "" {
-//line internal/cli/gateway.xgo:108:1
+//line internal/cli/gateway.xgo:142:1
 		return v
 	}
-//line internal/cli/gateway.xgo:110:1
+//line internal/cli/gateway.xgo:144:1
 	return "http://127.0.0.1:10178"
 }
-//line internal/cli/tui.xgo:451:1
+//line internal/cli/tui.xgo:458:1
 func RunTUI() error {
-//line internal/cli/tui.xgo:452:1
+//line internal/cli/tui.xgo:459:1
 	key, keyFrom := ResolveAPIKey()
-//line internal/cli/tui.xgo:453:1
+//line internal/cli/tui.xgo:460:1
 	gw := NewGateway(DefaultGatewayURL(), key)
-//line internal/cli/tui.xgo:454:1
+//line internal/cli/tui.xgo:461:1
 	p := tea.NewProgram(newTUI(gw, key, keyFrom))
-//line internal/cli/tui.xgo:455:1
+//line internal/cli/tui.xgo:462:1
 	_, err := p.Run()
-//line internal/cli/tui.xgo:456:1
+//line internal/cli/tui.xgo:463:1
 	return err
 }
-//line internal/cli/gateway.xgo:135:1
+//line internal/cli/gateway.xgo:169:1
 // ResolveAPIKey finds the platform key from env vars or the local gateway config file.
 func ResolveAPIKey() (key string, from string) {
-//line internal/cli/gateway.xgo:137:1
+//line internal/cli/gateway.xgo:171:1
 	if
-//line internal/cli/gateway.xgo:137:1
+//line internal/cli/gateway.xgo:171:1
 	v := strings.TrimSpace(os.Getenv("XYLEM_API_KEY")); v != "" {
-//line internal/cli/gateway.xgo:138:1
+//line internal/cli/gateway.xgo:172:1
 		return v, "XYLEM_API_KEY"
 	}
 	for
-//line internal/cli/gateway.xgo:140:1
+//line internal/cli/gateway.xgo:174:1
 	_, p := range configCandidates() {
-//line internal/cli/gateway.xgo:141:1
+//line internal/cli/gateway.xgo:175:1
 		b, err := os.ReadFile(p)
-//line internal/cli/gateway.xgo:142:1
+//line internal/cli/gateway.xgo:176:1
 		if err != nil {
-//line internal/cli/gateway.xgo:143:1
+//line internal/cli/gateway.xgo:177:1
 			continue
 		}
-//line internal/cli/gateway.xgo:145:1
+//line internal/cli/gateway.xgo:179:1
 		var cfg struct {
 			APIKey string `json:"api_key"`
 		}
-//line internal/cli/gateway.xgo:148:1
+//line internal/cli/gateway.xgo:182:1
 		if json.Unmarshal(b, &cfg) == nil && cfg.APIKey != "" {
-//line internal/cli/gateway.xgo:149:1
+//line internal/cli/gateway.xgo:183:1
 			return cfg.APIKey, p
 		}
 	}
-//line internal/cli/gateway.xgo:152:1
+//line internal/cli/gateway.xgo:186:1
 	return "", ""
 }
-//line internal/cli/gateway.xgo:35:1
+//line internal/cli/gateway.xgo:41:1
 func NewGateway(base string, key string) *Gateway {
-//line internal/cli/gateway.xgo:36:1
+//line internal/cli/gateway.xgo:42:1
 	return &Gateway{BaseURL: strings.TrimRight(base, "/"), APIKey: key, HTTP: &http.Client{Timeout: 20 * time.Second}}
 }
-//line internal/cli/gateway.xgo:39:1
+//line internal/cli/gateway.xgo:45:1
 func (g *Gateway) request(method string, path string) (*http.Request, error) {
-//line internal/cli/gateway.xgo:40:1
+//line internal/cli/gateway.xgo:46:1
 	req, err := http.NewRequest(method, g.BaseURL+path, nil)
-//line internal/cli/gateway.xgo:41:1
+//line internal/cli/gateway.xgo:47:1
 	if err != nil {
-//line internal/cli/gateway.xgo:42:1
+//line internal/cli/gateway.xgo:48:1
 		return nil, err
 	}
-//line internal/cli/gateway.xgo:44:1
+//line internal/cli/gateway.xgo:50:1
 	req.Header.Set("User-Agent", "xylem-cli/0.1")
-//line internal/cli/gateway.xgo:45:1
+//line internal/cli/gateway.xgo:51:1
 	if g.APIKey != "" {
-//line internal/cli/gateway.xgo:46:1
+//line internal/cli/gateway.xgo:52:1
 		req.Header.Set("Authorization", "Bearer "+g.APIKey)
-//line internal/cli/gateway.xgo:47:1
+//line internal/cli/gateway.xgo:53:1
 		req.Header.Set("X-Api-Key", g.APIKey)
 	}
-//line internal/cli/gateway.xgo:49:1
+//line internal/cli/gateway.xgo:55:1
 	return req, nil
 }
-//line internal/cli/gateway.xgo:52:1
+//line internal/cli/gateway.xgo:58:1
 func (g *Gateway) Health() error {
-//line internal/cli/gateway.xgo:53:1
+//line internal/cli/gateway.xgo:59:1
 	req, err := g.request("GET", "/health")
-//line internal/cli/gateway.xgo:54:1
+//line internal/cli/gateway.xgo:60:1
 	if err != nil {
-//line internal/cli/gateway.xgo:55:1
+//line internal/cli/gateway.xgo:61:1
 		return err
 	}
-//line internal/cli/gateway.xgo:57:1
+//line internal/cli/gateway.xgo:63:1
 	resp, err := g.HTTP.Do(req)
-//line internal/cli/gateway.xgo:58:1
+//line internal/cli/gateway.xgo:64:1
 	if err != nil {
-//line internal/cli/gateway.xgo:59:1
+//line internal/cli/gateway.xgo:65:1
 		return fmt.Errorf(i18n.T("gw.connect_failed"), g.BaseURL, err)
 	}
-//line internal/cli/gateway.xgo:61:1
+//line internal/cli/gateway.xgo:67:1
 	defer resp.Body.Close()
-//line internal/cli/gateway.xgo:62:1
+//line internal/cli/gateway.xgo:68:1
 	if resp.StatusCode != 200 {
-//line internal/cli/gateway.xgo:63:1
+//line internal/cli/gateway.xgo:69:1
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-//line internal/cli/gateway.xgo:64:1
+//line internal/cli/gateway.xgo:70:1
 		return fmt.Errorf(i18n.T("gw.health_failed"), resp.StatusCode, strings.TrimSpace(string(body)))
 	}
-//line internal/cli/gateway.xgo:66:1
+//line internal/cli/gateway.xgo:72:1
 	return nil
 }
-//line internal/cli/gateway.xgo:69:1
-func (g *Gateway) Models() ([]ModelInfo, error) {
-//line internal/cli/gateway.xgo:70:1
-	req, err := g.request("GET", "/v1/models")
-//line internal/cli/gateway.xgo:71:1
-	if err != nil {
-//line internal/cli/gateway.xgo:72:1
-		return nil, err
-	}
-//line internal/cli/gateway.xgo:74:1
-	resp, err := g.HTTP.Do(req)
 //line internal/cli/gateway.xgo:75:1
-	if err != nil {
+func (g *Gateway) Models() ([]ModelInfo, error) {
 //line internal/cli/gateway.xgo:76:1
+	req, err := g.request("GET", "/v1/models")
+//line internal/cli/gateway.xgo:77:1
+	if err != nil {
+//line internal/cli/gateway.xgo:78:1
 		return nil, err
 	}
-//line internal/cli/gateway.xgo:78:1
-	defer resp.Body.Close()
-//line internal/cli/gateway.xgo:79:1
-	body, _ := io.ReadAll(resp.Body)
 //line internal/cli/gateway.xgo:80:1
-	if resp.StatusCode != 200 {
+	resp, err := g.HTTP.Do(req)
 //line internal/cli/gateway.xgo:81:1
+	if err != nil {
+//line internal/cli/gateway.xgo:82:1
+		return nil, err
+	}
+//line internal/cli/gateway.xgo:84:1
+	defer resp.Body.Close()
+//line internal/cli/gateway.xgo:85:1
+	body, _ := io.ReadAll(resp.Body)
+//line internal/cli/gateway.xgo:86:1
+	if resp.StatusCode != 200 {
+//line internal/cli/gateway.xgo:87:1
 		return nil, fmt.Errorf(i18n.T("gw.models_failed"), resp.StatusCode, strings.TrimSpace(string(body)))
 	}
-//line internal/cli/gateway.xgo:83:1
+//line internal/cli/gateway.xgo:89:1
 	var out []ModelInfo
-//line internal/cli/gateway.xgo:84:1
+//line internal/cli/gateway.xgo:90:1
 	if
-//line internal/cli/gateway.xgo:84:1
+//line internal/cli/gateway.xgo:90:1
 	err := json.Unmarshal(body, &out); err != nil {
-//line internal/cli/gateway.xgo:85:1
+//line internal/cli/gateway.xgo:91:1
 		return nil, err
 	}
-//line internal/cli/gateway.xgo:87:1
+//line internal/cli/gateway.xgo:93:1
 	return out, nil
 }
-//line internal/cli/gateway.xgo:90:1
+//line internal/cli/gateway.xgo:96:1
 // MaxContext returns the largest context window among enabled models, used to tell the agent the real window.
+// WindowFor returns the context window an agent should plan against when it is configured with
+// `alias`, plus that model's reply cap (0 when unknown). For the auto alias both come from the
+// gateway's own conservative figure, since auto selection may route to any model.
+func (g *Gateway) WindowFor(models []ModelInfo, alias string) (window int, maxOutput int) {
+//line internal/cli/gateway.xgo:101:1
+	want := strings.TrimSpace(alias)
+//line internal/cli/gateway.xgo:102:1
+	if want == "" || want == "auto" {
+//line internal/cli/gateway.xgo:103:1
+		want = core.AutoModelAlias
+	}
+	for
+//line internal/cli/gateway.xgo:105:1
+	_, m := range models {
+//line internal/cli/gateway.xgo:106:1
+		name := m.Name
+//line internal/cli/gateway.xgo:107:1
+		if name == "" {
+//line internal/cli/gateway.xgo:108:1
+			name = m.ID
+		}
+//line internal/cli/gateway.xgo:110:1
+		if name == want {
+//line internal/cli/gateway.xgo:113:1
+			window := m.MaxContext
+//line internal/cli/gateway.xgo:114:1
+			if window <= 0 {
+//line internal/cli/gateway.xgo:115:1
+				window = m.ContextWindow
+			}
+//line internal/cli/gateway.xgo:117:1
+			return window, m.MaxOutputTokens
+		}
+	}
+//line internal/cli/gateway.xgo:120:1
+	return 0, 0
+}
+//line internal/cli/gateway.xgo:123:1
+// MaxContext returns the largest context window among the models, as a last-resort fallback when
+// the configured alias is not listed yet.
 func (g *Gateway) MaxContext(models []ModelInfo) int {
-//line internal/cli/gateway.xgo:92:1
+//line internal/cli/gateway.xgo:126:1
 	max := 0
 	for
-//line internal/cli/gateway.xgo:93:1
+//line internal/cli/gateway.xgo:127:1
 	_, m := range models {
-//line internal/cli/gateway.xgo:94:1
+//line internal/cli/gateway.xgo:128:1
 		if m.MaxContext > max {
-//line internal/cli/gateway.xgo:95:1
+//line internal/cli/gateway.xgo:129:1
 			max = m.MaxContext
 		}
 	}
-//line internal/cli/gateway.xgo:98:1
+//line internal/cli/gateway.xgo:132:1
 	if max == 0 {
-//line internal/cli/gateway.xgo:99:1
+//line internal/cli/gateway.xgo:133:1
 		max = 128000
 	}
-//line internal/cli/gateway.xgo:101:1
+//line internal/cli/gateway.xgo:135:1
 	return max
 }
-//line internal/cli/tui.xgo:88:1
-func newTUI(gw *Gateway, key string, keyFrom string) *tui {
 //line internal/cli/tui.xgo:89:1
+func newTUI(gw *Gateway, key string, keyFrom string) *tui {
+//line internal/cli/tui.xgo:90:1
 	return &tui{gw: gw, key: key, keyFrom: keyFrom, agents: Agents(), st: stLoading}
 }
-//line internal/cli/tui.xgo:136:1
+//line internal/cli/tui.xgo:137:1
 func (m *tui) Init() tea.Cmd {
-//line internal/cli/tui.xgo:136:1
+//line internal/cli/tui.xgo:137:1
 	return loadCmd(m.gw)
 }
-//line internal/cli/tui.xgo:138:1
-func (m *tui) statusAt(i int) AgentStatus {
 //line internal/cli/tui.xgo:139:1
-	if i < len(m.statuses) {
+func (m *tui) statusAt(i int) AgentStatus {
 //line internal/cli/tui.xgo:140:1
+	if i < len(m.statuses) {
+//line internal/cli/tui.xgo:141:1
 		return m.statuses[i]
 	}
-//line internal/cli/tui.xgo:142:1
+//line internal/cli/tui.xgo:143:1
 	return AgentStatus{}
 }
-//line internal/cli/tui.xgo:145:1
-func (m *tui) alias() string {
 //line internal/cli/tui.xgo:146:1
-	if m.mIdx == 0 {
+func (m *tui) alias() string {
 //line internal/cli/tui.xgo:147:1
+	if m.mIdx == 0 {
+//line internal/cli/tui.xgo:148:1
 		return "xylem-v1"
 	}
-//line internal/cli/tui.xgo:149:1
-	if m.mIdx-1 < len(m.models) {
 //line internal/cli/tui.xgo:150:1
+	if m.mIdx-1 < len(m.models) {
+//line internal/cli/tui.xgo:151:1
 		return m.models[m.mIdx-1].Name
 	}
-//line internal/cli/tui.xgo:152:1
+//line internal/cli/tui.xgo:153:1
 	return "xylem-v1"
 }
-//line internal/cli/tui.xgo:155:1
-func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 //line internal/cli/tui.xgo:156:1
-	switch msg := msg.(type) {
+func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 //line internal/cli/tui.xgo:157:1
-	case tea.WindowSizeMsg:
+	switch msg := msg.(type) {
 //line internal/cli/tui.xgo:158:1
-		m.width, m.height = msg.Width, msg.Height
+	case tea.WindowSizeMsg:
 //line internal/cli/tui.xgo:159:1
+		m.width, m.height = msg.Width, msg.Height
+//line internal/cli/tui.xgo:160:1
 		return m, nil
-//line internal/cli/tui.xgo:161:1
-	case loadedMsg:
 //line internal/cli/tui.xgo:162:1
-		if msg.err != nil {
+	case loadedMsg:
 //line internal/cli/tui.xgo:163:1
-			m.err = msg.err
+		if msg.err != nil {
 //line internal/cli/tui.xgo:164:1
-			if m.key == "" {
+			m.err = msg.err
 //line internal/cli/tui.xgo:165:1
+			if m.key == "" {
+//line internal/cli/tui.xgo:166:1
 				m.st = stNeedKey
 			} else {
-//line internal/cli/tui.xgo:167:1
+//line internal/cli/tui.xgo:168:1
 				m.st = stFailed
 			}
-//line internal/cli/tui.xgo:169:1
+//line internal/cli/tui.xgo:170:1
 			return m, nil
 		}
-//line internal/cli/tui.xgo:171:1
-		m.models = msg.models
 //line internal/cli/tui.xgo:172:1
-		m.statuses = msg.statuses
+		m.models = msg.models
 //line internal/cli/tui.xgo:173:1
-		m.maxCtx = m.gw.MaxContext(msg.models)
+		m.statuses = msg.statuses
 //line internal/cli/tui.xgo:174:1
-		m.st = stAgent
+		m.maxCtx, m.maxOut = m.gw.WindowFor(msg.models, m.alias())
 //line internal/cli/tui.xgo:175:1
-		m.err = nil
-//line internal/cli/tui.xgo:176:1
-		return m, nil
+		if m.maxCtx == 0 {
+//line internal/cli/tui.xgo:177:1
+			m.maxCtx = m.gw.MaxContext(msg.models)
 //line internal/cli/tui.xgo:178:1
-	case installHintMsg:
-//line internal/cli/tui.xgo:179:1
-		m.installErr = nil
+			m.maxOut = 0
+		}
 //line internal/cli/tui.xgo:180:1
-		m.installHint = msg.hint
-//line internal/cli/tui.xgo:181:1
 		m.st = stAgent
+//line internal/cli/tui.xgo:181:1
+		m.err = nil
 //line internal/cli/tui.xgo:182:1
 		return m, nil
 //line internal/cli/tui.xgo:184:1
-	case installDoneMsg:
+	case installHintMsg:
 //line internal/cli/tui.xgo:185:1
-		if msg.err != nil {
-//line internal/cli/tui.xgo:186:1
-			m.installErr = msg.err
-//line internal/cli/tui.xgo:187:1
-			m.st = stAgent
-//line internal/cli/tui.xgo:188:1
-			return m, nil
-		}
-//line internal/cli/tui.xgo:190:1
 		m.installErr = nil
-//line internal/cli/tui.xgo:191:1
-		m.installHint = ""
-//line internal/cli/tui.xgo:192:1
-		m.st = stLoading
-//line internal/cli/tui.xgo:193:1
-		return m, loadCmd(m.gw)
-//line internal/cli/tui.xgo:195:1
-	case appliedMsg:
-//line internal/cli/tui.xgo:196:1
-		if msg.err != nil {
-//line internal/cli/tui.xgo:197:1
-			m.err = msg.err
-//line internal/cli/tui.xgo:198:1
-			m.st = stFailed
-//line internal/cli/tui.xgo:199:1
-			return m, nil
-		}
-//line internal/cli/tui.xgo:201:1
-		m.res = msg.res
-//line internal/cli/tui.xgo:202:1
-		m.st = stDone
-//line internal/cli/tui.xgo:203:1
+//line internal/cli/tui.xgo:186:1
+		m.installHint = msg.hint
+//line internal/cli/tui.xgo:187:1
+		m.st = stAgent
+//line internal/cli/tui.xgo:188:1
 		return m, nil
-//line internal/cli/tui.xgo:205:1
-	case tea.KeyPressMsg:
-//line internal/cli/tui.xgo:206:1
-		switch msg.String() {
-//line internal/cli/tui.xgo:207:1
-		case "ctrl+c", "q":
-//line internal/cli/tui.xgo:208:1
-			if m.st != stNeedKey {
-//line internal/cli/tui.xgo:209:1
-				return m, tea.Quit
-			}
-//line internal/cli/tui.xgo:211:1
-		case "esc":
-//line internal/cli/tui.xgo:212:1
-			switch m.st {
-//line internal/cli/tui.xgo:213:1
-			case stModel:
-//line internal/cli/tui.xgo:214:1
-				m.st = stAgent
-//line internal/cli/tui.xgo:215:1
-			case stConfirm:
-//line internal/cli/tui.xgo:216:1
-				m.st = stModel
-//line internal/cli/tui.xgo:217:1
-			case stDone, stFailed:
-//line internal/cli/tui.xgo:218:1
-				return m, tea.Quit
-			}
-//line internal/cli/tui.xgo:220:1
+//line internal/cli/tui.xgo:190:1
+	case installDoneMsg:
+//line internal/cli/tui.xgo:191:1
+		if msg.err != nil {
+//line internal/cli/tui.xgo:192:1
+			m.installErr = msg.err
+//line internal/cli/tui.xgo:193:1
+			m.st = stAgent
+//line internal/cli/tui.xgo:194:1
 			return m, nil
 		}
+//line internal/cli/tui.xgo:196:1
+		m.installErr = nil
+//line internal/cli/tui.xgo:197:1
+		m.installHint = ""
+//line internal/cli/tui.xgo:198:1
+		m.st = stLoading
+//line internal/cli/tui.xgo:199:1
+		return m, loadCmd(m.gw)
+//line internal/cli/tui.xgo:201:1
+	case appliedMsg:
+//line internal/cli/tui.xgo:202:1
+		if msg.err != nil {
+//line internal/cli/tui.xgo:203:1
+			m.err = msg.err
+//line internal/cli/tui.xgo:204:1
+			m.st = stFailed
+//line internal/cli/tui.xgo:205:1
+			return m, nil
+		}
+//line internal/cli/tui.xgo:207:1
+		m.res = msg.res
+//line internal/cli/tui.xgo:208:1
+		m.st = stDone
+//line internal/cli/tui.xgo:209:1
+		return m, nil
+//line internal/cli/tui.xgo:211:1
+	case tea.KeyPressMsg:
+//line internal/cli/tui.xgo:212:1
+		switch msg.String() {
+//line internal/cli/tui.xgo:213:1
+		case "ctrl+c", "q":
+//line internal/cli/tui.xgo:214:1
+			if m.st != stNeedKey {
+//line internal/cli/tui.xgo:215:1
+				return m, tea.Quit
+			}
+//line internal/cli/tui.xgo:217:1
+		case "esc":
+//line internal/cli/tui.xgo:218:1
+			switch m.st {
+//line internal/cli/tui.xgo:219:1
+			case stModel:
+//line internal/cli/tui.xgo:220:1
+				m.st = stAgent
+//line internal/cli/tui.xgo:221:1
+			case stConfirm:
+//line internal/cli/tui.xgo:222:1
+				m.st = stModel
 //line internal/cli/tui.xgo:223:1
-		switch m.st {
+			case stDone, stFailed:
 //line internal/cli/tui.xgo:224:1
-		case stNeedKey:
-//line internal/cli/tui.xgo:225:1
-			switch msg.String() {
+				return m, tea.Quit
+			}
 //line internal/cli/tui.xgo:226:1
-			case "enter":
-//line internal/cli/tui.xgo:227:1
-				m.key = strings.TrimSpace(m.keyBuf)
-//line internal/cli/tui.xgo:228:1
-				m.gw.APIKey = m.key
+			return m, nil
+		}
 //line internal/cli/tui.xgo:229:1
-				m.keyFrom = i18n.T("common.manual")
+		switch m.st {
 //line internal/cli/tui.xgo:230:1
-				m.st = stLoading
+		case stNeedKey:
 //line internal/cli/tui.xgo:231:1
-				return m, loadCmd(m.gw)
+			switch msg.String() {
 //line internal/cli/tui.xgo:232:1
-			case "backspace":
+			case "enter":
 //line internal/cli/tui.xgo:233:1
-				if len(m.keyBuf) > 0 {
+				m.key = strings.TrimSpace(m.keyBuf)
 //line internal/cli/tui.xgo:234:1
+				m.gw.APIKey = m.key
+//line internal/cli/tui.xgo:235:1
+				m.keyFrom = i18n.T("common.manual")
+//line internal/cli/tui.xgo:236:1
+				m.st = stLoading
+//line internal/cli/tui.xgo:237:1
+				return m, loadCmd(m.gw)
+//line internal/cli/tui.xgo:238:1
+			case "backspace":
+//line internal/cli/tui.xgo:239:1
+				if len(m.keyBuf) > 0 {
+//line internal/cli/tui.xgo:240:1
 					m.keyBuf = m.keyBuf[:len(m.keyBuf)-1]
 				}
-//line internal/cli/tui.xgo:236:1
+//line internal/cli/tui.xgo:242:1
 			default:
-//line internal/cli/tui.xgo:237:1
+//line internal/cli/tui.xgo:243:1
 				if msg.Text != "" {
-//line internal/cli/tui.xgo:238:1
+//line internal/cli/tui.xgo:244:1
 					m.keyBuf += msg.Text
 				}
 			}
-//line internal/cli/tui.xgo:241:1
-			return m, nil
-//line internal/cli/tui.xgo:243:1
-		case stAgent:
-//line internal/cli/tui.xgo:244:1
-			switch msg.String() {
-//line internal/cli/tui.xgo:245:1
-			case "up", "k":
-//line internal/cli/tui.xgo:246:1
-				if m.aIdx > 0 {
 //line internal/cli/tui.xgo:247:1
+			return m, nil
+//line internal/cli/tui.xgo:249:1
+		case stAgent:
+//line internal/cli/tui.xgo:250:1
+			switch msg.String() {
+//line internal/cli/tui.xgo:251:1
+			case "up", "k":
+//line internal/cli/tui.xgo:252:1
+				if m.aIdx > 0 {
+//line internal/cli/tui.xgo:253:1
 					m.aIdx--
 				}
-//line internal/cli/tui.xgo:249:1
+//line internal/cli/tui.xgo:255:1
 			case "down", "j":
-//line internal/cli/tui.xgo:250:1
+//line internal/cli/tui.xgo:256:1
 				if m.aIdx < len(m.agents)-1 {
-//line internal/cli/tui.xgo:251:1
+//line internal/cli/tui.xgo:257:1
 					m.aIdx++
 				}
-//line internal/cli/tui.xgo:253:1
-			case "enter", "right", "l":
-//line internal/cli/tui.xgo:254:1
-				if m.aIdx < len(m.statuses) {
-//line internal/cli/tui.xgo:255:1
-					st := m.statuses[m.aIdx]
-//line internal/cli/tui.xgo:256:1
-					if !st.Installed || st.Outdated {
-//line internal/cli/tui.xgo:257:1
-						m.installName = m.agents[m.aIdx].Name
-//line internal/cli/tui.xgo:258:1
-						m.installErr = nil
 //line internal/cli/tui.xgo:259:1
-						m.installHint = ""
+			case "enter", "right", "l":
 //line internal/cli/tui.xgo:260:1
-						m.st = stInstalling
+				if m.aIdx < len(m.statuses) {
 //line internal/cli/tui.xgo:261:1
+					st := m.statuses[m.aIdx]
+//line internal/cli/tui.xgo:262:1
+					if !st.Installed || st.Outdated {
+//line internal/cli/tui.xgo:263:1
+						m.installName = m.agents[m.aIdx].Name
+//line internal/cli/tui.xgo:264:1
+						m.installErr = nil
+//line internal/cli/tui.xgo:265:1
+						m.installHint = ""
+//line internal/cli/tui.xgo:266:1
+						m.st = stInstalling
+//line internal/cli/tui.xgo:267:1
 						return m, installCmd(m.aIdx, m.agents[m.aIdx])
 					}
 				}
-//line internal/cli/tui.xgo:264:1
+//line internal/cli/tui.xgo:270:1
 				m.st = stModel
 			}
-//line internal/cli/tui.xgo:266:1
-			return m, nil
-//line internal/cli/tui.xgo:268:1
-		case stInstalling:
-//line internal/cli/tui.xgo:269:1
-			return m, nil
-//line internal/cli/tui.xgo:271:1
-		case stModel:
 //line internal/cli/tui.xgo:272:1
-			switch msg.String() {
-//line internal/cli/tui.xgo:273:1
-			case "up", "k":
+			return m, nil
 //line internal/cli/tui.xgo:274:1
-				if m.mIdx > 0 {
+		case stInstalling:
 //line internal/cli/tui.xgo:275:1
+			return m, nil
+//line internal/cli/tui.xgo:277:1
+		case stModel:
+//line internal/cli/tui.xgo:278:1
+			switch msg.String() {
+//line internal/cli/tui.xgo:279:1
+			case "up", "k":
+//line internal/cli/tui.xgo:280:1
+				if m.mIdx > 0 {
+//line internal/cli/tui.xgo:281:1
 					m.mIdx--
 				}
-//line internal/cli/tui.xgo:277:1
+//line internal/cli/tui.xgo:283:1
 			case "down", "j":
-//line internal/cli/tui.xgo:278:1
+//line internal/cli/tui.xgo:284:1
 				if m.mIdx < len(m.models) {
-//line internal/cli/tui.xgo:279:1
+//line internal/cli/tui.xgo:285:1
 					m.mIdx++
 				}
-//line internal/cli/tui.xgo:281:1
+//line internal/cli/tui.xgo:287:1
 			case "enter", "right", "l":
-//line internal/cli/tui.xgo:282:1
+//line internal/cli/tui.xgo:288:1
 				m.st = stConfirm
 			}
-//line internal/cli/tui.xgo:284:1
+//line internal/cli/tui.xgo:290:1
 			return m, nil
-//line internal/cli/tui.xgo:286:1
+//line internal/cli/tui.xgo:292:1
 		case stConfirm:
-//line internal/cli/tui.xgo:287:1
+//line internal/cli/tui.xgo:293:1
 			if msg.String() == "enter" {
-//line internal/cli/tui.xgo:288:1
+//line internal/cli/tui.xgo:294:1
 				m.st = stApplying
-//line internal/cli/tui.xgo:289:1
-				opts := ApplyOptions{GatewayURL: m.gw.BaseURL, APIKey: m.key, Model: m.alias(), MaxContext: m.maxCtx}
 //line internal/cli/tui.xgo:295:1
+				opts := ApplyOptions{GatewayURL: m.gw.BaseURL, APIKey: m.key, Model: m.alias(), MaxContext: m.maxCtx, MaxOutput: m.maxOut}
+//line internal/cli/tui.xgo:302:1
 				if m.mIdx == 0 {
-//line internal/cli/tui.xgo:296:1
+//line internal/cli/tui.xgo:303:1
 					opts.Model = "auto"
 				}
-//line internal/cli/tui.xgo:298:1
+//line internal/cli/tui.xgo:305:1
 				return m, applyCmd(m.agents[m.aIdx], opts)
 			}
-//line internal/cli/tui.xgo:300:1
+//line internal/cli/tui.xgo:307:1
 			return m, nil
-//line internal/cli/tui.xgo:302:1
+//line internal/cli/tui.xgo:309:1
 		case stDone, stFailed:
-//line internal/cli/tui.xgo:303:1
+//line internal/cli/tui.xgo:310:1
 			if msg.String() == "enter" {
-//line internal/cli/tui.xgo:304:1
+//line internal/cli/tui.xgo:311:1
 				return m, tea.Quit
 			}
-//line internal/cli/tui.xgo:306:1
+//line internal/cli/tui.xgo:313:1
 			return m, nil
 		}
 	}
-//line internal/cli/tui.xgo:309:1
+//line internal/cli/tui.xgo:316:1
 	return m, nil
 }
-//line internal/cli/tui.xgo:312:1
+//line internal/cli/tui.xgo:319:1
 func (m *tui) header() string {
-//line internal/cli/tui.xgo:313:1
+//line internal/cli/tui.xgo:320:1
 	line := stTitle.Render("XYLEM") + stDim.Render("  ·  gateway onboarding")
-//line internal/cli/tui.xgo:314:1
+//line internal/cli/tui.xgo:321:1
 	status := stDim.Render(m.gw.BaseURL + "  ")
-//line internal/cli/tui.xgo:315:1
+//line internal/cli/tui.xgo:322:1
 	if m.st == stLoading {
-//line internal/cli/tui.xgo:316:1
+//line internal/cli/tui.xgo:323:1
 		status += stWarn.Render(i18n.T("tui.connecting"))
 	} else
-//line internal/cli/tui.xgo:317:1
+//line internal/cli/tui.xgo:324:1
 	if m.st == stFailed && m.err != nil {
-//line internal/cli/tui.xgo:318:1
+//line internal/cli/tui.xgo:325:1
 		status += stBad.Render(i18n.T("tui.unavailable"))
 	} else {
-//line internal/cli/tui.xgo:320:1
+//line internal/cli/tui.xgo:327:1
 		status += stOK.Render(i18n.T("tui.online"))
 	}
-//line internal/cli/tui.xgo:322:1
+//line internal/cli/tui.xgo:329:1
 	keyInfo := stDim.Render(i18n.T("tui.key"))
-//line internal/cli/tui.xgo:323:1
+//line internal/cli/tui.xgo:330:1
 	if m.key == "" {
-//line internal/cli/tui.xgo:324:1
+//line internal/cli/tui.xgo:331:1
 		keyInfo += stWarn.Render(i18n.T("common.not_set"))
 	} else {
-//line internal/cli/tui.xgo:326:1
+//line internal/cli/tui.xgo:333:1
 		keyInfo += stOK.Render(i18n.T("common.configured")) + stDim.Render(" ("+m.keyFrom+")")
 	}
-//line internal/cli/tui.xgo:328:1
+//line internal/cli/tui.xgo:335:1
 	return line + "\n" + status + "\n" + keyInfo
 }
-//line internal/cli/tui.xgo:331:1
-func (m *tui) View() tea.View {
-//line internal/cli/tui.xgo:332:1
-	var b strings.Builder
-//line internal/cli/tui.xgo:333:1
-	b.WriteString(m.header())
-//line internal/cli/tui.xgo:334:1
-	b.WriteString("\n\n")
-//line internal/cli/tui.xgo:336:1
-	switch m.st {
-//line internal/cli/tui.xgo:337:1
-	case stLoading:
 //line internal/cli/tui.xgo:338:1
-		b.WriteString(stDim.Render(i18n.T("tui.loading")))
+func (m *tui) View() tea.View {
+//line internal/cli/tui.xgo:339:1
+	var b strings.Builder
 //line internal/cli/tui.xgo:340:1
-	case stNeedKey:
+	b.WriteString(m.header())
 //line internal/cli/tui.xgo:341:1
-		b.WriteString(stWarn.Render(i18n.T("tui.need_key")) + "\n\n")
-//line internal/cli/tui.xgo:342:1
-		if m.err != nil {
+	b.WriteString("\n\n")
 //line internal/cli/tui.xgo:343:1
+	switch m.st {
+//line internal/cli/tui.xgo:344:1
+	case stLoading:
+//line internal/cli/tui.xgo:345:1
+		b.WriteString(stDim.Render(i18n.T("tui.loading")))
+//line internal/cli/tui.xgo:347:1
+	case stNeedKey:
+//line internal/cli/tui.xgo:348:1
+		b.WriteString(stWarn.Render(i18n.T("tui.need_key")) + "\n\n")
+//line internal/cli/tui.xgo:349:1
+		if m.err != nil {
+//line internal/cli/tui.xgo:350:1
 			b.WriteString(stBad.Render(m.err.Error()) + "\n\n")
 		}
-//line internal/cli/tui.xgo:345:1
+//line internal/cli/tui.xgo:352:1
 		shown := strings.Repeat("•", len(m.keyBuf))
-//line internal/cli/tui.xgo:346:1
+//line internal/cli/tui.xgo:353:1
 		b.WriteString(stText.Render("key: ") + shown + stSel.Render("▌") + "\n\n")
-//line internal/cli/tui.xgo:347:1
+//line internal/cli/tui.xgo:354:1
 		b.WriteString(stDim.Render(i18n.T("tui.key_hint")))
-//line internal/cli/tui.xgo:349:1
+//line internal/cli/tui.xgo:356:1
 	case stAgent:
-//line internal/cli/tui.xgo:350:1
+//line internal/cli/tui.xgo:357:1
 		b.WriteString(stSel.Render(i18n.T("tui.step_agent")) + "\n\n")
 		for
-//line internal/cli/tui.xgo:351:1
+//line internal/cli/tui.xgo:358:1
 		i, a := range m.agents {
-//line internal/cli/tui.xgo:352:1
+//line internal/cli/tui.xgo:359:1
 			st := m.statusAt(i)
-//line internal/cli/tui.xgo:353:1
+//line internal/cli/tui.xgo:360:1
 			state := stBad.Render(i18n.T("agents.mark_missing")) + "  " + stSel.Render(i18n.T("tui.press_install"))
-//line internal/cli/tui.xgo:354:1
+//line internal/cli/tui.xgo:361:1
 			if st.Outdated {
-//line internal/cli/tui.xgo:355:1
+//line internal/cli/tui.xgo:362:1
 				state = stWarn.Render(i18n.Tf("tui.update_available", st.Latest)) + "  " + stSel.Render(i18n.T("tui.update_hint"))
 			} else
-//line internal/cli/tui.xgo:356:1
+//line internal/cli/tui.xgo:363:1
 			if st.Installed {
-//line internal/cli/tui.xgo:357:1
+//line internal/cli/tui.xgo:364:1
 				state = stOK.Render("✓ " + st.Version)
-//line internal/cli/tui.xgo:358:1
+//line internal/cli/tui.xgo:365:1
 				if st.Version == "" {
-//line internal/cli/tui.xgo:359:1
+//line internal/cli/tui.xgo:366:1
 					state = stOK.Render(i18n.T("agents.mark_installed_bare"))
 				}
 			}
-//line internal/cli/tui.xgo:362:1
+//line internal/cli/tui.xgo:369:1
 			curModel, _ := a.Current()
-//line internal/cli/tui.xgo:363:1
+//line internal/cli/tui.xgo:370:1
 			cur := ""
-//line internal/cli/tui.xgo:364:1
+//line internal/cli/tui.xgo:371:1
 			if curModel != "" {
-//line internal/cli/tui.xgo:365:1
+//line internal/cli/tui.xgo:372:1
 				cur = stDim.Render(i18n.T("tui.current") + curModel)
 			}
-//line internal/cli/tui.xgo:367:1
+//line internal/cli/tui.xgo:374:1
 			row := fmt.Sprintf("%-14s %-22s %s%s", a.Name, a.Desc, state, cur)
-//line internal/cli/tui.xgo:368:1
+//line internal/cli/tui.xgo:375:1
 			if i == m.aIdx {
-//line internal/cli/tui.xgo:369:1
+//line internal/cli/tui.xgo:376:1
 				b.WriteString(stSel.Render("› ") + stText.Render(row) + "\n")
 			} else {
-//line internal/cli/tui.xgo:371:1
+//line internal/cli/tui.xgo:378:1
 				b.WriteString("  " + stDim.Render(row) + "\n")
 			}
 		}
-//line internal/cli/tui.xgo:374:1
+//line internal/cli/tui.xgo:381:1
 		if m.installErr != nil {
-//line internal/cli/tui.xgo:375:1
+//line internal/cli/tui.xgo:382:1
 			b.WriteString("\n" + stBad.Render(i18n.Tf("tui.install_failed", m.installErr)))
 		} else
-//line internal/cli/tui.xgo:376:1
+//line internal/cli/tui.xgo:383:1
 		if m.installHint != "" {
-//line internal/cli/tui.xgo:377:1
+//line internal/cli/tui.xgo:384:1
 			b.WriteString("\n" + stWarn.Render(m.installHint))
 		}
-//line internal/cli/tui.xgo:379:1
+//line internal/cli/tui.xgo:386:1
 		b.WriteString("\n" + stDim.Render(i18n.T("tui.nav_agent")))
-//line internal/cli/tui.xgo:381:1
+//line internal/cli/tui.xgo:388:1
 	case stModel:
-//line internal/cli/tui.xgo:382:1
+//line internal/cli/tui.xgo:389:1
 		b.WriteString(stSel.Render(i18n.T("tui.step_model")) + stDim.Render("   →  "+m.agents[m.aIdx].Name) + "\n\n")
-//line internal/cli/tui.xgo:383:1
+//line internal/cli/tui.xgo:390:1
 		rows := []string{}
-//line internal/cli/tui.xgo:384:1
+//line internal/cli/tui.xgo:391:1
 		autoLabel := i18n.T("tui.auto_label")
-//line internal/cli/tui.xgo:385:1
+//line internal/cli/tui.xgo:392:1
 		rows = append(rows, autoLabel)
 		for
-//line internal/cli/tui.xgo:386:1
+//line internal/cli/tui.xgo:393:1
 		_, mo := range m.models {
-//line internal/cli/tui.xgo:387:1
+//line internal/cli/tui.xgo:394:1
 			label := fmt.Sprintf("%-34s q%.2f c%.4f %dms", mo.Ref(), mo.Quality, mo.Cost, mo.LatencyMs)
-//line internal/cli/tui.xgo:388:1
+//line internal/cli/tui.xgo:395:1
 			rows = append(rows, label)
 		}
-//line internal/cli/tui.xgo:390:1
+//line internal/cli/tui.xgo:397:1
 		start := 0
-//line internal/cli/tui.xgo:391:1
+//line internal/cli/tui.xgo:398:1
 		if m.mIdx > 11 {
-//line internal/cli/tui.xgo:392:1
+//line internal/cli/tui.xgo:399:1
 			start = m.mIdx - 11
 		}
-//line internal/cli/tui.xgo:394:1
+//line internal/cli/tui.xgo:401:1
 		for
-//line internal/cli/tui.xgo:394:1
+//line internal/cli/tui.xgo:401:1
 		i := start; i < len(rows) && i < start+12;
-//line internal/cli/tui.xgo:394:1
+//line internal/cli/tui.xgo:401:1
 		i++ {
-//line internal/cli/tui.xgo:395:1
+//line internal/cli/tui.xgo:402:1
 			if i == m.mIdx {
-//line internal/cli/tui.xgo:396:1
+//line internal/cli/tui.xgo:403:1
 				b.WriteString(stSel.Render("› "+rows[i]) + "\n")
 			} else {
-//line internal/cli/tui.xgo:398:1
+//line internal/cli/tui.xgo:405:1
 				b.WriteString("  " + stText.Render(rows[i]) + "\n")
 			}
 		}
-//line internal/cli/tui.xgo:401:1
-		b.WriteString("\n" + stDim.Render(i18n.T("tui.nav_model")))
-//line internal/cli/tui.xgo:403:1
-	case stConfirm:
-//line internal/cli/tui.xgo:404:1
-		a := m.agents[m.aIdx]
-//line internal/cli/tui.xgo:405:1
-		b.WriteString(stSel.Render(i18n.T("tui.step_confirm")) + "\n\n")
-//line internal/cli/tui.xgo:406:1
-		modelLabel := m.alias()
-//line internal/cli/tui.xgo:407:1
-		if m.mIdx == 0 {
 //line internal/cli/tui.xgo:408:1
+		b.WriteString("\n" + stDim.Render(i18n.T("tui.nav_model")))
+//line internal/cli/tui.xgo:410:1
+	case stConfirm:
+//line internal/cli/tui.xgo:411:1
+		a := m.agents[m.aIdx]
+//line internal/cli/tui.xgo:412:1
+		b.WriteString(stSel.Render(i18n.T("tui.step_confirm")) + "\n\n")
+//line internal/cli/tui.xgo:413:1
+		modelLabel := m.alias()
+//line internal/cli/tui.xgo:414:1
+		if m.mIdx == 0 {
+//line internal/cli/tui.xgo:415:1
 			modelLabel = i18n.T("tui.confirm_auto")
 		}
-//line internal/cli/tui.xgo:410:1
+//line internal/cli/tui.xgo:417:1
 		b.WriteString(stText.Render("Agent : ") + a.Name + "\n")
-//line internal/cli/tui.xgo:411:1
+//line internal/cli/tui.xgo:418:1
 		b.WriteString(stText.Render(i18n.T("tui.field_model")) + modelLabel + "\n")
-//line internal/cli/tui.xgo:412:1
+//line internal/cli/tui.xgo:419:1
 		b.WriteString(stText.Render(i18n.T("tui.field_gateway")) + m.gw.BaseURL + "\n")
-//line internal/cli/tui.xgo:413:1
+//line internal/cli/tui.xgo:420:1
 		b.WriteString(stText.Render(i18n.T("tui.field_file")) + a.ConfigAt() + "\n")
-//line internal/cli/tui.xgo:414:1
+//line internal/cli/tui.xgo:421:1
 		if m.maxCtx > 0 {
-//line internal/cli/tui.xgo:415:1
+//line internal/cli/tui.xgo:422:1
 			b.WriteString(stText.Render(i18n.T("tui.field_context")) + i18n.Tf("tui.confirm_ctx", m.maxCtx) + "\n")
 		}
-//line internal/cli/tui.xgo:417:1
-		b.WriteString("\n" + stWarn.Render(i18n.T("tui.confirm_warn")) + "\n\n")
-//line internal/cli/tui.xgo:418:1
-		b.WriteString(stDim.Render(i18n.T("tui.confirm_hint")))
-//line internal/cli/tui.xgo:420:1
-	case stApplying:
-//line internal/cli/tui.xgo:421:1
-		b.WriteString(stDim.Render(i18n.T("tui.writing")))
-//line internal/cli/tui.xgo:423:1
-	case stInstalling:
 //line internal/cli/tui.xgo:424:1
-		b.WriteString(stSel.Render(i18n.Tf("tui.installing", m.installName)) + "\n\n")
+		b.WriteString("\n" + stWarn.Render(i18n.T("tui.confirm_warn")) + "\n\n")
 //line internal/cli/tui.xgo:425:1
-		b.WriteString(stDim.Render(i18n.T("tui.installing_hint")))
+		b.WriteString(stDim.Render(i18n.T("tui.confirm_hint")))
 //line internal/cli/tui.xgo:427:1
-	case stDone:
+	case stApplying:
 //line internal/cli/tui.xgo:428:1
-		b.WriteString(stOK.Render(i18n.T("tui.done")) + "\n\n")
-//line internal/cli/tui.xgo:429:1
-		if m.res != nil {
+		b.WriteString(stDim.Render(i18n.T("tui.writing")))
 //line internal/cli/tui.xgo:430:1
+	case stInstalling:
+//line internal/cli/tui.xgo:431:1
+		b.WriteString(stSel.Render(i18n.Tf("tui.installing", m.installName)) + "\n\n")
+//line internal/cli/tui.xgo:432:1
+		b.WriteString(stDim.Render(i18n.T("tui.installing_hint")))
+//line internal/cli/tui.xgo:434:1
+	case stDone:
+//line internal/cli/tui.xgo:435:1
+		b.WriteString(stOK.Render(i18n.T("tui.done")) + "\n\n")
+//line internal/cli/tui.xgo:436:1
+		if m.res != nil {
+//line internal/cli/tui.xgo:437:1
 			b.WriteString(stText.Render(i18n.T("tui.file")) + m.res.Path + "\n\n")
 			for
-//line internal/cli/tui.xgo:431:1
+//line internal/cli/tui.xgo:438:1
 			_, c := range m.res.Changes {
-//line internal/cli/tui.xgo:432:1
+//line internal/cli/tui.xgo:439:1
 				b.WriteString(stDim.Render("  · ") + stText.Render(c) + "\n")
 			}
-//line internal/cli/tui.xgo:434:1
+//line internal/cli/tui.xgo:441:1
 			b.WriteString("\n" + stText.Render(i18n.T("tui.verify")) + stSel.Render(m.res.Verify) + "\n")
 		}
-//line internal/cli/tui.xgo:436:1
+//line internal/cli/tui.xgo:443:1
 		b.WriteString("\n" + stDim.Render(i18n.T("tui.enter_exit")))
-//line internal/cli/tui.xgo:438:1
+//line internal/cli/tui.xgo:445:1
 	case stFailed:
-//line internal/cli/tui.xgo:439:1
+//line internal/cli/tui.xgo:446:1
 		b.WriteString(stBad.Render(i18n.T("tui.failed")) + "\n\n")
-//line internal/cli/tui.xgo:440:1
+//line internal/cli/tui.xgo:447:1
 		if m.err != nil {
-//line internal/cli/tui.xgo:441:1
+//line internal/cli/tui.xgo:448:1
 			b.WriteString(stText.Render(m.err.Error()) + "\n")
 		}
-//line internal/cli/tui.xgo:443:1
+//line internal/cli/tui.xgo:450:1
 		b.WriteString("\n" + stDim.Render(i18n.T("tui.failed_hint")))
 	}
-//line internal/cli/tui.xgo:446:1
+//line internal/cli/tui.xgo:453:1
 	view := tea.NewView(stBox.Render(b.String()) + "\n")
-//line internal/cli/tui.xgo:447:1
+//line internal/cli/tui.xgo:454:1
 	view.AltScreen = true
-//line internal/cli/tui.xgo:448:1
+//line internal/cli/tui.xgo:455:1
 	return view
 }
-//line internal/cli/gateway.xgo:27:1
+//line internal/cli/gateway.xgo:33:1
 func (m ModelInfo) Ref() string {
-//line internal/cli/gateway.xgo:27:1
+//line internal/cli/gateway.xgo:33:1
 	return m.Provider + "/" + m.Name
 }
-//line internal/cli/cli.xgo:309:1
+//line internal/cli/cli.xgo:313:1
 func containsStr(xs []string, want string) bool {
 	for
-//line internal/cli/cli.xgo:310:1
+//line internal/cli/cli.xgo:314:1
 	_, x := range xs {
-//line internal/cli/cli.xgo:311:1
+//line internal/cli/cli.xgo:315:1
 		if x == want {
-//line internal/cli/cli.xgo:312:1
+//line internal/cli/cli.xgo:316:1
 			return true
 		}
 	}
-//line internal/cli/cli.xgo:315:1
+//line internal/cli/cli.xgo:319:1
 	return false
 }
-//line internal/cli/cli.xgo:218:1
+//line internal/cli/cli.xgo:222:1
 func RunStatus() int {
-//line internal/cli/cli.xgo:219:1
-	key, keyFrom := ResolveAPIKey()
-//line internal/cli/cli.xgo:220:1
-	gw := NewGateway(DefaultGatewayURL(), key)
-//line internal/cli/cli.xgo:221:1
-	fmt.Printf(i18n.T("status.gateway")+"\n", gw.BaseURL)
-//line internal/cli/cli.xgo:222:1
-	if
-//line internal/cli/cli.xgo:222:1
-	err := gw.Health(); err != nil {
 //line internal/cli/cli.xgo:223:1
-		fmt.Printf(i18n.T("status.unavailable")+"\n", err)
+	key, keyFrom := ResolveAPIKey()
 //line internal/cli/cli.xgo:224:1
+	gw := NewGateway(DefaultGatewayURL(), key)
+//line internal/cli/cli.xgo:225:1
+	fmt.Printf(i18n.T("status.gateway")+"\n", gw.BaseURL)
+//line internal/cli/cli.xgo:226:1
+	if
+//line internal/cli/cli.xgo:226:1
+	err := gw.Health(); err != nil {
+//line internal/cli/cli.xgo:227:1
+		fmt.Printf(i18n.T("status.unavailable")+"\n", err)
+//line internal/cli/cli.xgo:228:1
 		return 1
 	}
-//line internal/cli/cli.xgo:226:1
+//line internal/cli/cli.xgo:230:1
 	if keyFrom != "" {
-//line internal/cli/cli.xgo:227:1
+//line internal/cli/cli.xgo:231:1
 		fmt.Printf(i18n.T("status.key_from")+"\n", keyFrom)
 	} else {
-//line internal/cli/cli.xgo:229:1
+//line internal/cli/cli.xgo:233:1
 		fmt.Println(i18n.T("status.key_none"))
 	}
-//line internal/cli/cli.xgo:231:1
+//line internal/cli/cli.xgo:235:1
 	models, err := gw.Models()
-//line internal/cli/cli.xgo:232:1
+//line internal/cli/cli.xgo:236:1
 	if err != nil {
-//line internal/cli/cli.xgo:233:1
+//line internal/cli/cli.xgo:237:1
 		fmt.Printf(i18n.T("status.models_failed")+"\n", err)
 	} else {
-//line internal/cli/cli.xgo:235:1
+//line internal/cli/cli.xgo:239:1
 		fmt.Printf(i18n.T("status.models_count")+"\n", len(models))
 		for
-//line internal/cli/cli.xgo:236:1
+//line internal/cli/cli.xgo:240:1
 		_, m := range models {
-//line internal/cli/cli.xgo:237:1
+//line internal/cli/cli.xgo:241:1
 			fmt.Printf(i18n.T("status.model_row")+"\n", m.Ref(), m.Quality, m.Cost, m.MaxContext)
 		}
 	}
-//line internal/cli/cli.xgo:240:1
+//line internal/cli/cli.xgo:244:1
 	fmt.Println()
 	for
-//line internal/cli/cli.xgo:241:1
-	_, a := range Agents() {
-//line internal/cli/cli.xgo:242:1
-		ver, installed := a.Detect()
-//line internal/cli/cli.xgo:243:1
-		status := i18n.T("common.not_installed")
-//line internal/cli/cli.xgo:244:1
-		if installed {
 //line internal/cli/cli.xgo:245:1
-			status = ver
+	_, a := range Agents() {
 //line internal/cli/cli.xgo:246:1
-			if status == "" {
+		ver, installed := a.Detect()
 //line internal/cli/cli.xgo:247:1
+		status := i18n.T("common.not_installed")
+//line internal/cli/cli.xgo:248:1
+		if installed {
+//line internal/cli/cli.xgo:249:1
+			status = ver
+//line internal/cli/cli.xgo:250:1
+			if status == "" {
+//line internal/cli/cli.xgo:251:1
 				status = i18n.T("common.installed")
 			}
 		}
-//line internal/cli/cli.xgo:250:1
-		curModel, curBase := a.Current()
-//line internal/cli/cli.xgo:251:1
-		fmt.Printf("%-12s %s\n", a.Name, status)
-//line internal/cli/cli.xgo:252:1
-		fmt.Printf(i18n.T("status.config")+"\n", a.ConfigAt())
-//line internal/cli/cli.xgo:253:1
-		if curModel != "" || curBase != "" {
 //line internal/cli/cli.xgo:254:1
+		curModel, curBase := a.Current()
+//line internal/cli/cli.xgo:255:1
+		fmt.Printf("%-12s %s\n", a.Name, status)
+//line internal/cli/cli.xgo:256:1
+		fmt.Printf(i18n.T("status.config")+"\n", a.ConfigAt())
+//line internal/cli/cli.xgo:257:1
+		if curModel != "" || curBase != "" {
+//line internal/cli/cli.xgo:258:1
 			fmt.Printf(i18n.T("status.model")+"\n"+i18n.T("status.base")+"\n", curModel, curBase)
 		}
-//line internal/cli/cli.xgo:256:1
+//line internal/cli/cli.xgo:260:1
 		if a.ID == "codex" {
-//line internal/cli/cli.xgo:257:1
+//line internal/cli/cli.xgo:261:1
 			if
-//line internal/cli/cli.xgo:257:1
+//line internal/cli/cli.xgo:261:1
 			warn := staleAppServerWarning(); warn != "" {
-//line internal/cli/cli.xgo:258:1
+//line internal/cli/cli.xgo:262:1
 				fmt.Println("  " + warn)
 			}
 		}
 	}
-//line internal/cli/cli.xgo:262:1
+//line internal/cli/cli.xgo:266:1
 	return 0
 }
-//line internal/cli/cli.xgo:265:1
+//line internal/cli/cli.xgo:269:1
 // staleAppServerWarning checks whether the codex app-server predates the config file change:
 // the old process caches the old provider list and the TUI reports "model provider is no longer configured".
 func staleAppServerWarning() string {
-//line internal/cli/cli.xgo:268:1
-	cfg, err := os.Stat(codexConfigPath())
-//line internal/cli/cli.xgo:269:1
-	if err != nil {
-//line internal/cli/cli.xgo:270:1
-		return ""
-	}
 //line internal/cli/cli.xgo:272:1
-	pidFile := filepath.Join(homeDir(), ".codex", "app-server-daemon", "daemon.pid")
+	cfg, err := os.Stat(codexConfigPath())
 //line internal/cli/cli.xgo:273:1
-	st, err := os.Stat(pidFile)
-//line internal/cli/cli.xgo:274:1
 	if err != nil {
-//line internal/cli/cli.xgo:275:1
+//line internal/cli/cli.xgo:274:1
 		return ""
 	}
+//line internal/cli/cli.xgo:276:1
+	pidFile := filepath.Join(homeDir(), ".codex", "app-server-daemon", "daemon.pid")
 //line internal/cli/cli.xgo:277:1
-	if cfg.ModTime().After(st.ModTime()) {
+	st, err := os.Stat(pidFile)
 //line internal/cli/cli.xgo:278:1
+	if err != nil {
+//line internal/cli/cli.xgo:279:1
+		return ""
+	}
+//line internal/cli/cli.xgo:281:1
+	if cfg.ModTime().After(st.ModTime()) {
+//line internal/cli/cli.xgo:282:1
 		return i18n.T("codex.stale_appserver")
 	}
-//line internal/cli/cli.xgo:280:1
+//line internal/cli/cli.xgo:284:1
 	return ""
 }
-//line internal/cli/cli.xgo:283:1
+//line internal/cli/cli.xgo:287:1
 func RunAgents() int {
-//line internal/cli/cli.xgo:284:1
+//line internal/cli/cli.xgo:288:1
 	needsInstall := false
 	for
-//line internal/cli/cli.xgo:285:1
-	_, a := range Agents() {
-//line internal/cli/cli.xgo:286:1
-		st := a.Status()
-//line internal/cli/cli.xgo:287:1
-		mark := i18n.T("agents.mark_missing")
-//line internal/cli/cli.xgo:288:1
-		switch {
 //line internal/cli/cli.xgo:289:1
-		case st.Outdated:
+	_, a := range Agents() {
 //line internal/cli/cli.xgo:290:1
-			mark = i18n.Tf("agents.mark_outdated", st.Latest)
+		st := a.Status()
 //line internal/cli/cli.xgo:291:1
-			needsInstall = true
+		mark := i18n.T("agents.mark_missing")
 //line internal/cli/cli.xgo:292:1
-		case st.Installed:
+		switch {
 //line internal/cli/cli.xgo:293:1
-			mark = i18n.Tf("agents.mark_installed", st.Version)
+		case st.Outdated:
 //line internal/cli/cli.xgo:294:1
-			if st.Version == "" {
+			mark = i18n.Tf("agents.mark_outdated", st.Latest)
 //line internal/cli/cli.xgo:295:1
+			needsInstall = true
+//line internal/cli/cli.xgo:296:1
+		case st.Installed:
+//line internal/cli/cli.xgo:297:1
+			mark = i18n.Tf("agents.mark_installed", st.Version)
+//line internal/cli/cli.xgo:298:1
+			if st.Version == "" {
+//line internal/cli/cli.xgo:299:1
 				mark = i18n.T("agents.mark_installed_bare")
 			}
-//line internal/cli/cli.xgo:297:1
+//line internal/cli/cli.xgo:301:1
 		default:
-//line internal/cli/cli.xgo:298:1
+//line internal/cli/cli.xgo:302:1
 			needsInstall = true
 		}
-//line internal/cli/cli.xgo:300:1
+//line internal/cli/cli.xgo:304:1
 		fmt.Printf(i18n.T("agents.row")+"\n", a.ID, a.Name, mark, a.Desc)
-//line internal/cli/cli.xgo:301:1
+//line internal/cli/cli.xgo:305:1
 		fmt.Printf(i18n.T("agents.config")+"\n", a.ConfigAt())
 	}
-//line internal/cli/cli.xgo:303:1
+//line internal/cli/cli.xgo:307:1
 	if needsInstall {
-//line internal/cli/cli.xgo:304:1
+//line internal/cli/cli.xgo:308:1
 		fmt.Println("\n" + i18n.T("agents.install_hint"))
 	}
-//line internal/cli/cli.xgo:306:1
+//line internal/cli/cli.xgo:310:1
 	return 0
 }
 //line internal/cli/install.xgo:48:1
@@ -3278,76 +3386,76 @@ var stOK = lipgloss.NewStyle().Foreground(lipgloss.Color("#4ade80"))
 var stBad = lipgloss.NewStyle().Foreground(lipgloss.Color("#f87171"))
 var stWarn = lipgloss.NewStyle().Foreground(lipgloss.Color("#fbbf24"))
 var stBox = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#2a2a33")).Padding(0, 2)
-//line internal/cli/tui.xgo:92:1
-func loadCmd(gw *Gateway) tea.Cmd {
 //line internal/cli/tui.xgo:93:1
+func loadCmd(gw *Gateway) tea.Cmd {
+//line internal/cli/tui.xgo:94:1
 	return func() tea.Msg {
-//line internal/cli/tui.xgo:94:1
-		if
-//line internal/cli/tui.xgo:94:1
-		err := gw.Health(); err != nil {
 //line internal/cli/tui.xgo:95:1
+		if
+//line internal/cli/tui.xgo:95:1
+		err := gw.Health(); err != nil {
+//line internal/cli/tui.xgo:96:1
 			return loadedMsg{err: err}
 		}
-//line internal/cli/tui.xgo:97:1
+//line internal/cli/tui.xgo:98:1
 		models, err := gw.Models()
-//line internal/cli/tui.xgo:116:1
+//line internal/cli/tui.xgo:117:1
 		return loadedMsg{models: models, statuses: agentStatuses(), err: err}
 	}
 }
-//line internal/cli/tui.xgo:102:1
+//line internal/cli/tui.xgo:103:1
 // agentStatuses probes every agent once per load; upstream lookups run in
 // parallel so a slow registry does not stall the list.
 func agentStatuses() []AgentStatus {
-//line internal/cli/tui.xgo:105:1
-	agents := Agents()
 //line internal/cli/tui.xgo:106:1
-	out := make([]AgentStatus, len(agents))
+	agents := Agents()
 //line internal/cli/tui.xgo:107:1
+	out := make([]AgentStatus, len(agents))
+//line internal/cli/tui.xgo:108:1
 	var wg sync.WaitGroup
 	for
-//line internal/cli/tui.xgo:108:1
-	i, a := range agents {
 //line internal/cli/tui.xgo:109:1
-		wg.Add(1)
+	i, a := range agents {
 //line internal/cli/tui.xgo:110:1
-		go func(i int, a Agent) {
+		wg.Add(1)
 //line internal/cli/tui.xgo:111:1
-			defer wg.Done()
+		go func(i int, a Agent) {
 //line internal/cli/tui.xgo:112:1
+			defer wg.Done()
+//line internal/cli/tui.xgo:113:1
 			out[i] = a.Status()
 		}(i, a)
 	}
-//line internal/cli/tui.xgo:115:1
-	wg.Wait()
 //line internal/cli/tui.xgo:116:1
+	wg.Wait()
+//line internal/cli/tui.xgo:117:1
 	return out
 }
-//line internal/cli/tui.xgo:119:1
-func installCmd(index int, a Agent) tea.Cmd {
 //line internal/cli/tui.xgo:120:1
-	cmd, hint := a.InstallCommand()
+func installCmd(index int, a Agent) tea.Cmd {
 //line internal/cli/tui.xgo:121:1
+	cmd, hint := a.InstallCommand()
+//line internal/cli/tui.xgo:122:1
 	if cmd == nil {
-//line internal/cli/tui.xgo:122:1
+//line internal/cli/tui.xgo:123:1
 		return func() tea.Msg {
-//line internal/cli/tui.xgo:122:1
+//line internal/cli/tui.xgo:123:1
 			return installHintMsg{hint: hint}
 		}
 	}
-//line internal/cli/tui.xgo:124:1
-	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 //line internal/cli/tui.xgo:125:1
+	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+//line internal/cli/tui.xgo:126:1
 		return installDoneMsg{index: index, err: err}
 	})
 }
-//line internal/cli/tui.xgo:129:1
-func applyCmd(a Agent, opts ApplyOptions) tea.Cmd {
 //line internal/cli/tui.xgo:130:1
-	return func() tea.Msg {
+func applyCmd(a Agent, opts ApplyOptions) tea.Cmd {
 //line internal/cli/tui.xgo:131:1
-		res, err := a.Apply(opts)
+	return func() tea.Msg {
 //line internal/cli/tui.xgo:132:1
+		res, err := a.Apply(opts)
+//line internal/cli/tui.xgo:133:1
 		return appliedMsg{res: res, err: err}
 	}
 }

@@ -16,6 +16,19 @@ type RouteDecision struct {
 	Cost       float64
 	LatencyMs  int
 	MaxContext int
+	// MaxOutputTokens is the model's reply cap; the guard subtracts it to get the INPUT budget.
+	MaxOutputTokens int
+}
+
+// InputBudget is the prompt room for this route: window minus reserved output.
+func (d RouteDecision) InputBudget() int {
+	if d.MaxContext <= 0 {
+		return 0
+	}
+	if d.MaxOutputTokens <= 0 || d.MaxOutputTokens >= d.MaxContext {
+		return d.MaxContext
+	}
+	return d.MaxContext - d.MaxOutputTokens
 }
 
 // parseModelRef parses a model reference:
@@ -128,13 +141,14 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 				continue
 			}
 			candidates = append(candidates, RouteDecision{
-				Provider:   p.Name,
-				Model:      m.Name,
-				Display:    m.Display,
-				Quality:    m.Quality,
-				Cost:       m.Cost,
-				LatencyMs:  m.LatencyMs,
-				MaxContext: m.MaxContext,
+				Provider:        p.Name,
+				Model:           m.Name,
+				Display:         m.Display,
+				Quality:         m.Quality,
+				Cost:            m.Cost,
+				LatencyMs:       m.LatencyMs,
+				MaxContext:      m.MaxContext,
+				MaxOutputTokens: m.MaxOutputTokens,
 			})
 		}
 	}

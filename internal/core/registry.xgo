@@ -41,6 +41,20 @@ type ModelConfig struct {
 	Enabled         *bool `json:"enabled,omitempty"` // nil = enabled
 }
 
+// InputBudget is the room left for the PROMPT: the total window minus the tokens reserved for
+// the reply. An agent spends its window on both, so a guard that compares the prompt against
+// the full window lets prompt+output exceed it and the upstream fails mid-turn. Falls back to
+// the window when no output cap is configured.
+func (m ModelConfig) InputBudget() int {
+	if m.MaxContext <= 0 {
+		return 0
+	}
+	if m.MaxOutputTokens <= 0 || m.MaxOutputTokens >= m.MaxContext {
+		return m.MaxContext
+	}
+	return m.MaxContext - m.MaxOutputTokens
+}
+
 // isEnabled evaluates an optional enabled flag (nil = enabled).
 func isEnabled(flag *bool) bool {
 	return flag == nil || *flag
@@ -59,8 +73,13 @@ type RoutingConfig struct {
 	// quality (default, prefer quality) | cost (prefer cost) | balanced (weighted)
 	Preference string `json:"preference,omitempty"`
 	// ContextGuardPercent: hand context control back to the agent once the estimated prompt
-	// reaches this share (1-100) of the selected model's max_context. nil = disabled.
+	// reaches this share (1-100) of the selected model's INPUT budget. nil = disabled.
 	ContextGuardPercent *int `json:"context_guard_percent,omitempty"`
+	// AutoContextWindow pins the context window advertised for the "xylem-v1" auto alias on
+	// /v1/models. 0 (default) derives the MINIMUM window across enabled models: auto selection
+	// may route to any of them, so advertising the largest one would let an agent accumulate
+	// history that the model it actually lands on cannot hold.
+	AutoContextWindow int `json:"auto_context_window,omitempty"`
 }
 
 // smart selection preferences
@@ -80,10 +99,14 @@ type ModelView struct {
 	MaxContext int     `json:"max_context"`
 	// Standard OpenAI /models fields, so agents that read a model catalog can size their own
 	// context window and auto-compact threshold from the gateway instead of guessing.
-	ID              string `json:"id"`
-	Object          string `json:"object"`
-	ContextWindow   int    `json:"context_window"`
-	MaxOutputTokens int    `json:"max_output_tokens"`
+	ID            string `json:"id"`
+	Object        string `json:"object"`
+	ContextWindow int    `json:"context_window"`
+	// MaxInputTokens is ContextWindow minus MaxOutputTokens: the room actually left for the
+	// prompt. LiteLLM publishes the same split (max_input_tokens / max_output_tokens) so a
+	// client does not have to know that prompt and reply share one window.
+	MaxInputTokens  int `json:"max_input_tokens"`
+	MaxOutputTokens int `json:"max_output_tokens"`
 }
 
 type ModelRegistry struct {

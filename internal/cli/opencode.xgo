@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
@@ -144,19 +145,25 @@ func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 		settings["apiKey"] = opts.APIKey
 	}
 	// limit.context sizes OpenCode's own auto-compact window; without it the gateway model id
-	// falls back to a guessed window and compaction fires at the wrong point.
+	// falls back to a guessed window and compaction fires at the wrong point. limit.output is the
+	// reply reservation inside that window, so OpenCode derives a prompt budget instead of
+	// assuming the whole window is available to the transcript.
 	modelEntry := func(name string) map[string]any {
 		e := map[string]any{"name": name}
 		if opts.MaxContext > 0 {
+			out := opts.MaxOutput
+			if out <= 0 || out >= opts.MaxContext {
+				out = compactLimit(opts.MaxContext, 0) / 2
+			}
 			e["limit"] = map[string]any{
 				"context": opts.MaxContext,
-				"output":  compactLimit(opts.MaxContext) / 2,
+				"output":  out,
 			}
 		}
 		return e
 	}
-	models := map[string]any{"xylem-v1": modelEntry("xylem-v1")}
-	if alias != "xylem-v1" {
+	models := map[string]any{core.AutoModelAlias: modelEntry(core.AutoModelAlias)}
+	if alias != core.AutoModelAlias {
 		models[alias] = modelEntry(alias)
 	}
 	providers["xylem"] = map[string]any{

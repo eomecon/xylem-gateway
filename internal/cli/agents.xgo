@@ -22,7 +22,10 @@ type ApplyOptions struct {
 	APIKey     string
 	Model      string // empty or "auto" means smart selection
 	MaxContext int
-	DryRun     bool
+	// MaxOutput is the routed model's reply cap. Agent windows are prompt+reply, so the compact
+	// trigger is derived from MaxContext-MaxOutput; 0 means the gateway did not report one.
+	MaxOutput int
+	DryRun    bool
 }
 
 // ApplyResult describes the result of one config write, for TUI/CLI display and --dry-run previews.
@@ -175,6 +178,13 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 	if opts.MaxContext > 0 {
 		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
+		// Claude Code's auto-compact percentage is read against the window. Lowering it when the
+		// window includes a large reply reservation keeps prompt+reply inside the real limit
+		// instead of compacting only after the gateway already refused the turn.
+		pct := compactPercent(opts.MaxContext, opts.MaxOutput)
+		if pct > 0 {
+			set("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", fmt.Sprint(pct))
+		}
 	}
 	if old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
 		delete(env, "ANTHROPIC_API_KEY") // an empty key makes claude treat the session as logged out
@@ -307,15 +317,36 @@ func removeSection(lines []string, section string) ([]string, bool) {
 	return out, found
 }
 
-// compactLimit is the token count at which the agent should start compacting, for a given
-// context window. It sits at 80% of the window: high enough not to compact eagerly, low enough
-// that the compaction call itself still fits, and BELOW the gateway context guard default so
-// the agent acts on its own instead of receiving a context_length_exceeded refusal.
-func compactLimit(maxContext int) int {
+// compactLimit is the token count at which the agent should start compacting. It is derived from
+// the INPUT budget (window minus the model's output reservation), not the raw window: prompt and
+// reply share the window, so triggering on the full window lets prompt+output overflow it. 80% of
+// the budget is high enough not to compact eagerly, low enough that the compaction call itself
+// still fits, and BELOW the gateway context guard so the agent acts on its own instead of
+// receiving a context_length_exceeded refusal.
+func compactLimit(maxContext, maxOutput int) int {
 	if maxContext <= 0 {
 		return 0
 	}
-	return maxContext * 80 / 100
+	budget := maxContext
+	if maxOutput > 0 && maxOutput < maxContext {
+		budget = maxContext - maxOutput
+	}
+	return budget * 80 / 100
+}
+
+// compactPercent is the same budget rule expressed as a percentage of the RAW window, for agents
+// whose compact trigger is a ratio (Claude Code's CLAUDE_AUTOCOMPACT_PCT_OVERRIDE). Never exceeds
+// 80, so prompt+reply stay inside the window.
+func compactPercent(maxContext, maxOutput int) int {
+	if maxContext <= 0 {
+		return 0
+	}
+	budget := compactLimit(maxContext, maxOutput)
+	pct := budget * 100 / maxContext
+	if pct > 80 {
+		pct = 80
+	}
+	return pct
 }
 
 func codexApply(opts ApplyOptions) (*ApplyResult, error) {
@@ -336,10 +367,10 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	// below the gateway's context guard so the AGENT compacts before the gateway ever refuses.
 	if opts.MaxContext > 0 {
 		lines = setTopLevel(lines, "model_context_window", strconv.Itoa(opts.MaxContext))
-		lines = setTopLevel(lines, "model_auto_compact_token_limit", strconv.Itoa(compactLimit(opts.MaxContext)))
+		lines = setTopLevel(lines, "model_auto_compact_token_limit", strconv.Itoa(compactLimit(opts.MaxContext, opts.MaxOutput)))
 		changes = append(changes,
 			"model_context_window = "+strconv.Itoa(opts.MaxContext),
-			"model_auto_compact_token_limit = "+strconv.Itoa(compactLimit(opts.MaxContext)))
+			"model_auto_compact_token_limit = "+strconv.Itoa(compactLimit(opts.MaxContext, opts.MaxOutput)))
 	}
 
 	base := strings.TrimRight(opts.GatewayURL, "/") + "/v1"

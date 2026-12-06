@@ -34,6 +34,11 @@ func Health() map[string]string {
 	return map[string]string{"status": "ok"}
 }
 
+// AutoModelAlias is the model id every agent sends when it wants gateway-side selection. It has
+// to appear on /v1/models: an agent that cannot find the id it is configured to use falls back to
+// a guessed window, which is what makes compaction fire at the wrong point.
+const AutoModelAlias = "xylem-v1"
+
 func ListModels() ([]ModelView, error) {
 	reg := CurrentRegistry()
 	if reg == nil {
@@ -61,6 +66,7 @@ func ListModels() ([]ModelView, error) {
 				ID:              m.Name,
 				Object:          "model",
 				ContextWindow:   m.MaxContext,
+				MaxInputTokens:  m.InputBudget(),
 				MaxOutputTokens: m.MaxOutputTokens,
 			})
 		}
@@ -71,7 +77,55 @@ func ListModels() ([]ModelView, error) {
 		}
 		return views[i].Name < views[j].Name
 	})
+	// The auto alias is listed first, with the window an agent can actually rely on: auto
+	// selection may land on ANY enabled model, so it reports the most conservative one.
+	if alias, ok := reg.autoView(views); ok {
+		views = append([]ModelView{alias}, views...)
+	}
 	return views, nil
+}
+
+// autoView builds the /v1/models entry for the auto alias. It reports the SMALLEST usable window
+// (and matching output cap) across enabled models: any larger figure would let an agent build a
+// history the model it eventually lands on cannot hold.
+func (r *ModelRegistry) autoView(views []ModelView) (ModelView, bool) {
+	if len(views) == 0 {
+		return ModelView{}, false
+	}
+	ctxWindow, outCap := 0, 0
+	for _, v := range views {
+		if v.MaxContext <= 0 {
+			continue
+		}
+		if ctxWindow == 0 || v.MaxContext < ctxWindow {
+			ctxWindow = v.MaxContext
+			outCap = v.MaxOutputTokens
+		}
+	}
+	if ctxWindow == 0 {
+		return ModelView{}, false
+	}
+	if r.Routing.AutoContextWindow > 0 {
+		ctxWindow = r.Routing.AutoContextWindow
+	}
+	input := ctxWindow
+	if outCap > 0 && outCap < ctxWindow {
+		input = ctxWindow - outCap
+	}
+	return ModelView{
+		Provider:        "auto",
+		Name:            AutoModelAlias,
+		Display:         "Auto (gateway selection)",
+		Quality:         0,
+		Cost:            0,
+		LatencyMs:       0,
+		MaxContext:      ctxWindow,
+		ID:              AutoModelAlias,
+		Object:          "model",
+		ContextWindow:   ctxWindow,
+		MaxInputTokens:  input,
+		MaxOutputTokens: outCap,
+	}, true
 }
 
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {
@@ -172,11 +226,13 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		}
 		client := r.Clients[name]
 		accounts := r.accountOrder(p)
+		outCap, clampedFrom := resolveMaxTokens(req.MaxTokens, cand.MaxOutputTokens)
 		if len(accounts) == 0 {
 			// no accounts configured: do not pass the platform key, keep only inbound session headers (local mocks etc.)
-			resp, err := chatVia(client, cand.Model, req, "")
+			resp, err := chatVia(client, cand.Model, req, "", outCap)
 			if err == nil {
 				attachRoute(resp, cand)
+				resp.ClampedFrom = clampedFrom
 				return resp, nil
 			}
 			lastErr = err
@@ -184,10 +240,11 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		}
 		// account-level failover: switch to the next account when one fails
 		for _, acc := range accounts {
-			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
+			resp, err := chatVia(client, cand.Model, req, acc.APIKey, outCap)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				attachRoute(resp, cand)
+				resp.ClampedFrom = clampedFrom
 				return resp, nil
 			}
 			r.markAccountFailure(name, acc)
@@ -200,8 +257,45 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	return nil, lastErr
 }
 
+// ClampHeader reports an output-cap reduction to the client. Clamping silently keeps the turn
+// alive, but a caller that never learns its max_tokens was cut cannot reason about truncation.
+const ClampHeader = "X-Xylem-Max-Tokens-Clamped"
+
+// WriteClampHeader emits ClampHeader when the gateway reduced the caller's max_tokens.
+func WriteClampHeader(h http.Header, resp *ChatResponse) {
+	if resp == nil || resp.ClampedFrom <= 0 || resp.Route == nil {
+		return
+	}
+	h.Set(ClampHeader, fmt.Sprintf("requested=%d applied=%d model_cap=%d",
+		resp.ClampedFrom, resp.Route.MaxOutputTokens, resp.Route.MaxOutputTokens))
+}
+
+// resolveMaxTokens caps the caller's requested output at the routed model's own limit, and
+// reports what was asked for when the value was reduced (0 = untouched). A client asking for more
+// than the model can emit otherwise gets an upstream 400 mid-conversation, and an unlimited
+// request can crowd the prompt out of the shared window. Never raises the value.
+//
+// An UNSET max_tokens (0) stays unset: LiteLLM, OpenRouter and one-api all forward "let the model
+// decide" untouched, and substituting any constant here truncates long generations — a
+// compression summary then arrives cut in half and the agent discards it.
+func resolveMaxTokens(maxTokens, modelCap int) (int, int) {
+	if maxTokens <= 0 {
+		return 0, 0
+	}
+	if modelCap > 0 && maxTokens > modelCap {
+		return modelCap, maxTokens
+	}
+	return maxTokens, 0
+}
+
 // chatVia prefers a client that supports tools pass-through, falling back to plain Chat.
-func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+// maxTokens overrides the request's own value for this attempt (see clampMaxTokens).
+func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey string, maxTokens int) (*ChatResponse, error) {
+	if maxTokens != req.MaxTokens {
+		ac := *req
+		ac.MaxTokens = maxTokens
+		req = &ac
+	}
 	if tc, ok := client.(ToolChatClient); ok {
 		return tc.ChatWithTools(context.Background(), model, req, apiKey)
 	}
@@ -209,10 +303,15 @@ func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey strin
 }
 
 // guardContext hands context control back to the agent once the prompt gets close to the
-// selected model's window. Compaction is the AGENT's job (Claude Code / Codex / OpenCode / omp
+// selected model's INPUT budget. Compaction is the AGENT's job (Claude Code / Codex / OpenCode / omp
 // all run their own auto-compact on a context_length_exceeded error); the gateway's job is to
 // raise that error at a predictable threshold instead of letting the upstream truncate history
 // or fail mid-turn. Disabled unless routing.context_guard_percent is set.
+//
+// The budget is window MINUS the model's output cap: prompt and reply share one window, so
+// guarding the prompt against the whole window lets prompt+output overflow it. When the caller
+// asked for more output than the model allows, that request is what breaks the budget, and it is
+// clamped to the model's remaining room before this check.
 func (r *ModelRegistry) guardContext(req *ChatRequest, candidates []RouteDecision) error {
 	pct := 0
 	if r.Routing.ContextGuardPercent != nil {
@@ -221,7 +320,7 @@ func (r *ModelRegistry) guardContext(req *ChatRequest, candidates []RouteDecisio
 	if pct <= 0 || pct > 100 || len(candidates) == 0 {
 		return nil
 	}
-	limit := candidates[0].MaxContext
+	limit := candidates[0].InputBudget()
 	if limit <= 0 {
 		return nil // unknown window: nothing to guard against
 	}
@@ -264,13 +363,14 @@ func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates [
 	}
 	m := ranked[0]
 	return RouteDecision{
-		Provider:   p.Name,
-		Model:      m.Name,
-		Display:    m.Display,
-		Quality:    m.Quality,
-		Cost:       m.Cost,
-		LatencyMs:  m.LatencyMs,
-		MaxContext: m.MaxContext,
+		Provider:        p.Name,
+		Model:           m.Name,
+		Display:         m.Display,
+		Quality:         m.Quality,
+		Cost:            m.Cost,
+		LatencyMs:       m.LatencyMs,
+		MaxContext:      m.MaxContext,
+		MaxOutputTokens: m.MaxOutputTokens,
 	}, nil
 }
 
@@ -330,13 +430,23 @@ func (e *BadRequestError) Error() string { return e.Message }
 // instead of letting the upstream fail mid-turn (or silently truncate the oldest history).
 type ContextOverflowError struct {
 	Requested int // estimated prompt tokens
-	Limit     int // the model's max_context
-	Percent   int // the guard threshold that fired
+	Limit     int // the prompt budget: the model's window minus its reply reservation
+	Percent   int // the requested share of that budget at which the guard fires
+}
+
+// Trigger is the token count the request actually exceeded: Percent of the input budget. It is
+// the number an agent should compare against, so the message states it directly — reporting only
+// Limit produced "800001 tokens > 934464 maximum", which reads as no overflow at all.
+func (e *ContextOverflowError) Trigger() int {
+	if e.Limit <= 0 || e.Percent <= 0 {
+		return e.Limit
+	}
+	return e.Limit * e.Percent / 100
 }
 
 func (e *ContextOverflowError) Error() string {
-	return fmt.Sprintf("prompt is too long: %d tokens > %d maximum (gateway context guard at %d%%)",
-		e.Requested, e.Limit, e.Percent)
+	return fmt.Sprintf("prompt is too long: %d tokens > %d allowed (gateway context guard: %d%% of a %d token prompt budget)",
+		e.Requested, e.Trigger(), e.Percent, e.Limit)
 }
 
 // NotFoundError marks a missing resource (HTTP 404).

@@ -61,6 +61,7 @@ func ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
 		return
 	}
+	core.WriteClampHeader(w.Header(), resp)
 	if req.Stream {
 		WriteChatSSE(w, resp)
 		return

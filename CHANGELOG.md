@@ -27,10 +27,22 @@
 - `xylem setup` 把网关的真实窗口写进每个 Agent：Claude `CLAUDE_CODE_MAX_CONTEXT_TOKENS`、
   Codex `model_context_window` + `model_auto_compact_token_limit`、OpenCode `limit.context`、
   omp `contextWindow`；压缩阈值统一取窗口的 80%，让 Agent 在网关守卫之前自己压缩
-- `/v1/models` 增加 OpenAI 风格字段 `id` / `object` / `context_window` / `max_output_tokens`，
-  模型新增 `max_output_tokens` 配置项，Agent 读模型目录即可得到真实窗口
+- `/v1/models` 增加 OpenAI 风格字段 `id` / `object` / `context_window` / `max_input_tokens` / `max_output_tokens`，
+  模型新增 `max_output_tokens` 配置项，Agent 读模型目录即可得到真实窗口与 prompt 预算
+- `/v1/models` 首位固定下发 `xylem-v1`（auto 别名），窗口取启用模型里的最小值；可用
+  `routing.auto_context_window` 覆盖。此前别名不在列表里，Agent 查不到窗口就落 256K 兜底
+- `max_tokens` 超过被路由模型上限时夹到上限，并通过响应头 `X-Xylem-Max-Tokens-Clamped`
+  说明原值与实际值（做法与 LiteLLM 一致，但夹取不再静默）
 
 ### 修复
+- 网关不再给未设置 `max_tokens` 的请求补默认值。此前统一补 4096，把 Hermes 的上下文压缩摘要
+  截断成 `finish_reason=length`，摘要不完整导致压缩中止、会话被重置。
+  LiteLLM / OpenRouter / one-api 都是原样透传
+- 上下文守卫改按 **输入预算**（窗口 − `max_output_tokens`）判断，此前按总窗口判断，
+  prompt + 回复可能一起超出真实上限；`context_length_exceeded` 的报错数字改为实际越过的阈值，
+  此前出现「800001 tokens > 934464 maximum」这种读起来并未超限的信息
+- `xylem setup` 取窗口时改用 Agent 实际配置的模型（新增 `WindowFor`），此前取所有模型的最大值；
+  各家 Agent 的压缩阈值改为输入预算的 80%，Claude 额外写入 `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`
 - 会话头透传补上 Codex 的 `Session-Id`：三家 Agent 的原生会话头（`X-Opencode-Session`、
   `X-Claude-Code-Session-Id`、`Session-Id`）都会转成上游需要的 `x-opencode-session`，
   不再退化成随机值

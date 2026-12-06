@@ -70,6 +70,7 @@ type tui struct {
 	statuses []AgentStatus
 	models   []ModelInfo
 	maxCtx   int
+	maxOut   int
 
 	installName  string
 	installErr   error
@@ -170,7 +171,12 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.models = msg.models
 		m.statuses = msg.statuses
-		m.maxCtx = m.gw.MaxContext(msg.models)
+		m.maxCtx, m.maxOut = m.gw.WindowFor(msg.models, m.alias())
+		if m.maxCtx == 0 {
+			// The configured alias is not listed (older gateway): fall back to the largest window.
+			m.maxCtx = m.gw.MaxContext(msg.models)
+			m.maxOut = 0
+		}
 		m.st = stAgent
 		m.err = nil
 		return m, nil
@@ -291,6 +297,7 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					APIKey:     m.key,
 					Model:      m.alias(),
 					MaxContext: m.maxCtx,
+					MaxOutput:  m.maxOut,
 				}
 				if m.mIdx == 0 {
 					opts.Model = "auto"

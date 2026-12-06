@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
@@ -22,6 +23,11 @@ type ModelInfo struct {
 	Cost       float64 `json:"cost"`
 	LatencyMs  int     `json:"latency_ms"`
 	MaxContext int     `json:"max_context"`
+	// OpenAI-style fields; an agent reading the catalog uses these to size its own window.
+	ID              string `json:"id"`
+	Object          string `json:"object"`
+	ContextWindow   int    `json:"context_window"`
+	MaxOutputTokens int    `json:"max_output_tokens"`
 }
 
 func (m ModelInfo) Ref() string { return m.Provider + "/" + m.Name }
@@ -88,6 +94,34 @@ func (g *Gateway) Models() ([]ModelInfo, error) {
 }
 
 // MaxContext returns the largest context window among enabled models, used to tell the agent the real window.
+// WindowFor returns the context window an agent should plan against when it is configured with
+// `alias`, plus that model's reply cap (0 when unknown). For the auto alias both come from the
+// gateway's own conservative figure, since auto selection may route to any model.
+func (g *Gateway) WindowFor(models []ModelInfo, alias string) (window, maxOutput int) {
+	want := strings.TrimSpace(alias)
+	if want == "" || want == "auto" {
+		want = core.AutoModelAlias
+	}
+	for _, m := range models {
+		name := m.Name
+		if name == "" {
+			name = m.ID
+		}
+		if name == want {
+			// max_context and context_window carry the same value on this gateway, but a partial or
+			// older payload may have only the OpenAI-style one; either describes the window.
+			window := m.MaxContext
+			if window <= 0 {
+				window = m.ContextWindow
+			}
+			return window, m.MaxOutputTokens
+		}
+	}
+	return 0, 0
+}
+
+// MaxContext returns the largest context window among the models, as a last-resort fallback when
+// the configured alias is not listed yet.
 func (g *Gateway) MaxContext(models []ModelInfo) int {
 	max := 0
 	for _, m := range models {
