@@ -4,12 +4,9 @@ Project conventions for AI coding agents (Codex CLI / Claude Code / Cursor). **R
 
 ## Install the xgo-dev skill first (required)
 
-All implementation code here is XGo (`.xgo` + yap Classfile). Load the official practice skill before
-writing code, and follow it instead of forcing Go habits onto XGo:
-
-```
-https://github.com/eomecon/xgo-dev
-```
+All implementation code here is [XGo](https://github.com/goplus/xgo) (`.xgo` + yap Classfile). Load the
+official practice skill [eomecon/xgo-dev](https://github.com/eomecon/xgo-dev) before writing code, and
+follow it instead of forcing Go habits onto XGo:
 
 ```bash
 # Recommended: install via the skills CLI (Claude Code / Cursor)

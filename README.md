@@ -80,11 +80,8 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 ## 参与开发
 
 仓库内置代理约定 [`AGENTS.md`](AGENTS.md)（Claude Code 经 `CLAUDE.md` 导入）：构建命令、分层规则、
-验证清单与已知坑都在里面。写 XGo 代码前先装官方实践技能：
-
-```
-https://github.com/eomecon/xgo-dev
-```
+验证清单与已知坑都在里面。实现语言是 [XGo](https://github.com/goplus/xgo)，写代码前先装官方实践技能
+[eomecon/xgo-dev](https://github.com/eomecon/xgo-dev)：
 
 ```bash
 npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor

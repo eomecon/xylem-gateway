@@ -80,12 +80,9 @@ Docs are currently written in Chinese.
 ## Contributing
 
 The repo ships agent conventions in [`AGENTS.md`](../../AGENTS.md) (imported by Claude Code via `CLAUDE.md`):
-build commands, layering rules, verification checklist and known pitfalls. Install the official XGo skill
-before writing XGo code:
-
-```
-https://github.com/eomecon/xgo-dev
-```
+build commands, layering rules, verification checklist and known pitfalls. Implementation code is
+[XGo](https://github.com/goplus/xgo); install the official practice skill
+[eomecon/xgo-dev](https://github.com/eomecon/xgo-dev) before writing code:
 
 ```bash
 npx skills add eomecon/xgo-dev -g -a claude-code   # or -a cursor
