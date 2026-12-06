@@ -4,16 +4,26 @@
 
 ## [Unreleased]
 
-### Added
-- 控制台静态资源用 `go:embed` 打包进二进制，`/ui/` 不再依赖运行目录
-- 配置文件迁移到 `~/.xylem/config.json`（首次启动自动迁移旧 `config.json`，目录 0700 / 文件 0600）
-- 请求统计页：客户端类型（Claude Code / Codex CLI / curl…）与来源入口
+## [0.2.0] - 2026-12-06
 
-### Changed
-- 代码分层：`internal/{core,protocol,httpapi,install,web}`，实现代码全部为 `.xgo`
+### 破坏性变更
+- **网关与 CLI 合并为单二进制 `xylem`**：不再产出 `ai-gateway`
+  - 启动网关：`xylem serve [--addr :10178]`
+  - 交互界面：`xylem tui`；`xylem` 无参数时打印帮助
+  - Release 制品只剩 `xylem_<os>_<arch>.tar.gz`
+- **Go module 路径**改为 `github.com/eomecon/xylem-gateway`
+
+### 新增
+- 控制台静态资源用 `go:embed` 打包进二进制，`/ui/` 不再依赖运行目录
+- 配置文件迁移到 `~/.xylem/config.json`（目录 0700 / 文件 0600，首次加载自动迁移旧 `config.json`）
+- 请求统计页展示客户端类型（Claude Code / Codex CLI / curl…）、入口协议、命中模型与耗时
+- CLI 子命令改由 cobra 组织（`serve` / `tui` / `setup` / `status` / `agents` / `version`）
+
+### 变更
+- 代码分层：`internal/{core,protocol,httpapi,install,web,cli}`，实现代码全部为 `.xgo`
 - yap 应用统一到 `app/` 包，根目录不再有 `.yap` 与手写 `.go`
-- 路由统一由 `routes/routes.json` 生成（`scripts/gen_routes.py`）
-- CLI 字符串拼接改用 XGo `${}` 插值
+- 路由统一由 `routes/routes.json` 生成（`scripts/gen_routes.py`，CI 校验一致性）
+- 新增 `AGENTS.md` / `CLAUDE.md` 与 CI 工作流；README 重写
 
 ## [0.1.2] - 2026-12-06
 
