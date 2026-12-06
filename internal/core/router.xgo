@@ -17,10 +17,10 @@ type RouteDecision struct {
 	LatencyMs int
 }
 
-// parseModelRef 解析模型引用：
-//   - "auto" 或空       → 智能选型（不限定）
-//   - "provider:model"  → 限定厂商+模型（仅走该厂商，不跨厂商 fallback）
-//   - "model"           → 限定模型名（跨厂商按优先级匹配）
+// parseModelRef parses a model reference:
+//   - "auto" or empty   -> smart selection (unconstrained)
+//   - "provider:model"  -> provider + model (that provider only, no cross-provider fallback)
+//   - "model"           -> model name only (matched across providers by priority)
 func (r *ModelRegistry) parseModelRef(req *ChatRequest) (provider, model string) {
 	m := req.Model
 	if m == "" || m == "auto" {
@@ -42,7 +42,7 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 
 	order := r.Routing.PreferenceOrder
 	if providerFilter != "" {
-		// 显式指定厂商：只在该厂商内选择，不参与跨厂商 fallback
+		// explicit provider: choose only within it, no cross-provider fallback
 		order = []string{providerFilter}
 	} else {
 		if len(order) == 0 {
@@ -53,7 +53,7 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 			sort.Strings(names)
 			order = names
 		}
-		// 多厂商轮询: 旋转 preference_order 的起点实现负载均衡
+		// multi-provider round-robin: rotate the preference_order start point to balance load
 		if r.Routing.Strategy == "round_robin" && len(order) > 1 && r.rrRouting != nil {
 			start := (atomic.AddUint64(r.rrRouting, 1) - 1) % uint64(len(order))
 			rot := make([]string, 0, len(order))
@@ -65,14 +65,14 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 
 	candidates := r.collectCandidates(req, ctxLen, order, modelFilter)
 	if len(candidates) == 0 && providerFilter == "" {
-		// preference_order 为空、或配置的厂商已全部不存在时，按名称排序兜底，
-		// 避免厂商被替换后路由整体不可用。
+		// when preference_order is empty or all configured providers are gone, fall back to name order
+		// so routing stays usable after providers are replaced.
 		candidates = r.collectCandidates(req, ctxLen, nil, modelFilter)
 	}
 	if len(candidates) == 0 && providerFilter == "" && modelFilter != "" {
-		// 别名降级：agent 侧常常发送网关不认识的模型名（例如 Claude Code 里
-		// ANTHROPIC_MODEL=xylem-v1 这类自定义 ID），此时按智能选型处理，
-		// 而不是直接 400。显式写 provider:model 时仍然严格。
+		// alias downgrade: agents often send model names the gateway does not know (e.g. custom
+		// IDs like ANTHROPIC_MODEL=xylem-v1 in Claude Code); treat those as smart selection
+		// instead of returning 400. An explicit provider:model stays strict.
 		candidates = r.collectCandidates(req, ctxLen, order, "")
 		if len(candidates) == 0 {
 			candidates = r.collectCandidates(req, ctxLen, nil, "")
@@ -87,8 +87,8 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	return candidates, nil
 }
 
-// collectCandidates 按 order 收集路由候选；order 为空时按厂商名称排序。
-// modelFilter 非空时只保留该模型名。调用方需持有读锁。
+// collectCandidates gathers route candidates in order; an empty order sorts providers by name.
+// A non-empty modelFilter keeps only that model name. The caller must hold the read lock.
 func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []string, modelFilter string) []RouteDecision {
 	if len(order) == 0 {
 		names := make([]string, 0, len(r.Providers))
@@ -125,7 +125,7 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 	return candidates
 }
 
-// rankModels 按智能选型偏好排序可用模型（过滤停用模型与超出上下文窗口的模型）。
+// rankModels ranks usable models by smart-selection preference (dropping disabled and over-context models).
 func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig {
 	var models []ModelConfig
 	for _, m := range p.Models {
@@ -149,7 +149,7 @@ func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig 
 			return models[i].Quality > models[j].Quality
 		})
 	case prefBalanced:
-		// 归一化加权: 质量 0.5 + 成本 0.3 + 延迟 0.2
+		// normalized weighting: quality 0.5 + cost 0.3 + latency 0.2
 		minQ, maxQ := models[0].Quality, models[0].Quality
 		minC, maxC := models[0].Cost, models[0].Cost
 		minL, maxL := float64(models[0].LatencyMs), float64(models[0].LatencyMs)

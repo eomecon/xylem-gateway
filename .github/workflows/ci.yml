@@ -23,9 +23,9 @@ jobs:
       - name: Test
         run: go test ./...
 
-  # XGo 生成物（xgo_autogen.go）已入库，CI 只校验存在与可编译。
-  # 上游 xgo 模块含 replace 指令，无法在 CI 里 go install，因此「改 .xgo 后重新生成」
-  # 由开发者在本地执行（见 AGENTS.md），提交时带上生成物。
+  # XGo generated files (xgo_autogen.go) are committed; CI only checks they exist and build.
+  # The upstream xgo module has replace directives, so go install does not work in CI; regenerating after editing .xgo
+  # is done locally by developers (see AGENTS.md), committing the generated files.
   generated:
     runs-on: ubuntu-latest
     steps:

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// ---------- OpenAI Responses API（Codex CLI 使用）→ core.Chat Completions 桥接 ----------
+// ---------- OpenAI Responses API (used by Codex CLI) -> core.Chat Completions bridge ----------
 
 type ResponsesRequest struct {
 	Model              string          `json:"model"`
@@ -52,7 +52,7 @@ type responseInputItem struct {
 	Summary   json.RawMessage `json:"summary"`
 }
 
-// textOf 提取 Responses 内容：字符串，或 [{type:"input_text"/"output_text", text:"..."}]。
+// textOf extracts Responses content: a string, or [{type:"input_text"/"output_text", text:"..."}].
 func textOf(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return ""
@@ -77,7 +77,7 @@ func textOf(raw json.RawMessage) string {
 	return ""
 }
 
-// responsesToChatRequest 把 Responses 请求转换为内部 core.Chat 请求（保留 tools / 工具调用历史）。
+// responsesToChatRequest converts a Responses request into an internal core.Chat request (keeping tools / tool-call history).
 func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 	out := &core.ChatRequest{
 		Model:       req.Model,
@@ -93,7 +93,7 @@ func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 	if raw == "" {
 		return nil, &core.BadRequestError{Message: "input is required"}
 	}
-	if strings.HasPrefix(raw, "\"") { // input 直接是字符串
+	if strings.HasPrefix(raw, "\"") { // input is a plain string
 		var s string
 		if err := json.Unmarshal(req.Input, &s); err != nil {
 			return nil, &core.BadRequestError{Message: "invalid input: " + err.Error()}
@@ -111,7 +111,7 @@ func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 				if role == "" {
 					role = "user"
 				}
-				// Responses 的 developer 角色在 core.Chat 协议里对应 system
+				// the Responses developer role maps to system in core.Chat
 				if role == "developer" {
 					role = "system"
 				}
@@ -128,7 +128,7 @@ func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 				if tc.ID == "" {
 					tc.ID = "call_" + randHex(8)
 				}
-				// 连续的工具调用合并进同一条 assistant 消息
+				// merge consecutive tool calls into the same assistant message
 				if n := len(out.Messages); n > 0 && out.Messages[n-1].Role == "assistant" {
 					out.Messages[n-1].ToolCalls = append(out.Messages[n-1].ToolCalls, tc)
 				} else {
@@ -141,7 +141,7 @@ func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 					Content:    textOf(it.Output),
 				})
 			default:
-				// reasoning / item_reference 等：忽略
+				// reasoning / item_reference etc.: ignore
 			}
 		}
 	}
@@ -153,7 +153,7 @@ func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 		chatTools := make([]map[string]any, 0, len(req.Tools))
 		for _, t := range req.Tools {
 			if t.Type != "" && t.Type != "function" {
-				continue // web_search / file_search 等内置工具暂不支持
+				continue // built-in tools such as web_search / file_search are not supported yet
 			}
 			fn := map[string]any{"name": t.Name}
 			if t.Description != "" {
@@ -191,7 +191,7 @@ func randHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// buildResponseObject 生成 Responses API 的 response 对象。
+// buildResponseObject builds the Responses API response object.
 func buildResponseObject(resp *core.ChatResponse, model string, status string) map[string]any {
 	id := resp.ID
 	if id == "" {
@@ -253,7 +253,7 @@ func buildResponseObject(resp *core.ChatResponse, model string, status string) m
 	}
 }
 
-// writeResponsesSSE 把一次性 core.Chat 结果合成为 Responses 流式事件，供 Codex 消费。
+// writeResponsesSSE turns a one-shot core.Chat result into Responses streaming events for Codex to consume.
 func writeResponsesSSE(w http.ResponseWriter, resp *core.ChatResponse, model string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -330,7 +330,7 @@ func chunkString(s string, n int) []string {
 	return append(out, s)
 }
 
-// HandleResponses 是 POST /v1/responses 的入口（Codex CLI 用 Responses API）。
+// HandleResponses is the POST /v1/responses entry point (Codex CLI uses the Responses API).
 func HandleResponses(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 	if err != nil {

@@ -92,7 +92,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	if err != nil {
 		return nil, err
 	}
-	// 厂商尝试顺序: 指定厂商时只走该厂商；否则首选厂商（最佳模型）→ fallback 链（去重）
+	// Provider attempt order: with a provider specified use only it; otherwise preferred provider (best model) -> fallback chain (deduped)
 	providerFilter, _ := r.parseModelRef(req)
 	order := []string{providerFilter}
 	if providerFilter == "" {
@@ -123,7 +123,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		client := r.Clients[name]
 		accounts := r.accountOrder(p)
 		if len(accounts) == 0 {
-			// 未配置账号：不透传平台 key，仅保留入站会话头（本地 mock 等场景）
+			// no accounts configured: do not pass the platform key, keep only inbound session headers (local mocks etc.)
 			resp, err := chatVia(client, cand.Model, req, "")
 			if err == nil {
 				attachRoute(resp, cand)
@@ -132,7 +132,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			lastErr = err
 			continue
 		}
-		// 账号级故障转移：某账号失败自动切下一个
+		// account-level failover: switch to the next account when one fails
 		for _, acc := range accounts {
 			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
 			if err == nil {
@@ -150,7 +150,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	return nil, lastErr
 }
 
-// chatVia 优先使用支持 tools 透传的客户端，其次退回普通 Chat。
+// chatVia prefers a client that supports tools pass-through, falling back to plain Chat.
 func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
 	if tc, ok := client.(ToolChatClient); ok {
 		return tc.ChatWithTools(context.Background(), model, req, apiKey)
@@ -158,7 +158,7 @@ func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey strin
 	return client.Chat(context.Background(), model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, apiKey)
 }
 
-// attachRoute 把实际命中的厂商/模型挂到响应上，供统计与排查使用。
+// attachRoute attaches the provider/model actually hit to the response, for stats and debugging.
 func attachRoute(resp *ChatResponse, cand RouteDecision) {
 	if resp == nil {
 		return
@@ -167,8 +167,8 @@ func attachRoute(resp *ChatResponse, cand RouteDecision) {
 	resp.Route = &c
 }
 
-// modelFor 返回指定厂商本次请求使用的模型：优先复用已选候选，
-// 否则取该厂商按偏好排名第一的模型（fallback 厂商允许换模型）。
+// modelFor returns the model this request uses for a provider: reuse the selected candidate first,
+// otherwise take the provider's top-ranked model (fallback providers may switch models).
 func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates []RouteDecision) (RouteDecision, error) {
 	for _, c := range candidates {
 		if c.Provider == provider {
@@ -204,7 +204,7 @@ type GatewayError struct {
 	Message string `json:"message"`
 }
 
-// ErrorBody 构造统一的错误响应体（供协议层复用，避免跨包复合字面量）。
+// ErrorBody builds a unified error response body (reused by the protocol layer to avoid cross-package composite literals).
 func ErrorBody(code, message string) map[string]any {
 	return map[string]any{"error": GatewayError{Code: code, Message: message}}
 }
@@ -248,7 +248,7 @@ func BadRequest(err error) map[string]any {
 	return map[string]any{"error": GatewayError{Code: "bad_request", Message: err.Error()}}
 }
 
-// Unauthorized 返回 OpenAI 风格的 401 响应体。
+// Unauthorized returns an OpenAI-style 401 response body.
 func Unauthorized() map[string]any {
 	return map[string]any{"error": GatewayError{Code: "unauthorized", Message: "invalid api key"}}
 }
@@ -261,15 +261,15 @@ func DecodeBody(r *http.Request, v any) error {
 	return json.Unmarshal(body, v)
 }
 
-// authHeaders 是从入站请求提取的、可透传给上游厂商的请求头白名单。
-// 包含鉴权头与 agent 会话头（opencode Go 需要 x-opencode-session 做路由/缓存优化）。
+// authHeaders is the whitelist of inbound headers that may be passed through to upstream providers.
+// includes auth headers and agent session headers (opencode Go needs x-opencode-session for routing/cache optimization).
 var authHeaders = []string{
 	"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta",
 	"X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id",
 }
 
-// ExtractAuthHeaders 从入站请求提取鉴权/版本头，供透传给上游。
-// 白名单方式：只透传 agent 客户端需要的头，不透传 Cookie 等敏感无关头。
+// ExtractAuthHeaders extracts auth/version headers from the inbound request for upstream pass-through.
+// whitelist approach: pass only headers agent clients need, never sensitive irrelevant ones like Cookie.
 func ExtractAuthHeaders(r *http.Request) map[string]string {
 	if r == nil {
 		return nil
@@ -286,9 +286,9 @@ func ExtractAuthHeaders(r *http.Request) map[string]string {
 	return out
 }
 
-// Authorize 校验客户端请求是否携带正确的平台 key。
-// 未配置平台 key 时不鉴权（兼容本地开发）；配置后支持
-// Authorization: Bearer <key> 与 X-Api-Key: <key> 两种写法。
+// Authorize checks whether the client request carries the correct platform key.
+// no auth when no platform key is configured (for local dev); once configured it accepts
+// either Authorization: Bearer <key> or X-Api-Key: <key> (two forms).
 func Authorize(r *http.Request) bool {
 	reg := CurrentRegistry()
 	key := reg.PlatformKey

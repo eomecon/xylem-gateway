@@ -16,8 +16,8 @@ import (
 )
 
 const _ = true
-// AnthropicIncomingRequest 是对外 Anthropic 兼容入口的请求格式
-// （字段对齐 Anthropic Messages API 的常用子集）。
+// AnthropicIncomingRequest is the request format of the Anthropic-compatible entry point
+// (fields cover the common subset of the Anthropic Messages API).
 type AnthropicIncomingRequest struct {
 	Model       string                     `json:"model"`
 	MaxTokens   int                        `json:"max_tokens"`
@@ -65,8 +65,8 @@ type responseInputItem struct {
 	Summary   json.RawMessage `json:"summary"`
 }
 //line internal/protocol/anthropic_api.xgo:29:1
-// ToChatRequest 把 Anthropic 格式请求标准化为内部 core.ChatRequest：
-// system 字段折叠为一条 role=system 消息；content 兼容字符串与文本块数组。
+// ToChatRequest normalizes an Anthropic request into internal core.ChatRequest:
+// the system field collapses into one role=system message; content accepts a string or text-block array.
 func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 //line internal/protocol/anthropic_api.xgo:32:1
 	if req == nil || len(req.Messages) == 0 {
@@ -121,8 +121,8 @@ func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 	return &core.ChatRequest{Model: req.Model, Messages: msgs, MaxTokens: req.MaxTokens, Temperature: req.Temperature}, nil
 }
 //line internal/protocol/anthropic_api.xgo:70:1
-// anthropicText 解析 Anthropic 的 content/system 字段：兼容纯字符串与
-// [{type:"text",text:...}] 文本块数组。
+// anthropicText parses the Anthropic content/system fields: accepts a plain string or
+// a [{type:"text",text:...}] text-block array.
 func anthropicText(raw json.RawMessage) (string, error) {
 //line internal/protocol/anthropic_api.xgo:73:1
 	if len(raw) == 0 || string(raw) == "null" {
@@ -162,7 +162,7 @@ func anthropicText(raw json.RawMessage) (string, error) {
 	return sb.String(), nil
 }
 //line internal/protocol/anthropic_api.xgo:93:1
-// ToAnthropicResponse 把内部统一响应转换为 Anthropic Messages API 格式。
+// ToAnthropicResponse converts the internal unified response into Anthropic Messages API format.
 func ToAnthropicResponse(resp *core.ChatResponse) map[string]interface{} {
 //line internal/protocol/anthropic_api.xgo:95:1
 	content := []map[string]interface{}{}
@@ -184,7 +184,7 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]interface{} {
 	return map[string]interface{}{"id": resp.ID, "model": resp.Model, "content": content, "stop_reason": stopReason, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens}}
 }
 //line internal/protocol/anthropic_api.xgo:116:1
-// anthropicStopReason 映射 OpenAI finish_reason 到 Anthropic stop_reason。
+// anthropicStopReason maps OpenAI finish_reason to Anthropic stop_reason.
 func anthropicStopReason(finishReason string) string {
 //line internal/protocol/anthropic_api.xgo:118:1
 	switch finishReason {
@@ -207,13 +207,13 @@ func anthropicStopReason(finishReason string) string {
 	}
 }
 //line internal/protocol/anthropic_api.xgo:130:1
-// AnthropicUnauthorized 返回 Anthropic 风格的 401 响应体。
+// AnthropicUnauthorized returns an Anthropic-style 401 response body.
 func AnthropicUnauthorized() map[string]interface{} {
 //line internal/protocol/anthropic_api.xgo:132:1
 	return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": "authentication_error", "message": "invalid api key"}}
 }
 //line internal/protocol/anthropic_api.xgo:138:1
-// AnthropicError 按 Anthropic 错误格式输出。
+// AnthropicError renders an error in Anthropic error format.
 func AnthropicError(err error) map[string]interface{} {
 //line internal/protocol/anthropic_api.xgo:140:1
 	var ue *core.UpstreamError
@@ -235,7 +235,7 @@ func AnthropicError(err error) map[string]interface{} {
 	return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": code, "message": err.Error()}}
 }
 //line internal/protocol/responses_api.xgo:55:1
-// textOf 提取 Responses 内容：字符串，或 [{type:"input_text"/"output_text", text:"..."}]。
+// textOf extracts Responses content: a string, or [{type:"input_text"/"output_text", text:"..."}].
 func textOf(raw json.RawMessage) string {
 //line internal/protocol/responses_api.xgo:57:1
 	if len(raw) == 0 {
@@ -278,7 +278,7 @@ func textOf(raw json.RawMessage) string {
 	return ""
 }
 //line internal/protocol/responses_api.xgo:80:1
-// responsesToChatRequest 把 Responses 请求转换为内部 core.Chat 请求（保留 tools / 工具调用历史）。
+// responsesToChatRequest converts a Responses request into an internal core.Chat request (keeping tools / tool-call history).
 func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
 //line internal/protocol/responses_api.xgo:82:1
 	out := &core.ChatRequest{Model: req.Model, MaxTokens: req.MaxOutputTokens, Temperature: req.Temperature, Source: "responses"}
@@ -442,7 +442,7 @@ func randHex(n int) string {
 	return hex.EncodeToString(b)
 }
 //line internal/protocol/responses_api.xgo:194:1
-// buildResponseObject 生成 Responses API 的 response 对象。
+// buildResponseObject builds the Responses API response object.
 func buildResponseObject(resp *core.ChatResponse, model string, status string) map[string]interface{} {
 //line internal/protocol/responses_api.xgo:196:1
 	id := resp.ID
@@ -498,7 +498,7 @@ func buildResponseObject(resp *core.ChatResponse, model string, status string) m
 	return map[string]interface{}{"id": id, "object": "response", "created_at": time.Now().Unix(), "status": status, "model": mdl, "output": output, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens, "total_tokens": resp.Usage.PromptTokens + resp.Usage.CompletionTokens}, "parallel_tool_calls": true, "tool_choice": "auto", "tools": []interface{}{}}
 }
 //line internal/protocol/responses_api.xgo:256:1
-// writeResponsesSSE 把一次性 core.Chat 结果合成为 Responses 流式事件，供 Codex 消费。
+// writeResponsesSSE turns a one-shot core.Chat result into Responses streaming events for Codex to consume.
 func writeResponsesSSE(w http.ResponseWriter, resp *core.ChatResponse, model string) {
 //line internal/protocol/responses_api.xgo:258:1
 	flusher, ok := w.(http.Flusher)
@@ -610,7 +610,7 @@ func chunkString(s string, n int) []string {
 	return append(out, s)
 }
 //line internal/protocol/responses_api.xgo:333:1
-// HandleResponses 是 POST /v1/responses 的入口（Codex CLI 用 Responses API）。
+// HandleResponses is the POST /v1/responses entry point (Codex CLI uses the Responses API).
 func HandleResponses(w http.ResponseWriter, r *http.Request) {
 //line internal/protocol/responses_api.xgo:335:1
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))

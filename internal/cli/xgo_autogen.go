@@ -23,7 +23,7 @@ import (
 )
 
 const _ = true
-// ApplyOptions 是写入 agent 配置的统一入参。
+// ApplyOptions is the shared input for writing agent config.
 type ApplyOptions struct {
 	GatewayURL string
 	APIKey     string
@@ -31,7 +31,7 @@ type ApplyOptions struct {
 	MaxContext int
 	DryRun     bool
 }
-// ApplyResult 描述一次配置写入的结果，供 TUI/CLI 展示与 --dry-run 预览。
+// ApplyResult describes the result of one config write, for TUI/CLI display and --dry-run previews.
 type ApplyResult struct {
 	Path    string
 	Changes []string
@@ -47,7 +47,7 @@ type Agent struct {
 	Apply    func(ApplyOptions) (*ApplyResult, error)
 	ConfigAt func() string
 }
-// ModelInfo 对应网关 GET /v1/models 的元素。
+// ModelInfo is an element of the gateway's GET /v1/models response.
 type ModelInfo struct {
 	Provider   string  `json:"provider"`
 	Name       string  `json:"name"`
@@ -467,7 +467,7 @@ func tomlValue(line string) string {
 	return strings.Trim(strings.TrimSpace(line[i+1:]), `'"`)
 }
 //line internal/cli/agents.xgo:266:1
-// setTopLevel 在第一个 section 之前设置/替换顶层键。
+// setTopLevel sets/replaces a top-level key before the first section.
 func setTopLevel(lines []string, key string, value string) []string {
 //line internal/cli/agents.xgo:268:1
 	re := topLevelRe(key)
@@ -499,7 +499,7 @@ func setTopLevel(lines []string, key string, value string) []string {
 	return append(out, stringutil.Concat(key, " = '", value, "'"))
 }
 //line internal/cli/agents.xgo:285:1
-// removeSection 删除某个 [section] 到下一个 section 之间的内容。
+// removeSection deletes the content between a [section] and the next section.
 func removeSection(lines []string, section string) ([]string, bool) {
 //line internal/cli/agents.xgo:287:1
 	out := []string{}
@@ -618,8 +618,8 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	return res, nil
 }
 //line internal/cli/agents.xgo:362:1
-// stopStaleAppServer 在写入配置后停掉早于配置修改的 codex app-server：
-// 常驻进程缓存旧 provider 列表，TUI 会报 "model provider is no longer configured"。
+// stopStaleAppServer stops a codex app-server older than the config write after writing config:
+// the long-running process caches the old provider list, so the TUI reports "model provider is no longer configured".
 func stopStaleAppServer(cfgPath string) string {
 //line internal/cli/agents.xgo:365:1
 	pidPath := filepath.Join(filepath.Dir(cfgPath), "app-server-daemon", "daemon.pid")
@@ -689,19 +689,19 @@ func FindAgent(id string) (Agent, bool) {
 //line internal/cli/agents.xgo:413:1
 	return Agent{}, false
 }
-// Version 由构建时 -ldflags "-X ...internal/cli.version=..." 注入
+// Version is injected at build time via -ldflags "-X ...internal/cli.version=..."
 var version = "0.1.0"
 //line internal/cli/cli.xgo:18:1
-// Version 返回注入的版本号。
+// Version returns the injected version.
 func Version() string {
 //line internal/cli/cli.xgo:19:1
 	return version
 }
-// langSource 记录当前语言的来源，供 `xylem lang` 展示。
+// langSource records where the current language came from, for `xylem lang` to display.
 var langSource = ""
 //line internal/cli/cli.xgo:24:1
-// InitLanguage 按优先级确定语言：--lang > XYLEM_LANG > config.language > 系统语言。
-// 返回最终使用的语言代码。
+// InitLanguage resolves the language by priority: --lang > XYLEM_LANG > config.language > system locale.
+// Returns the language code finally used.
 func InitLanguage(flagLang string) string {
 //line internal/cli/cli.xgo:27:1
 	if i18n.SetLang(flagLang) {
@@ -742,7 +742,7 @@ func InitLanguage(flagLang string) string {
 	return i18n.Lang()
 }
 //line internal/cli/cli.xgo:49:1
-// configLanguage 读取配置文件里的 language 字段（缺失或非法返回空串）。
+// configLanguage reads the language field from the config file (missing or invalid yields "").
 func configLanguage() string {
 	for
 //line internal/cli/cli.xgo:51:1
@@ -812,7 +812,7 @@ func configCandidates() []string {
 	return paths
 }
 //line internal/cli/cli.xgo:66:1
-// RunLang 实现 `xylem lang [zh|en]`：无参数时打印当前语言与来源，有参数时写入配置。
+// RunLang implements `xylem lang [zh|en]`: with no args it prints the current language and source; with an arg it writes the config.
 func RunLang(args []string) int {
 //line internal/cli/cli.xgo:68:1
 	if len(args) == 0 {
@@ -849,7 +849,7 @@ func RunLang(args []string) int {
 	return 0
 }
 //line internal/cli/cli.xgo:87:1
-// saveConfigLanguage 只改动 config 里的 language 字段，其余内容原样保留。
+// saveConfigLanguage changes only the language field in config and preserves the rest.
 func saveConfigLanguage(path string, lang string) error {
 //line internal/cli/cli.xgo:89:1
 	cfg := map[string]interface{}{}
@@ -1111,7 +1111,7 @@ func RunTUI() error {
 	return err
 }
 //line internal/cli/gateway.xgo:135:1
-// ResolveAPIKey 从环境变量或本地网关配置文件里找平台 key。
+// ResolveAPIKey finds the platform key from env vars or the local gateway config file.
 func ResolveAPIKey() (key string, from string) {
 //line internal/cli/gateway.xgo:137:1
 	if
@@ -1235,7 +1235,7 @@ func (g *Gateway) Models() ([]ModelInfo, error) {
 	return out, nil
 }
 //line internal/cli/gateway.xgo:90:1
-// MaxContext 返回启用模型中最大的上下文窗口，用于告诉 agent 真实窗口。
+// MaxContext returns the largest context window among enabled models, used to tell the agent the real window.
 func (g *Gateway) MaxContext(models []ModelInfo) int {
 //line internal/cli/gateway.xgo:92:1
 	max := 0
@@ -1797,8 +1797,8 @@ func RunStatus() int {
 	return 0
 }
 //line internal/cli/cli.xgo:265:1
-// staleAppServerWarning 检测 codex 常驻 app-server 是否早于配置文件修改：
-// 旧进程会缓存旧 provider 列表，TUI 报 "model provider is no longer configured"。
+// staleAppServerWarning checks whether the codex app-server predates the config file change:
+// the old process caches the old provider list and the TUI reports "model provider is no longer configured".
 func staleAppServerWarning() string {
 //line internal/cli/cli.xgo:268:1
 	cfg, err := os.Stat(codexConfigPath())

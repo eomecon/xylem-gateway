@@ -5,7 +5,7 @@ package main
 
 import "github.com/goplus/yap"
 
-// serveApp 启动 yap 应用（handler 列表由 routes/routes.json 生成）
+// serveApp starts the yap app (handler list generated from routes/routes.json)
 func serveApp(addr string) error {
 	app := &AppV2{}
 	yap.XGot_AppV2_Main(app,

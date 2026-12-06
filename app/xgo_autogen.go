@@ -105,15 +105,15 @@ func (this *AppV2) Main() {
 	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15)
 }
 //line app/commands.xgo:14:1
-// newRootCmd 组装 xylem 的子命令树。
-// 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
+// newRootCmd assembles the xylem subcommand tree.
+// One binary plays both roles: gateway and agent setup CLI:
 //
-//	xylem            打印帮助
-//	xylem serve      启动网关
-//	xylem tui        打开 TUI（选择 Agent 与模型）
-//	xylem status     查看网关与各 Agent 状态
-//	xylem setup      非交互写入 Agent 配置
-//	xylem lang       查看 / 设置语言
+//	xylem            print help
+//	xylem serve      start the gateway
+//	xylem tui        open the TUI (choose agent and model)
+//	xylem status     show gateway and agent status
+//	xylem setup      write agent config non-interactively
+//	xylem lang       view / set language
 func newRootCmd() *cobra.Command {
 //line app/commands.xgo:24:1
 	root := &cobra.Command{Use: "xylem", Short: i18n.T("cmd.short"), Long: i18n.T("cmd.long"), SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
@@ -215,7 +215,7 @@ func newRootCmd() *cobra.Command {
 	return root
 }
 //line app/commands.xgo:148:1
-// refreshCommands 按当前语言刷新子命令的说明文字。
+// refreshCommands refreshes subcommand descriptions for the current language.
 func refreshCommands(root *cobra.Command) {
 //line app/commands.xgo:150:1
 	keys := map[string]string{"serve": "cmd.serve.short", "tui": "cmd.tui.short", "setup": "cmd.setup.short", "status": "cmd.status.short", "agents": "cmd.agents.short", "lang": "cmd.lang.short", "version": "cmd.version.short"}
@@ -248,7 +248,7 @@ func refreshCommands(root *cobra.Command) {
 	}
 }
 //line app/serve_gen.xgo:8:1
-// serveApp 启动 yap 应用（handler 列表由 routes/routes.json 生成）
+// serveApp starts the yap app (handler list generated from routes/routes.json)
 func serveApp(addr string) error {
 //line app/serve_gen.xgo:10:1
 	app := &AppV2{}
@@ -528,7 +528,7 @@ func main() {
 	}
 }
 //line app/commands.xgo:132:1
-// preparseLang 在 cobra 解析前扫描 --lang，使 Short/Long 与 flag 帮助都用正确语言。
+// preparseLang scans --lang before cobra parses, so Short/Long and flag help use the right language.
 func preparseLang(argv []string) {
 //line app/commands.xgo:134:1
 	for

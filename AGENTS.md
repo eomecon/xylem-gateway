@@ -81,6 +81,7 @@ compiles stale code. Packages: `./internal/core ./internal/protocol ./internal/h
 
 ## Code conventions (pure XGo)
 
+- All code comments are written in English; user-facing text goes through `internal/i18n` (`T` / `Tf`)
 - String building uses `"${a} = ${b}"`, not `fmt.Sprintf` (except width/precision formatting)
 - Prefer `[1,2,3]` / `{"k": v}` literals, but keep explicit forms where outer type inference matters
   (struct fields, nested `map[string]any`)

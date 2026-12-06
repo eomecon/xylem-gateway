@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-// RequestLog 是单次请求的留痕：客户端请求了什么模型、实际路由到哪、结果如何。
-// Status=ok 表示请求到达网关并被上游成功处理；error 带原因。
+// RequestLog records one request: which model the client asked for, where it was routed, and the outcome.
+// Status=ok means the request reached the gateway and upstream handled it; error carries the reason.
 type RequestLog struct {
 	Time      string `json:"time"`
 	Source    string `json:"source"` // openai / anthropic / responses
-	Client    string `json:"client"` // Claude Code / Codex CLI / curl …（由 User-Agent 识别）
+	Client    string `json:"client"` // Claude Code / Codex CLI / curl ... (detected from the User-Agent)
 	UserAgent string `json:"user_agent,omitempty"`
 	Requested string `json:"requested"`
 	Provider  string `json:"provider"`
@@ -82,7 +82,7 @@ func recordStat(l RequestLog) {
 	}
 }
 
-// RecordRequest 记录一次经过网关的对话请求（成功或失败）。
+// RecordRequest records one chat request that went through the gateway (success or failure).
 func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Duration) {
 	l := RequestLog{
 		Time:      time.Now().Format("2006-01-02 15:04:05"),
@@ -115,7 +115,7 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 	recordStat(l)
 }
 
-// RecordRejected 记录被网关直接拒绝的请求（鉴权失败、请求体不合法等）。
+// RecordRejected records a request rejected by the gateway itself (auth failure, invalid body, etc.).
 func RecordRejected(source, client, requested, reason string) {
 	if requested == "" {
 		requested = "-"
@@ -130,7 +130,7 @@ func RecordRejected(source, client, requested, reason string) {
 	})
 }
 
-// DetectClient 根据 User-Agent 识别客户端类型，返回展示名与原始 UA。
+// DetectClient identifies the client type from the User-Agent, returning a display name and the raw UA.
 func DetectClient(r *http.Request) (name, ua string) {
 	if r == nil {
 		return "", ""
@@ -178,7 +178,7 @@ func minInt(a, b int) int {
 	return b
 }
 
-// GetStats 返回累计计数与最近请求留痕。
+// GetStats returns cumulative counters and recent request logs.
 func GetStats() StatsSnapshot {
 	statsMu.Lock()
 	defer statsMu.Unlock()
@@ -203,7 +203,7 @@ func GetStats() StatsSnapshot {
 	}
 }
 
-// ResetStats 清空统计（供控制台使用）。
+// ResetStats clears the stats (used by the console).
 func ResetStats() {
 	statsMu.Lock()
 	defer statsMu.Unlock()

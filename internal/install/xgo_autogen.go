@@ -16,8 +16,8 @@ const _ = true
 //go:embed assets/install.sh
 var embeddedInstallScript string
 //line internal/install/install.xgo:12:1
-// cliBinaryPath 定位随网关一起分发的 xylem CLI 二进制。
-// 优先级：XYLEM_CLI_PATH > 网关可执行文件同目录 > 当前工作目录。
+// cliBinaryPath locates the xylem CLI binary distributed alongside the gateway.
+// Precedence: XYLEM_CLI_PATH > directory of the gateway executable > current working directory.
 func cliBinaryPath() string {
 //line internal/install/install.xgo:15:1
 	if
@@ -44,9 +44,9 @@ func cliBinaryPath() string {
 	return "xylem"
 }
 //line internal/install/install.xgo:27:1
-// HandleInstallScript 输出一键安装脚本：
+// HandleInstallScript serves the one-line install script:
 // curl -fsSL <gateway>/install | bash
-// 把 CLI 安装到 ~/.local/bin/xylem，并提示如何打开。
+// installs the CLI to ~/.local/bin/xylem and prints how to launch it.
 func HandleInstallScript(w http.ResponseWriter, r *http.Request) {
 //line internal/install/install.xgo:31:1
 	base := gatewayOrigin(r)
@@ -60,7 +60,7 @@ func HandleInstallScript(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, script)
 }
 //line internal/install/install.xgo:38:1
-// gatewayOrigin 取客户端访问网关用的地址（scheme 由 X-Forwarded-Proto 推断）。
+// gatewayOrigin returns the address the client uses for the gateway (scheme inferred from X-Forwarded-Proto).
 func gatewayOrigin(r *http.Request) string {
 //line internal/install/install.xgo:40:1
 	scheme := "http"
@@ -87,7 +87,7 @@ func gatewayOrigin(r *http.Request) string {
 	return scheme + "://" + host
 }
 //line internal/install/install.xgo:53:1
-// HandleDownloadCLI 输出 xylem 二进制。
+// HandleDownloadCLI serves the xylem binary.
 func HandleDownloadCLI(w http.ResponseWriter, r *http.Request) {
 //line internal/install/install.xgo:55:1
 	path := cliBinaryPath()

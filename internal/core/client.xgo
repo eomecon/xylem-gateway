@@ -14,7 +14,7 @@ import (
 )
 
 type ProviderClient interface {
-	// apiKey 为选中的厂商账号 key；空表示不设置上游鉴权（透传入站头）。
+	// apiKey is the selected provider account key; empty means no upstream auth (pass inbound headers through).
 	Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error)
 }
 
@@ -89,7 +89,7 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "xylem-gateway/1.0")
 	applyHeaders(req, headers)
-	// 平台转发的核心：厂商账号 key 覆盖客户端传入的平台 key
+	// core of platform forwarding: the provider account key overrides the platform key sent by the client
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		req.Header.Del("X-Api-Key")
@@ -131,12 +131,12 @@ func convertChoice(c ChoiceUp) ChatChoice {
 	}
 }
 
-// ToolChatClient 是可透传 tools / tool_calls 的客户端（目前 OpenAI 协议支持）。
+// ToolChatClient is a client that can pass through tools / tool_calls (currently OpenAI protocol only).
 type ToolChatClient interface {
 	ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error)
 }
 
-// ChatWithTools 转发带 tools 的聊天请求（Responses 桥接与 function calling 用）。
+// ChatWithTools forwards chat requests carrying tools (used by the Responses bridge and function calling).
 func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
@@ -287,7 +287,7 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "xylem-gateway/1.0")
 	applyHeaders(req, headers)
-	// 平台转发的核心：厂商账号 key 覆盖客户端传入的平台 key
+	// core of platform forwarding: the provider account key overrides the platform key sent by the client
 	if apiKey != "" {
 		req.Header.Set("X-Api-Key", apiKey)
 		req.Header.Del("Authorization")
@@ -364,15 +364,15 @@ func upstreamError(resp *http.Response) error {
 	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg}
 }
 
-// applyHeaders 把调用方透传的请求头应用到出站请求（白名单已在 ExtractAuthHeaders 过滤）。
+// applyHeaders applies caller pass-through headers to the outbound request (whitelisted in ExtractAuthHeaders).
 func applyHeaders(req *http.Request, headers map[string]string) {
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 }
 
-// ensureSessionHeader 为上游补会话头：opencode Go 缺少 x-opencode-session 会直接 400。
-// 入站已透传会话头（agent 原生 session）时保留，否则网关生成一个。
+// ensureSessionHeader fills in a session header for upstream: opencode Go returns 400 without x-opencode-session.
+// keep an inbound session header (agent-native session) when present, otherwise the gateway generates one.
 func ensureSessionHeader(req *http.Request) {
 	if req.Header.Get("X-Opencode-Session") != "" ||
 		req.Header.Get("X-Claude-Code-Session-Id") != "" ||

@@ -31,7 +31,7 @@ type Message struct {
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
 }
-// ToolCall 是 OpenAI Chat 格式的工具调用。
+// ToolCall is a tool call in OpenAI Chat format.
 type ToolCall struct {
 	ID       string           `json:"id"`
 	Type     string           `json:"type"`
@@ -103,7 +103,7 @@ type OpenAIChatClient struct {
 	BaseURL string
 	Client  *http.Client
 }
-// ToolChatClient 是可透传 tools / tool_calls 的客户端（目前 OpenAI 协议支持）。
+// ToolChatClient is a client that can pass through tools / tool_calls (currently OpenAI protocol only).
 type ToolChatClient interface {
 	ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error)
 }
@@ -164,8 +164,8 @@ type ProviderConfig struct {
 	TimeoutMs int             `json:"timeout_ms"`
 	Models    []ModelConfig   `json:"models"`
 }
-// AccountConfig 是同一厂商下的一个接入账号（一组独立 key）。
-// 账号级路由：按权重轮询；失败（鉴权/限流/5xx/网络）自动切换下一个账号。
+// AccountConfig is one account under a provider (one independent key).
+// Account-level routing: weighted round-robin; on failure (auth/rate limit/5xx/network) switch to the next account.
 type AccountConfig struct {
 	Name    string `json:"name"`
 	APIKey  string `json:"api_key"`
@@ -224,8 +224,8 @@ type RouteDecision struct {
 	Cost      float64
 	LatencyMs int
 }
-// RequestLog 是单次请求的留痕：客户端请求了什么模型、实际路由到哪、结果如何。
-// Status=ok 表示请求到达网关并被上游成功处理；error 带原因。
+// RequestLog records one request: which model the client asked for, where it was routed, and the outcome.
+// Status=ok means the request reached the gateway and upstream handled it; error carries the reason.
 type RequestLog struct {
 	Time      string `json:"time"`
 	Source    string `json:"source"`
@@ -253,7 +253,7 @@ type StatsSnapshot struct {
 
 const maxRecentLogs = 200
 //line internal/core/accounts.xgo:13:1
-// enabledAccounts 返回厂商的可用账号列表（兼容单 api_key 字段）。
+// enabledAccounts returns the provider's usable accounts (also handling the single api_key field).
 func enabledAccounts(p *ProviderConfig) []AccountConfig {
 //line internal/core/accounts.xgo:15:1
 	if len(p.Accounts) > 0 {
@@ -282,7 +282,7 @@ func enabledAccounts(p *ProviderConfig) []AccountConfig {
 	return nil
 }
 //line internal/core/accounts.xgo:31:1
-// accountKey 是账号在运行时状态中的标识（name 优先，退回 key 本身）。
+// accountKey identifies an account in runtime state (name first, falling back to the key itself).
 func accountKey(a AccountConfig) string {
 //line internal/core/accounts.xgo:33:1
 	if a.Name != "" {
@@ -293,9 +293,9 @@ func accountKey(a AccountConfig) string {
 	return a.APIKey
 }
 //line internal/core/accounts.xgo:39:1
-// accountOrder 返回本次请求的账号尝试顺序：
-// 按权重展开后从轮询起点开始，去重并以冷却期状态过滤；
-// 若全部账号都在冷却，则仍返回它们（避免整体不可用）。
+// accountOrder returns the account attempt order for this request:
+// expanded by weight, starting from the round-robin cursor, deduped and filtered by cooldown state;
+// if every account is cooling down they are still returned (to avoid total unavailability).
 func (r *ModelRegistry) accountOrder(p *ProviderConfig) []AccountConfig {
 //line internal/core/accounts.xgo:43:1
 	accounts := enabledAccounts(p)
@@ -391,7 +391,7 @@ func (r *ModelRegistry) accountOrder(p *ProviderConfig) []AccountConfig {
 	return ordered
 }
 //line internal/core/accounts.xgo:93:1
-// markAccountFailure 给失败账号打上冷却标记。
+// markAccountFailure marks a failed account as cooling down.
 func (r *ModelRegistry) markAccountFailure(provider string, a AccountConfig) {
 //line internal/core/accounts.xgo:95:1
 	r.stateMu.Lock()
@@ -406,7 +406,7 @@ func (r *ModelRegistry) markAccountFailure(provider string, a AccountConfig) {
 	r.cooldown[provider][accountKey(a)] = time.Now().Add(accountCooldown)
 }
 //line internal/core/accounts.xgo:103:1
-// markAccountSuccess 清除账号冷却。
+// markAccountSuccess clears the account cooldown.
 func (r *ModelRegistry) markAccountSuccess(provider string, a AccountConfig) {
 //line internal/core/accounts.xgo:105:1
 	r.stateMu.Lock()
@@ -634,8 +634,8 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	return nil, lastErr
 }
 //line internal/core/gateway.xgo:170:1
-// modelFor 返回指定厂商本次请求使用的模型：优先复用已选候选，
-// 否则取该厂商按偏好排名第一的模型（fallback 厂商允许换模型）。
+// modelFor returns the model this request uses for a provider: reuse the selected candidate first,
+// otherwise take the provider's top-ranked model (fallback providers may switch models).
 func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates []RouteDecision) (RouteDecision, error) {
 	for
 //line internal/core/gateway.xgo:173:1
@@ -675,10 +675,10 @@ func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates [
 	return RouteDecision{Provider: p.Name, Model: m.Name, Display: m.Display, Quality: m.Quality, Cost: m.Cost, LatencyMs: m.LatencyMs}, nil
 }
 //line internal/core/router.xgo:20:1
-// parseModelRef 解析模型引用：
-//   - "auto" 或空       → 智能选型（不限定）
-//   - "provider:model"  → 限定厂商+模型（仅走该厂商，不跨厂商 fallback）
-//   - "model"           → 限定模型名（跨厂商按优先级匹配）
+// parseModelRef parses a model reference:
+//   - "auto" or empty   -> smart selection (unconstrained)
+//   - "provider:model"  -> provider + model (that provider only, no cross-provider fallback)
+//   - "model"           -> model name only (matched across providers by priority)
 func (r *ModelRegistry) parseModelRef(req *ChatRequest) (provider string, model string) {
 //line internal/core/router.xgo:25:1
 	m := req.Model
@@ -779,8 +779,8 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	return candidates, nil
 }
 //line internal/core/router.xgo:90:1
-// collectCandidates 按 order 收集路由候选；order 为空时按厂商名称排序。
-// modelFilter 非空时只保留该模型名。调用方需持有读锁。
+// collectCandidates gathers route candidates in order; an empty order sorts providers by name.
+// A non-empty modelFilter keeps only that model name. The caller must hold the read lock.
 func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []string, modelFilter string) []RouteDecision {
 //line internal/core/router.xgo:93:1
 	if len(order) == 0 {
@@ -914,7 +914,7 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 	return &ChatResponse{ID: up.ID, Model: up.Model, Choices: []ChatChoice{convertChoice(up.Choices[0])}, Usage: Usage{PromptTokens: up.Usage.PromptTokens, CompletionTokens: up.Usage.CompletionTokens, TotalTokens: up.Usage.PromptTokens + up.Usage.CompletionTokens}}, nil
 }
 //line internal/core/client.xgo:139:1
-// ChatWithTools 转发带 tools 的聊天请求（Responses 桥接与 function calling 用）。
+// ChatWithTools forwards chat requests carrying tools (used by the Responses bridge and function calling).
 func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
 //line internal/core/client.xgo:141:1
 	maxTokens := req.MaxTokens
@@ -1212,7 +1212,7 @@ func upstreamError(resp *http.Response) error {
 	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg}
 }
 //line internal/core/client.xgo:367:1
-// applyHeaders 把调用方透传的请求头应用到出站请求（白名单已在 ExtractAuthHeaders 过滤）。
+// applyHeaders applies caller pass-through headers to the outbound request (whitelisted in ExtractAuthHeaders).
 func applyHeaders(req *http.Request, headers map[string]string) {
 	for
 //line internal/core/client.xgo:369:1
@@ -1222,8 +1222,8 @@ func applyHeaders(req *http.Request, headers map[string]string) {
 	}
 }
 //line internal/core/client.xgo:374:1
-// ensureSessionHeader 为上游补会话头：opencode Go 缺少 x-opencode-session 会直接 400。
-// 入站已透传会话头（agent 原生 session）时保留，否则网关生成一个。
+// ensureSessionHeader fills in a session header for upstream: opencode Go returns 400 without x-opencode-session.
+// keep an inbound session header (agent-native session) when present, otherwise the gateway generates one.
 func ensureSessionHeader(req *http.Request) {
 //line internal/core/client.xgo:377:1
 	if req.Header.Get("X-Opencode-Session") != "" || req.Header.Get("X-Claude-Code-Session-Id") != "" || req.Header.Get("X-Claude-Session-Id") != "" {
@@ -1344,8 +1344,8 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	return reg, nil
 }
 //line internal/core/registry.xgo:137:1
-// MigrateLegacyConfig 把旧版仓库根目录的 config.json 迁移到 ~/.xylem/。
-// 只在默认路径生效，且目标不存在时才迁移；返回迁移目标路径（无迁移返回空串）。
+// MigrateLegacyConfig migrates the legacy repo-root config.json to ~/.xylem/.
+// Only applies to the default path and only when the target is absent; returns the target path ("" if nothing migrated).
 func MigrateLegacyConfig() string {
 //line internal/core/registry.xgo:140:1
 	dst := DefaultRegistryPath()
@@ -1390,7 +1390,7 @@ func MigrateLegacyConfig() string {
 	return dst
 }
 //line internal/core/registry.xgo:129:1
-// DefaultRegistryPath 配置优先级：AI_GATEWAY_CONFIG > ~/.xylem/config.json。
+// DefaultRegistryPath precedence: AI_GATEWAY_CONFIG > ~/.xylem/config.json.
 func DefaultRegistryPath() string {
 //line internal/core/registry.xgo:131:1
 	if
@@ -1403,7 +1403,7 @@ func DefaultRegistryPath() string {
 	return filepath.Join(ConfigDir(), "config.json")
 }
 //line internal/core/registry.xgo:121:1
-// ConfigDir 返回配置目录（默认 ~/.xylem，含平台/厂商密钥，权限 0700）。
+// ConfigDir returns the config directory (default ~/.xylem, holds platform/provider keys, mode 0700).
 func ConfigDir() string {
 //line internal/core/registry.xgo:123:1
 	if
@@ -1786,7 +1786,7 @@ func ListModels() ([]ModelView, error) {
 	return views, nil
 }
 //line internal/core/registry.xgo:41:1
-// isEnabled 判断可选启用标志（nil = 启用）。
+// isEnabled evaluates an optional enabled flag (nil = enabled).
 func isEnabled(flag *bool) bool {
 //line internal/core/registry.xgo:43:1
 	return flag == nil || *flag
@@ -1820,7 +1820,7 @@ func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
 	return reg.HandleWithFallback(req)
 }
 //line internal/core/stats.xgo:85:1
-// RecordRequest 记录一次经过网关的对话请求（成功或失败）。
+// RecordRequest records one chat request that went through the gateway (success or failure).
 func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Duration) {
 //line internal/core/stats.xgo:87:1
 	l := RequestLog{Time: time.Now().Format("2006-01-02 15:04:05"), LatencyMs: d.Milliseconds(), Status: "ok"}
@@ -1934,7 +1934,7 @@ var statsProv = map[string]int64{}
 var statsModel = map[string]int64{}
 var statsRecent []RequestLog
 //line internal/core/gateway.xgo:153:1
-// chatVia 优先使用支持 tools 透传的客户端，其次退回普通 Chat。
+// chatVia prefers a client that supports tools pass-through, falling back to plain Chat.
 func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
 //line internal/core/gateway.xgo:155:1
 	if
@@ -1947,7 +1947,7 @@ func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey strin
 	return client.Chat(context.Background(), model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, apiKey)
 }
 //line internal/core/gateway.xgo:161:1
-// attachRoute 把实际命中的厂商/模型挂到响应上，供统计与排查使用。
+// attachRoute attaches the provider/model actually hit to the response, for stats and debugging.
 func attachRoute(resp *ChatResponse, cand RouteDecision) {
 //line internal/core/gateway.xgo:163:1
 	if resp == nil {
@@ -1960,7 +1960,7 @@ func attachRoute(resp *ChatResponse, cand RouteDecision) {
 	resp.Route = &c
 }
 //line internal/core/gateway.xgo:207:1
-// ErrorBody 构造统一的错误响应体（供协议层复用，避免跨包复合字面量）。
+// ErrorBody builds a unified error response body (reused by the protocol layer to avoid cross-package composite literals).
 func ErrorBody(code string, message string) map[string]interface{} {
 //line internal/core/gateway.xgo:209:1
 	return map[string]interface{}{"error": GatewayError{Code: code, Message: message}}
@@ -2011,7 +2011,7 @@ func BadRequest(err error) map[string]interface{} {
 	return map[string]interface{}{"error": GatewayError{Code: "bad_request", Message: err.Error()}}
 }
 //line internal/core/gateway.xgo:251:1
-// Unauthorized 返回 OpenAI 风格的 401 响应体。
+// Unauthorized returns an OpenAI-style 401 response body.
 func Unauthorized() map[string]interface{} {
 //line internal/core/gateway.xgo:253:1
 	return map[string]interface{}{"error": GatewayError{Code: "unauthorized", Message: "invalid api key"}}
@@ -2028,12 +2028,12 @@ func DecodeBody(r *http.Request, v interface{}) error {
 //line internal/core/gateway.xgo:261:1
 	return json.Unmarshal(body, v)
 }
-// authHeaders 是从入站请求提取的、可透传给上游厂商的请求头白名单。
-// 包含鉴权头与 agent 会话头（opencode Go 需要 x-opencode-session 做路由/缓存优化）。
+// authHeaders is the whitelist of inbound headers that may be passed through to upstream providers.
+// includes auth headers and agent session headers (opencode Go needs x-opencode-session for routing/cache optimization).
 var authHeaders = []string{"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta", "X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id"}
 //line internal/core/gateway.xgo:271:1
-// ExtractAuthHeaders 从入站请求提取鉴权/版本头，供透传给上游。
-// 白名单方式：只透传 agent 客户端需要的头，不透传 Cookie 等敏感无关头。
+// ExtractAuthHeaders extracts auth/version headers from the inbound request for upstream pass-through.
+// whitelist approach: pass only headers agent clients need, never sensitive irrelevant ones like Cookie.
 func ExtractAuthHeaders(r *http.Request) map[string]string {
 //line internal/core/gateway.xgo:274:1
 	if r == nil {
@@ -2062,9 +2062,9 @@ func ExtractAuthHeaders(r *http.Request) map[string]string {
 	return out
 }
 //line internal/core/gateway.xgo:289:1
-// Authorize 校验客户端请求是否携带正确的平台 key。
-// 未配置平台 key 时不鉴权（兼容本地开发）；配置后支持
-// Authorization: Bearer <key> 与 X-Api-Key: <key> 两种写法。
+// Authorize checks whether the client request carries the correct platform key.
+// no auth when no platform key is configured (for local dev); once configured it accepts
+// either Authorization: Bearer <key> or X-Api-Key: <key> (two forms).
 func Authorize(r *http.Request) bool {
 //line internal/core/gateway.xgo:293:1
 	reg := CurrentRegistry()
@@ -2101,13 +2101,13 @@ func Authorize(r *http.Request) bool {
 	return false
 }
 //line internal/core/registry.xgo:46:1
-// boolPtr 返回布尔指针（写配置时用）。
+// boolPtr returns a bool pointer (used when writing config).
 func boolPtr(v bool) *bool {
 //line internal/core/registry.xgo:47:1
 	return &v
 }
 //line internal/core/router.xgo:128:1
-// rankModels 按智能选型偏好排序可用模型（过滤停用模型与超出上下文窗口的模型）。
+// rankModels ranks usable models by smart-selection preference (dropping disabled and over-context models).
 func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig {
 //line internal/core/router.xgo:130:1
 	var models []ModelConfig
@@ -2225,7 +2225,7 @@ func estimateContextLength(req *ChatRequest) int {
 	return total
 }
 //line internal/core/stats.xgo:118:1
-// RecordRejected 记录被网关直接拒绝的请求（鉴权失败、请求体不合法等）。
+// RecordRejected records a request rejected by the gateway itself (auth failure, invalid body, etc.).
 func RecordRejected(source string, client string, requested string, reason string) {
 //line internal/core/stats.xgo:120:1
 	if requested == "" {
@@ -2236,7 +2236,7 @@ func RecordRejected(source string, client string, requested string, reason strin
 	recordStat(RequestLog{Time: time.Now().Format("2006-01-02 15:04:05"), Source: source, Client: client, Requested: requested, Status: "rejected", Error: reason})
 }
 //line internal/core/stats.xgo:133:1
-// DetectClient 根据 User-Agent 识别客户端类型，返回展示名与原始 UA。
+// DetectClient identifies the client type from the User-Agent, returning a display name and the raw UA.
 func DetectClient(r *http.Request) (name string, ua string) {
 //line internal/core/stats.xgo:135:1
 	if r == nil {
@@ -2323,7 +2323,7 @@ func minInt(a int, b int) int {
 	return b
 }
 //line internal/core/stats.xgo:181:1
-// GetStats 返回累计计数与最近请求留痕。
+// GetStats returns cumulative counters and recent request logs.
 func GetStats() StatsSnapshot {
 //line internal/core/stats.xgo:183:1
 	statsMu.Lock()
@@ -2350,7 +2350,7 @@ func GetStats() StatsSnapshot {
 	return StatsSnapshot{Total: statsTotal, OK: statsOK, Err: statsErr, BySource: cp(statsSource), ByClient: cp(statsClient), ByProvider: cp(statsProv), ByModel: cp(statsModel), Recent: recent}
 }
 //line internal/core/stats.xgo:206:1
-// ResetStats 清空统计（供控制台使用）。
+// ResetStats clears the stats (used by the console).
 func ResetStats() {
 //line internal/core/stats.xgo:208:1
 	statsMu.Lock()

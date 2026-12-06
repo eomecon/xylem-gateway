@@ -223,7 +223,7 @@
   .tag-add:hover { border-color: var(--accent); color: var(--text-1); }
   .route-num { font-size: 11px; color: var(--text-4); margin-right: 2px; }
 
-  /* ---- agent 视图 ---- */
+  /* ---- agent view ---- */
   .code-block {
     background: rgba(255,255,255,0.03);
     border: 1px solid var(--border-subtle);
@@ -258,7 +258,7 @@
   .kv .k { color: var(--text-4); min-width: 150px; flex-shrink: 0; }
   .kv .v { color: var(--text-2); word-break: break-all; }
 
-  /* ---- drawer (新增厂商) ---- */
+  /* ---- drawer (add provider) ---- */
   .drawer-backdrop {
     position: fixed; inset: 0; background: rgba(0,0,0,0.6);
     display: none; z-index: 90;
@@ -409,7 +409,7 @@
     </div>
 
     <div class="content">
-      <!-- ============ 厂商与模型 ============ -->
+      <!-- ============ providers & models ============ -->
       <section id="viewProviders" class="view active">
         <div class="section-head">
           <div class="card-title">已接入厂商</div>
@@ -421,7 +421,7 @@
         <div id="providerList"><div class="loading">加载中…</div></div>
       </section>
 
-      <!-- ============ 路由规则 ============ -->
+      <!-- ============ routing ============ -->
       <section id="viewRouting" class="view">
         <div class="card">
           <div class="card-title">路由策略</div>
@@ -465,7 +465,7 @@
           </div>
         </div>
       </section>
-      <!-- ============ 请求统计 ============ -->
+      <!-- ============ request stats ============ -->
       <section id="viewStats" class="view">
         <div class="section-head">
           <div class="card-title">概览</div>
@@ -491,7 +491,7 @@
           <div id="statRecent"><div class="loading">加载中…</div></div>
         </div>
       </section>
-      <!-- ============ Agent 接入 ============ -->
+      <!-- ============ agent onboarding ============ -->
       <section id="viewAgents" class="view">
         <div class="card">
           <div class="card-title">Agent 快速检测与接入</div>
@@ -572,7 +572,7 @@
   </main>
 </div>
 
-<!-- 添加模型弹窗 -->
+<!-- add-model modal -->
 <div id="modalBackdrop" class="modal-backdrop">
   <div class="modal">
     <h3 id="modalTitle">添加模型</h3>
@@ -613,7 +613,7 @@
 
 <div id="toast" class="toast"></div>
 
-<!-- 新增厂商抽屉 -->
+<!-- add-provider drawer -->
 <div id="drawerBackdrop" class="drawer-backdrop">
   <div class="drawer">
     <div class="drawer-head">
@@ -686,7 +686,7 @@ const $ = id => document.getElementById(id);
 
 /* ---------- i18n ---------- */
 const EN = {
-  // 标题 / 导航
+  // title / navigation
   "Xylem Gateway · AI 路由网关": "Xylem Gateway · AI routing gateway",
   "AI 路由网关控制台": "AI routing gateway console",
   "管理": "MANAGE",
@@ -703,7 +703,7 @@ const EN = {
   "请求是否到达网关、实际命中了哪个模型": "Whether requests reach the gateway and which model they hit",
   "AI Agent 快速检测与接入指南": "Quick detection and onboarding for AI agents",
 
-  // 厂商与模型
+  // providers & models
   "已接入厂商": "Connected providers",
   "＋ 新增": "+ Add",
   "加载中…": "loading…",
@@ -721,7 +721,7 @@ const EN = {
   "上下文": "Context",
   "启用": "Enabled",
 
-  // 路由
+  // routing
   "路由策略": "Routing strategy",
   "多厂商请求的分发方式。priority 严格按优先级顺序；round_robin 在优先级列表内轮询起点，实现负载均衡（天然带故障转移）。": "How requests are spread across providers. priority follows the list strictly; round_robin rotates the starting point for load balancing with built-in failover.",
   "priority · 严格优先级": "priority · strict order",
@@ -763,7 +763,7 @@ const EN = {
   "未路由": "not routed",
   "更新于 ": "updated at ",
 
-  // Agent 接入
+  // agent onboarding
   "Agent 快速检测与接入": "Agent detection and onboarding",
   "网关对外提供 OpenAI / Anthropic 双协议，AI Agent 客户端直接指向网关即可，无需关心上游厂商协议。": "The gateway speaks both OpenAI and Anthropic protocols; point any agent at it and let the gateway handle the upstream.",
   "Anthropic 兼容端点 · ": "Anthropic-compatible endpoint · ",
@@ -806,7 +806,7 @@ const EN = {
   "共 ": "total ",
   "暂无模型，请先在「厂商与模型」中添加。": "No models yet. Add one under “Providers & Models”.",
 
-  // 弹窗 / 抽屉
+  // modal / drawer
   "添加模型": "Add model",
   "为厂商追加一个模型": "Append a model to a provider",
   "模型名称": "Model name",
@@ -853,7 +853,7 @@ const EN = {
   "个模型": "models",
   "个厂商": "providers",
 
-  // 动态消息
+  // dynamic messages
   "复制": "Copy",
   "已复制": "Copied",
   "复制失败，请手动选择文本": "copy failed, select the text manually",
@@ -891,7 +891,7 @@ const EN = {
   "失败": "failed",
   "拒绝": "rejected",
 
-  // HTML 段落（data-i18n-html）
+  // HTML paragraphs (data-i18n-html)
   "routing.note": "Routing rules and providers live in <span class=\"mono\" style=\"color:var(--text-3);\">~/.xylem/config.json</span>; click “Save config” to persist. Health: <span class=\"mono\">GET /health</span> · Models: <span class=\"mono\">GET /v1/models</span> · Chat: <span class=\"mono\">POST /v1/chat/completions</span>",
   "claude.note": "The installer writes the <span class=\"mono\">~/.claude/settings.json</span> env block (ANTHROPIC_BASE_URL points at the gateway; the API key is forwarded upstream). Or set the variables manually:",
   "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand."
@@ -953,12 +953,12 @@ async function toggleLang() {
       config.language = LANG;
       await api("/api/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
     }
-  } catch (e) { /* 语言偏好保存失败不影响切换 */ }
+  } catch (e) { /* failing to persist the preference must not block switching */ }
   location.reload();
 }
 
 
-/* ---------- 基础 ---------- */
+/* ---------- basics ---------- */
 function toast(msg, isError) {
   const el = $("toast");
   el.textContent = msg;
@@ -980,9 +980,9 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-/* ---------- 复制 ---------- */
+/* ---------- copy ---------- */
 function fallbackCopy(text) {
-  // 非安全上下文或 clipboard API 被拒: 隐藏 textarea + execCommand
+  // insecure context or clipboard API rejected: hidden textarea + execCommand
   return new Promise((resolve, reject) => {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -1005,7 +1005,7 @@ function copyText(text) {
 }
 
 function codeBlockText(block) {
-  // 排除复制按钮自身的文字，其余（含 prompt 前缀、动态地址 span）原样拼接
+  // skip the copy button label; keep everything else verbatim (prompt prefix, dynamic address span)
   let txt = "";
   block.childNodes.forEach(n => {
     if (n.nodeType === Node.TEXT_NODE) txt += n.textContent;
@@ -1044,7 +1044,7 @@ function fmtQuality(q) {
   return (n * 100).toFixed(0) + "%";
 }
 
-/* ---------- 加载与渲染 ---------- */
+/* ---------- load and render ---------- */
 async function loadConfig() {
   try {
     config = await api("/api/config");
@@ -1169,7 +1169,7 @@ function tagHtml(name, idx, kind) {
   return `<span class="tag" data-route-tag="${kind}" data-idx="${idx}"><span class="route-num">${idx + 1}</span>${escapeHtml(name)}<span class="x">×</span></span>`;
 }
 
-/* ---------- 健康检查 ---------- */
+/* ---------- health check ---------- */
 async function checkHealth() {
   const dot = $("healthDot"), txt = $("healthText");
   try {
@@ -1187,8 +1187,8 @@ async function checkHealth() {
   }
 }
 
-/* ---------- 操作 ---------- */
-/* ---------- 账号编辑器 ---------- */
+/* ---------- actions ---------- */
+/* ---------- account editor ---------- */
 let accountSeq = 0;
 
 function addAccountRow(name, key, weight) {
@@ -1230,7 +1230,7 @@ const PRESETS = {
 
 function applyPreset() {
   const p = PRESETS[$("pPreset").value];
-  if (!p) return; // 自定义：保留当前输入
+  if (!p) return; // custom: keep the current input
   $("pName").value = p.name;
   $("pType").value = p.api_type;
   $("pBase").value = p.base_url;
@@ -1353,7 +1353,7 @@ async function persistConfig() {
   await api("/api/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
 }
 
-/* ---------- 启用/停用开关 ---------- */
+/* ---------- enable/disable switches ---------- */
 document.addEventListener("change", async e => {
   const t = e.target;
   const prov = t.closest("[data-toggle-provider]");
@@ -1389,7 +1389,7 @@ document.addEventListener("change", async e => {
   }
 });
 
-/* ---------- 平台密钥 ---------- */
+/* ---------- platform key ---------- */
 async function setPlatformKey(key) {
   const cf = JSON.parse(JSON.stringify(config || {}));
   cf.api_key = key;
@@ -1448,7 +1448,7 @@ function removeRoute(kind, idx) {
   renderRouting();
 }
 
-/* ---------- 事件绑定 ---------- */
+/* ---------- event bindings ---------- */
 $("btnAddProvider").onclick = openDrawer;
 $("btnCloseDrawer").onclick = closeDrawer;
 $("btnCancelProvider").onclick = closeDrawer;
@@ -1485,7 +1485,7 @@ function renderAgentView() {
   const origin = window.location.origin;
   $("installCmd").textContent = "curl -fsSL " + origin + "/install | bash";
   $("envBase").textContent = origin;
-  // 平台密钥状态
+  // platform key status
   const hasPlatformKey = !!(config && config.api_key);
   $("platformKeyHint").textContent = tr(hasPlatformKey ? "已启用鉴权（客户端需携带平台密钥）" : "未设置（所有客户端可直接访问）");
   $("platformKey").value = "";
@@ -1508,7 +1508,7 @@ function renderAgentView() {
   localizeDom();
 }
 
-/* ---------- 请求统计 ---------- */
+/* ---------- request stats ---------- */
 const STAT_BADGE = { ok: ["ok", "成功"], error: ["err", "失败"], rejected: ["rej", "拒绝"] };
 
 async function loadStats() {

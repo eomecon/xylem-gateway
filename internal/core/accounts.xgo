@@ -1,16 +1,16 @@
 package core
 
-// 账号级路由：同一厂商接入多个账号（多组 key）时的选择与故障转移。
+// Account-level routing: selection and failover when one provider has multiple accounts (multiple keys).
 
 import (
 	"sync/atomic"
 	"time"
 )
 
-// accountCooldown 是账号失败后的冷却时长，期间轮询会跳过它。
+// accountCooldown is the cooldown after an account failure; round-robin skips the account while cooling down.
 const accountCooldown = 60 * time.Second
 
-// enabledAccounts 返回厂商的可用账号列表（兼容单 api_key 字段）。
+// enabledAccounts returns the provider's usable accounts (also handling the single api_key field).
 func enabledAccounts(p *ProviderConfig) []AccountConfig {
 	if len(p.Accounts) > 0 {
 		out := make([]AccountConfig, 0, len(p.Accounts))
@@ -28,7 +28,7 @@ func enabledAccounts(p *ProviderConfig) []AccountConfig {
 	return nil
 }
 
-// accountKey 是账号在运行时状态中的标识（name 优先，退回 key 本身）。
+// accountKey identifies an account in runtime state (name first, falling back to the key itself).
 func accountKey(a AccountConfig) string {
 	if a.Name != "" {
 		return a.Name
@@ -36,15 +36,15 @@ func accountKey(a AccountConfig) string {
 	return a.APIKey
 }
 
-// accountOrder 返回本次请求的账号尝试顺序：
-// 按权重展开后从轮询起点开始，去重并以冷却期状态过滤；
-// 若全部账号都在冷却，则仍返回它们（避免整体不可用）。
+// accountOrder returns the account attempt order for this request:
+// expanded by weight, starting from the round-robin cursor, deduped and filtered by cooldown state;
+// if every account is cooling down they are still returned (to avoid total unavailability).
 func (r *ModelRegistry) accountOrder(p *ProviderConfig) []AccountConfig {
 	accounts := enabledAccounts(p)
 	if len(accounts) == 0 {
 		return nil
 	}
-	// 权重展开成槽位
+	// expand weights into slots
 	slots := make([]AccountConfig, 0, len(accounts))
 	for _, a := range accounts {
 		w := a.Weight
@@ -90,7 +90,7 @@ func (r *ModelRegistry) accountOrder(p *ProviderConfig) []AccountConfig {
 	return ordered
 }
 
-// markAccountFailure 给失败账号打上冷却标记。
+// markAccountFailure marks a failed account as cooling down.
 func (r *ModelRegistry) markAccountFailure(provider string, a AccountConfig) {
 	r.stateMu.Lock()
 	defer r.stateMu.Unlock()
@@ -100,7 +100,7 @@ func (r *ModelRegistry) markAccountFailure(provider string, a AccountConfig) {
 	r.cooldown[provider][accountKey(a)] = time.Now().Add(accountCooldown)
 }
 
-// markAccountSuccess 清除账号冷却。
+// markAccountSuccess clears the account cooldown.
 func (r *ModelRegistry) markAccountSuccess(provider string, a AccountConfig) {
 	r.stateMu.Lock()
 	defer r.stateMu.Unlock()

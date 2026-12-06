@@ -11,8 +11,8 @@ import (
 const _ = true
 //go:embed all:public
 var publicFS embed.FS
-// handler 是打包进二进制的控制台静态资源（internal/web/public）。
-// 访问路径为 /ui/，无需依赖运行目录。
+// handler holds the console static assets embedded in the binary (internal/web/public).
+// Served under /ui/, with no dependency on the working directory.
 var handler = newHandler()
 //line internal/web/static.xgo:12:1
 func newHandler() http.Handler {
@@ -27,7 +27,7 @@ func newHandler() http.Handler {
 	return http.StripPrefix("/ui/", http.FileServer(http.FS(sub)))
 }
 //line internal/web/static.xgo:20:1
-// ServeUI 处理 /ui/ 下的静态资源请求。
+// ServeUI handles static asset requests under /ui/.
 func ServeUI(w http.ResponseWriter, r *http.Request) {
 //line internal/web/static.xgo:22:1
 	handler.ServeHTTP(w, r)

@@ -1,8 +1,8 @@
 package protocol
 
-// 对外 Anthropic 兼容协议层：客户端以 Anthropic Messages API 格式调用
-// POST /v1/messages，网关转换为内部 core.ChatRequest 路由到厂商，响应再转回
-// Anthropic 格式。客户端无需关心厂商实际协议。
+// Outbound Anthropic-compatible protocol layer: clients call in Anthropic Messages API format
+// POST /v1/messages; the gateway converts to internal core.ChatRequest, routes to a provider, and converts back
+// to Anthropic format. Clients need not care about the provider's actual protocol.
 
 import (
 	"github.com/eomecon/xylem-gateway/internal/core"
@@ -11,23 +11,23 @@ import (
 	"strings"
 )
 
-// AnthropicIncomingRequest 是对外 Anthropic 兼容入口的请求格式
-// （字段对齐 Anthropic Messages API 的常用子集）。
+// AnthropicIncomingRequest is the request format of the Anthropic-compatible entry point
+// (fields cover the common subset of the Anthropic Messages API).
 type AnthropicIncomingRequest struct {
 	Model       string                     `json:"model"`
 	MaxTokens   int                        `json:"max_tokens"`
 	Temperature float64                    `json:"temperature"`
-	System      json.RawMessage            `json:"system"` // string 或 [{type,text},...]
+	System      json.RawMessage            `json:"system"` // string or [{type,text},...]
 	Messages    []AnthropicIncomingMessage `json:"messages"`
 }
 
 type AnthropicIncomingMessage struct {
 	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"` // string 或 [{type,text},...]
+	Content json.RawMessage `json:"content"` // string or [{type,text},...]
 }
 
-// ToChatRequest 把 Anthropic 格式请求标准化为内部 core.ChatRequest：
-// system 字段折叠为一条 role=system 消息；content 兼容字符串与文本块数组。
+// ToChatRequest normalizes an Anthropic request into internal core.ChatRequest:
+// the system field collapses into one role=system message; content accepts a string or text-block array.
 func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 	if req == nil || len(req.Messages) == 0 {
 		return nil, &core.BadRequestError{Message: "messages is required"}
@@ -42,8 +42,8 @@ func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 		if err != nil {
 			return nil, &core.BadRequestError{Message: "invalid message content: " + err.Error()}
 		}
-		// claude code 等客户端可能把 system 提示放在 messages 里；
-		// 折叠进顶层 system 文本，而不是报错（上游 Messages API 无 system role）。
+		// clients such as Claude Code may put the system prompt in messages;
+		// fold it into the top-level system text instead of erroring (the upstream Messages API has no system role).
 		if m.Role == "system" {
 			if sys != "" {
 				sys += "\n\n"
@@ -67,8 +67,8 @@ func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 	}, nil
 }
 
-// anthropicText 解析 Anthropic 的 content/system 字段：兼容纯字符串与
-// [{type:"text",text:...}] 文本块数组。
+// anthropicText parses the Anthropic content/system fields: accepts a plain string or
+// a [{type:"text",text:...}] text-block array.
 func anthropicText(raw json.RawMessage) (string, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", nil
@@ -90,7 +90,7 @@ func anthropicText(raw json.RawMessage) (string, error) {
 	return sb.String(), nil
 }
 
-// ToAnthropicResponse 把内部统一响应转换为 Anthropic Messages API 格式。
+// ToAnthropicResponse converts the internal unified response into Anthropic Messages API format.
 func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 	content := []map[string]any{}
 	stopReason := "end_turn"
@@ -113,7 +113,7 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 	}
 }
 
-// anthropicStopReason 映射 OpenAI finish_reason 到 Anthropic stop_reason。
+// anthropicStopReason maps OpenAI finish_reason to Anthropic stop_reason.
 func anthropicStopReason(finishReason string) string {
 	switch finishReason {
 	case "stop", "":
@@ -127,7 +127,7 @@ func anthropicStopReason(finishReason string) string {
 	}
 }
 
-// AnthropicUnauthorized 返回 Anthropic 风格的 401 响应体。
+// AnthropicUnauthorized returns an Anthropic-style 401 response body.
 func AnthropicUnauthorized() map[string]any {
 	return map[string]any{
 		"type":  "error",
@@ -135,7 +135,7 @@ func AnthropicUnauthorized() map[string]any {
 	}
 }
 
-// AnthropicError 按 Anthropic 错误格式输出。
+// AnthropicError renders an error in Anthropic error format.
 func AnthropicError(err error) map[string]any {
 	var ue *core.UpstreamError
 	if errors.As(err, &ue) {

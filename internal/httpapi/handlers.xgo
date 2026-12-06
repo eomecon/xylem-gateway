@@ -11,7 +11,7 @@ import (
 	"github.com/eomecon/xylem-gateway/internal/web"
 )
 
-// JSON 统一 JSON 输出。
+// writeJSON writes JSON output consistently.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -64,7 +64,7 @@ func ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, resp)
 }
 
-// Messages POST /v1/messages（Anthropic 协议入口）
+// Messages handles POST /v1/messages (Anthropic protocol entry).
 func Messages(w http.ResponseWriter, r *http.Request) {
 	client, _ := core.DetectClient(r)
 	if !core.Authorize(r) {
@@ -95,7 +95,7 @@ func Messages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, protocol.ToAnthropicResponse(resp))
 }
 
-// Responses POST /v1/responses（OpenAI Responses 协议入口）
+// Responses handles POST /v1/responses (OpenAI Responses protocol entry).
 func Responses(w http.ResponseWriter, r *http.Request) {
 	client, _ := core.DetectClient(r)
 	if !core.Authorize(r) {
@@ -201,7 +201,7 @@ func DownloadCLI(w http.ResponseWriter, r *http.Request) {
 	install.HandleDownloadCLI(w, r)
 }
 
-// ServeUI GET /ui/* —— 控制台静态资源（已打包进二进制）
+// ServeUI handles GET /ui/* — console static assets (embedded in the binary).
 func ServeUI(w http.ResponseWriter, r *http.Request) {
 	web.ServeUI(w, r)
 }

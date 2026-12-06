@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Xylem 安装脚本（GitHub Releases）—— 单二进制：网关 + Agent 接入 CLI
+# Xylem install script (GitHub Releases) — single binary: gateway + agent setup CLI
 #   curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
 #
-# 可选环境变量:
-#   XYLEM_VERSION      指定版本，如 v0.1.0（默认 latest）
-#   XYLEM_INSTALL_DIR  安装目录（默认 ~/.local/bin）
+# Optional environment variables:
+#   XYLEM_VERSION      pin a version, e.g. v0.1.0 (default latest)
+#   XYLEM_INSTALL_DIR  install directory (default ~/.local/bin)
 set -euo pipefail
 
 REPO="eomecon/xylem-gateway"

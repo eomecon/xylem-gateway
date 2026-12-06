@@ -12,19 +12,19 @@ type ProviderConfig struct {
 	Name      string          `json:"name"`
 	APIType   string          `json:"api_type"` // "openai" or "anthropic"
 	BaseURL   string          `json:"base_url"`
-	APIKey    string          `json:"api_key"` // 单账号兼容字段；有 accounts 时忽略
+	APIKey    string          `json:"api_key"` // single-account compatibility field; ignored when accounts is set
 	Accounts  []AccountConfig `json:"accounts,omitempty"`
-	Enabled   *bool           `json:"enabled,omitempty"` // nil = 启用
+	Enabled   *bool           `json:"enabled,omitempty"` // nil = enabled
 	TimeoutMs int             `json:"timeout_ms"`
 	Models    []ModelConfig   `json:"models"`
 }
 
-// AccountConfig 是同一厂商下的一个接入账号（一组独立 key）。
-// 账号级路由：按权重轮询；失败（鉴权/限流/5xx/网络）自动切换下一个账号。
+// AccountConfig is one account under a provider (one independent key).
+// Account-level routing: weighted round-robin; on failure (auth/rate limit/5xx/network) switch to the next account.
 type AccountConfig struct {
 	Name    string `json:"name"`
 	APIKey  string `json:"api_key"`
-	Weight  int    `json:"weight"`            // 默认 1
+	Weight  int    `json:"weight"`            // default 1
 	Enabled *bool  `json:"enabled,omitempty"` // nil = enabled
 }
 
@@ -35,29 +35,29 @@ type ModelConfig struct {
 	Cost       float64 `json:"cost"`
 	LatencyMs  int     `json:"latency_ms"`
 	MaxContext int     `json:"max_context"`
-	Enabled    *bool   `json:"enabled,omitempty"` // nil = 启用
+	Enabled    *bool   `json:"enabled,omitempty"` // nil = enabled
 }
 
-// isEnabled 判断可选启用标志（nil = 启用）。
+// isEnabled evaluates an optional enabled flag (nil = enabled).
 func isEnabled(flag *bool) bool {
 	return flag == nil || *flag
 }
 
-// boolPtr 返回布尔指针（写配置时用）。
+// boolPtr returns a bool pointer (used when writing config).
 func boolPtr(v bool) *bool { return &v }
 
 type RoutingConfig struct {
 	PreferenceOrder []string `json:"preference_order"`
 	FallbackChain   []string `json:"fallback_chain"`
-	// Strategy: "priority" (默认, 严格按 preference_order) 或
-	// "round_robin" (多厂商轮询起点, 负载均衡)
+	// Strategy: "priority" (default, strictly follow preference_order) or
+	// "round_robin" (rotating provider start point, load balancing)
 	Strategy string `json:"strategy,omitempty"`
-	// Preference: 智能选型偏好，未指定模型时生效
-	// quality (默认, 质量优先) | cost (成本优先) | balanced (加权)
+	// Preference: smart selection preference, applied when no model is specified
+	// quality (default, prefer quality) | cost (prefer cost) | balanced (weighted)
 	Preference string `json:"preference,omitempty"`
 }
 
-// 智能选型偏好
+// smart selection preferences
 const (
 	prefQuality  = "quality"
 	prefCost     = "cost"
@@ -76,18 +76,18 @@ type ModelView struct {
 
 type ModelRegistry struct {
 	mu          sync.RWMutex
-	PlatformKey string // 平台鉴权 key（客户端→网关）；空表示不鉴权
-	Language    string // 配置里的语言（zh / en）；空表示跟随系统
+	PlatformKey string // platform auth key (client -> gateway); empty means no auth
+	Language    string // language from config (zh / en); empty means follow system
 	Providers   map[string]*ProviderConfig
 	Clients     map[string]ProviderClient
 	Routing     RoutingConfig
 	configPath  string
 
-	// 运行时路由状态（不持久化）；由 stateMu 保护
+	// runtime routing state (not persisted); guarded by stateMu
 	stateMu   sync.Mutex
-	rr        map[string]*uint64              // 厂商级/账号级轮询计数器
-	rrRouting *uint64                         // 厂商轮询起点计数器
-	cooldown  map[string]map[string]time.Time // provider -> account -> 冷却截止
+	rr        map[string]*uint64              // provider-level and account-level round-robin counters
+	rrRouting *uint64                         // provider start-point counter
+	cooldown  map[string]map[string]time.Time // provider -> account -> cooldown deadline
 }
 
 func LoadRegistry(path string) (*ModelRegistry, error) {
@@ -118,7 +118,7 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	return reg, nil
 }
 
-// ConfigDir 返回配置目录（默认 ~/.xylem，含平台/厂商密钥，权限 0700）。
+// ConfigDir returns the config directory (default ~/.xylem, holds platform/provider keys, mode 0700).
 func ConfigDir() string {
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		return filepath.Join(home, ".xylem")
@@ -126,7 +126,7 @@ func ConfigDir() string {
 	return "."
 }
 
-// DefaultRegistryPath 配置优先级：AI_GATEWAY_CONFIG > ~/.xylem/config.json。
+// DefaultRegistryPath precedence: AI_GATEWAY_CONFIG > ~/.xylem/config.json.
 func DefaultRegistryPath() string {
 	if p := os.Getenv("AI_GATEWAY_CONFIG"); p != "" {
 		return p
@@ -134,8 +134,8 @@ func DefaultRegistryPath() string {
 	return filepath.Join(ConfigDir(), "config.json")
 }
 
-// MigrateLegacyConfig 把旧版仓库根目录的 config.json 迁移到 ~/.xylem/。
-// 只在默认路径生效，且目标不存在时才迁移；返回迁移目标路径（无迁移返回空串）。
+// MigrateLegacyConfig migrates the legacy repo-root config.json to ~/.xylem/.
+// Only applies to the default path and only when the target is absent; returns the target path ("" if nothing migrated).
 func MigrateLegacyConfig() string {
 	dst := DefaultRegistryPath()
 	if _, err := os.Stat(dst); err == nil {

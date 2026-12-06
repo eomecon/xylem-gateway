@@ -14,7 +14,7 @@ import (
 
 const _ = true
 //line internal/httpapi/handlers.xgo:14:1
-// JSON 统一 JSON 输出。
+// writeJSON writes JSON output consistently.
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 //line internal/httpapi/handlers.xgo:16:1
 	w.Header().Set("Content-Type", "application/json")
@@ -99,7 +99,7 @@ func ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, resp)
 }
 //line internal/httpapi/handlers.xgo:67:1
-// Messages POST /v1/messages（Anthropic 协议入口）
+// Messages handles POST /v1/messages (Anthropic protocol entry).
 func Messages(w http.ResponseWriter, r *http.Request) {
 //line internal/httpapi/handlers.xgo:69:1
 	client, _ := core.DetectClient(r)
@@ -155,7 +155,7 @@ func Messages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, protocol.ToAnthropicResponse(resp))
 }
 //line internal/httpapi/handlers.xgo:98:1
-// Responses POST /v1/responses（OpenAI Responses 协议入口）
+// Responses handles POST /v1/responses (OpenAI Responses protocol entry).
 func Responses(w http.ResponseWriter, r *http.Request) {
 //line internal/httpapi/handlers.xgo:100:1
 	client, _ := core.DetectClient(r)
@@ -326,7 +326,7 @@ func DownloadCLI(w http.ResponseWriter, r *http.Request) {
 	install.HandleDownloadCLI(w, r)
 }
 //line internal/httpapi/handlers.xgo:204:1
-// ServeUI GET /ui/* —— 控制台静态资源（已打包进二进制）
+// ServeUI handles GET /ui/* — console static assets (embedded in the binary).
 func ServeUI(w http.ResponseWriter, r *http.Request) {
 //line internal/httpapi/handlers.xgo:206:1
 	web.ServeUI(w, r)

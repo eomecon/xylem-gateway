@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Xylem 安装脚本（由网关生成）—— 单二进制：网关 + Agent 接入 CLI
+# Xylem install script (served by the gateway) — single binary: gateway + agent setup CLI
 set -euo pipefail
 
 GATEWAY="${XYLEM_GATEWAY_URL:-{{GATEWAY}}}"

@@ -10,7 +10,7 @@ type Message struct {
 	Name       string     `json:"name,omitempty"`
 }
 
-// ToolCall 是 OpenAI Chat 格式的工具调用。
+// ToolCall is a tool call in OpenAI Chat format.
 type ToolCall struct {
 	ID       string           `json:"id"`
 	Type     string           `json:"type"`
@@ -27,9 +27,9 @@ type ChatRequest struct {
 	Messages    []Message         `json:"messages"`
 	MaxTokens   int               `json:"max_tokens"`
 	Temperature float64           `json:"temperature"`
-	Headers     map[string]string `json:"-"` // 入站请求透传头（Auth 等），内部使用
-	Source      string            `json:"-"` // 入站协议来源（openai/anthropic/responses），用于统计
-	Client      string            `json:"-"` // 客户端类型（Claude Code / Codex CLI / curl …），由 User-Agent 识别
+	Headers     map[string]string `json:"-"` // inbound headers to pass through (auth etc.), internal use
+	Source      string            `json:"-"` // inbound protocol source (openai/anthropic/responses), used for stats
+	Client      string            `json:"-"` // client type (Claude Code / Codex CLI / curl ...), detected from the User-Agent
 	Tools       json.RawMessage   `json:"tools,omitempty"`
 	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
 }
@@ -51,6 +51,6 @@ type ChatResponse struct {
 	Model     string         `json:"model"`
 	Choices   []ChatChoice   `json:"choices"`
 	Usage     Usage          `json:"usage"`
-	Route     *RouteDecision `json:"-"` // 实际路由结果（厂商/模型），用于统计与排查
+	Route     *RouteDecision `json:"-"` // actual routing result (provider/model), used for stats and debugging
 	LatencyMs int64          `json:"-"`
 }
