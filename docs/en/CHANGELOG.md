@@ -14,6 +14,14 @@ versions follow [SemVer](https://semver.org/).
 - Long sessions were treated as over-context: routing compared character counts against a model's token limit
   (a 128k model returned 400 `requested model is not available` at ~130k characters). It now estimates ~4 chars/token
   and retries without the context filter when filtering leaves no candidate
+- Upstream prompt cache was always cold: for clients that send no session header (Hermes / Codex / curl / SDK) the
+  gateway generated a random `x-opencode-session` per request, while the upstream pins a session to a backend and
+  reuses its prefix cache by that header — a random value means every request starts from a cold cache. It now derives
+  a stable per-conversation key (client + first user message); an agent-supplied session header still wins
+
+### Added
+- Stats page gained a "Cache hits" card; `/api/stats` and `stats.jsonl` record `cached_in` per request, and the
+  Anthropic / Responses ingress responses now return `cache_read_input_tokens` / `input_tokens_details.cached_tokens`
 
 
 ## [0.5.0] - 2026-12-06

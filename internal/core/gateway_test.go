@@ -644,6 +644,103 @@ func TestSessionHeaderInjected(t *testing.T) {
 	}
 }
 
+func TestInjectSessionAffinity(t *testing.T) {
+	// no inbound session header: derive a stable key from the conversation head
+	req1 := &ChatRequest{
+		Client:  "Hermes Agent",
+		Headers: map[string]string{},
+		Messages: []Message{
+			{Role: "system", Content: "you are a coding agent"},
+			{Role: "user", Content: "fix the router"},
+		},
+	}
+	injectSessionAffinity(req1)
+	key := req1.Headers["X-Opencode-Session"]
+	if key == "" || len(key) != len("xylem-")+16 {
+		t.Fatalf("want derived session key, got %q", key)
+	}
+
+	// the same conversation head on a later turn keeps the key (cache stays warm)
+	req2 := &ChatRequest{
+		Client:  "Hermes Agent",
+		Headers: map[string]string{},
+		Messages: []Message{
+			{Role: "system", Content: "you are a coding agent"},
+			{Role: "user", Content: "fix the router"},
+			{Role: "assistant", Content: "ok"},
+			{Role: "user", Content: "now the tests"},
+		},
+	}
+	injectSessionAffinity(req2)
+	if got := req2.Headers["X-Opencode-Session"]; got != key {
+		t.Fatalf("later turn of the same conversation must reuse %q, got %q", key, got)
+	}
+
+	// a different conversation must not collide
+	other := &ChatRequest{
+		Client:   "Hermes Agent",
+		Headers:  map[string]string{},
+		Messages: []Message{{Role: "system", Content: "you are a coding agent"}, {Role: "user", Content: "write a README"}},
+	}
+	injectSessionAffinity(other)
+	if got := other.Headers["X-Opencode-Session"]; got == key {
+		t.Fatalf("different conversation must get a different key, both %q", got)
+	}
+
+	// a rotating system prompt (agents embed the date) must NOT change the key
+	dated := &ChatRequest{
+		Client:  "Hermes Agent",
+		Headers: map[string]string{},
+		Messages: []Message{
+			{Role: "system", Content: "you are a coding agent. Today is 2026-12-07."},
+			{Role: "user", Content: "fix the router"},
+		},
+	}
+	injectSessionAffinity(dated)
+	if got := dated.Headers["X-Opencode-Session"]; got != key {
+		t.Fatalf("system prompt changes must not rotate the session key: want %q, got %q", key, got)
+	}
+
+	// an agent-supplied session header is never overwritten
+	native := &ChatRequest{
+		Client:   "Claude Code",
+		Headers:  map[string]string{"X-Claude-Code-Session-Id": "native-abc"},
+		Messages: []Message{{Role: "user", Content: "hi"}},
+	}
+	injectSessionAffinity(native)
+	if native.Headers["X-Opencode-Session"] != "" {
+		t.Fatalf("must not inject a session when the agent sent one, got %q", native.Headers["X-Opencode-Session"])
+	}
+	if native.Headers["X-Claude-Code-Session-Id"] != "native-abc" {
+		t.Fatal("native session header must be preserved")
+	}
+}
+
+// cachedTokens must read both wire formats: OpenAI prompt_tokens_details, Anthropic cache_read_input_tokens.
+func TestCachedTokensParsing(t *testing.T) {
+	var openai UsageUp
+	if err := json.Unmarshal([]byte(`{"prompt_tokens":2238,"prompt_tokens_details":{"cached_tokens":2176}}`), &openai); err != nil {
+		t.Fatal(err)
+	}
+	if got := openai.cachedTokens(); got != 2176 {
+		t.Fatalf("openai cached tokens: want 2176, got %d", got)
+	}
+	var anthropic UsageUp
+	if err := json.Unmarshal([]byte(`{"input_tokens":1000,"cache_read_input_tokens":900}`), &anthropic); err != nil {
+		t.Fatal(err)
+	}
+	if got := anthropic.cachedTokens(); got != 900 {
+		t.Fatalf("anthropic cached tokens: want 900, got %d", got)
+	}
+	var none UsageUp
+	if err := json.Unmarshal([]byte(`{"prompt_tokens":10}`), &none); err != nil {
+		t.Fatal(err)
+	}
+	if got := none.cachedTokens(); got != 0 {
+		t.Fatalf("no cache info: want 0, got %d", got)
+	}
+}
+
 func TestAccountRoundRobinAndFailover(t *testing.T) {
 	var keys []string
 	failKey := "sk-acc-fail"

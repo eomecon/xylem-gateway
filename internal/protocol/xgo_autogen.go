@@ -177,61 +177,61 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]interface{} {
 //line internal/protocol/anthropic_api.xgo:100:1
 			content = append(content, map[string]interface{}{"type": "text", "text": c.Message.Content})
 		}
-//line internal/protocol/anthropic_api.xgo:118:1
+//line internal/protocol/anthropic_api.xgo:120:1
 		stopReason = anthropicStopReason(c.FinishReason)
 	}
 //line internal/protocol/anthropic_api.xgo:104:1
-	return map[string]interface{}{"id": resp.ID, "model": resp.Model, "content": content, "stop_reason": stopReason, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens}}
+	return map[string]interface{}{"id": resp.ID, "model": resp.Model, "content": content, "stop_reason": stopReason, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens, "cache_read_input_tokens": resp.Usage.CachedTokens, "cache_creation_input_tokens": 0}}
 }
-//line internal/protocol/anthropic_api.xgo:116:1
+//line internal/protocol/anthropic_api.xgo:118:1
 // anthropicStopReason maps OpenAI finish_reason to Anthropic stop_reason.
 func anthropicStopReason(finishReason string) string {
-//line internal/protocol/anthropic_api.xgo:118:1
-	switch finishReason {
-//line internal/protocol/anthropic_api.xgo:119:1
-	case "stop", "":
 //line internal/protocol/anthropic_api.xgo:120:1
-		return "end_turn"
+	switch finishReason {
 //line internal/protocol/anthropic_api.xgo:121:1
-	case "length":
+	case "stop", "":
 //line internal/protocol/anthropic_api.xgo:122:1
-		return "max_tokens"
+		return "end_turn"
 //line internal/protocol/anthropic_api.xgo:123:1
-	case "content_filter":
+	case "length":
 //line internal/protocol/anthropic_api.xgo:124:1
-		return "refusal"
+		return "max_tokens"
 //line internal/protocol/anthropic_api.xgo:125:1
-	default:
+	case "content_filter":
 //line internal/protocol/anthropic_api.xgo:126:1
+		return "refusal"
+//line internal/protocol/anthropic_api.xgo:127:1
+	default:
+//line internal/protocol/anthropic_api.xgo:128:1
 		return finishReason
 	}
 }
-//line internal/protocol/anthropic_api.xgo:130:1
+//line internal/protocol/anthropic_api.xgo:132:1
 // AnthropicUnauthorized returns an Anthropic-style 401 response body.
 func AnthropicUnauthorized() map[string]interface{} {
-//line internal/protocol/anthropic_api.xgo:132:1
+//line internal/protocol/anthropic_api.xgo:134:1
 	return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": "authentication_error", "message": "invalid api key"}}
 }
-//line internal/protocol/anthropic_api.xgo:138:1
+//line internal/protocol/anthropic_api.xgo:140:1
 // AnthropicError renders an error in Anthropic error format.
 func AnthropicError(err error) map[string]interface{} {
-//line internal/protocol/anthropic_api.xgo:140:1
-	var ue *core.UpstreamError
-//line internal/protocol/anthropic_api.xgo:141:1
-	if errors.As(err, &ue) {
 //line internal/protocol/anthropic_api.xgo:142:1
+	var ue *core.UpstreamError
+//line internal/protocol/anthropic_api.xgo:143:1
+	if errors.As(err, &ue) {
+//line internal/protocol/anthropic_api.xgo:144:1
 		return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": "api_error", "message": err.Error()}}
 	}
-//line internal/protocol/anthropic_api.xgo:147:1
-	code := "invalid_request_error"
-//line internal/protocol/anthropic_api.xgo:148:1
-	var nf *core.NotFoundError
 //line internal/protocol/anthropic_api.xgo:149:1
-	if errors.As(err, &nf) {
+	code := "invalid_request_error"
 //line internal/protocol/anthropic_api.xgo:150:1
+	var nf *core.NotFoundError
+//line internal/protocol/anthropic_api.xgo:151:1
+	if errors.As(err, &nf) {
+//line internal/protocol/anthropic_api.xgo:152:1
 		code = "not_found_error"
 	}
-//line internal/protocol/anthropic_api.xgo:152:1
+//line internal/protocol/anthropic_api.xgo:154:1
 	return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": code, "message": err.Error()}}
 }
 //line internal/protocol/responses_api.xgo:55:1
@@ -495,206 +495,206 @@ func buildResponseObject(resp *core.ChatResponse, model string, status string) m
 		mdl = model
 	}
 //line internal/protocol/responses_api.xgo:238:1
-	return map[string]interface{}{"id": id, "object": "response", "created_at": time.Now().Unix(), "status": status, "model": mdl, "output": output, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens, "total_tokens": resp.Usage.PromptTokens + resp.Usage.CompletionTokens}, "parallel_tool_calls": true, "tool_choice": "auto", "tools": []interface{}{}}
+	return map[string]interface{}{"id": id, "object": "response", "created_at": time.Now().Unix(), "status": status, "model": mdl, "output": output, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens, "total_tokens": resp.Usage.PromptTokens + resp.Usage.CompletionTokens, "input_tokens_details": map[string]interface{}{"cached_tokens": resp.Usage.CachedTokens}}, "parallel_tool_calls": true, "tool_choice": "auto", "tools": []interface{}{}}
 }
-//line internal/protocol/responses_api.xgo:256:1
+//line internal/protocol/responses_api.xgo:259:1
 // writeResponsesSSE turns a one-shot core.Chat result into Responses streaming events for Codex to consume.
 func writeResponsesSSE(w http.ResponseWriter, resp *core.ChatResponse, model string) {
-//line internal/protocol/responses_api.xgo:258:1
+//line internal/protocol/responses_api.xgo:261:1
 	flusher, ok := w.(http.Flusher)
-//line internal/protocol/responses_api.xgo:259:1
+//line internal/protocol/responses_api.xgo:262:1
 	if !ok {
-//line internal/protocol/responses_api.xgo:260:1
+//line internal/protocol/responses_api.xgo:263:1
 		return
 	}
-//line internal/protocol/responses_api.xgo:262:1
-	w.Header().Set("Content-Type", "text/event-stream")
-//line internal/protocol/responses_api.xgo:263:1
-	w.Header().Set("Cache-Control", "no-cache")
-//line internal/protocol/responses_api.xgo:264:1
-	w.Header().Set("Connection", "keep-alive")
 //line internal/protocol/responses_api.xgo:265:1
-	w.WriteHeader(http.StatusOK)
+	w.Header().Set("Content-Type", "text/event-stream")
+//line internal/protocol/responses_api.xgo:266:1
+	w.Header().Set("Cache-Control", "no-cache")
 //line internal/protocol/responses_api.xgo:267:1
-	seq := 0
+	w.Header().Set("Connection", "keep-alive")
 //line internal/protocol/responses_api.xgo:268:1
-	send := func(event string, payload map[string]interface{}) {
-//line internal/protocol/responses_api.xgo:269:1
-		payload["type"] = event
+	w.WriteHeader(http.StatusOK)
 //line internal/protocol/responses_api.xgo:270:1
-		payload["sequence_number"] = seq
+	seq := 0
 //line internal/protocol/responses_api.xgo:271:1
-		seq++
+	send := func(event string, payload map[string]interface{}) {
 //line internal/protocol/responses_api.xgo:272:1
-		b, _ := json.Marshal(payload)
+		payload["type"] = event
 //line internal/protocol/responses_api.xgo:273:1
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+		payload["sequence_number"] = seq
 //line internal/protocol/responses_api.xgo:274:1
+		seq++
+//line internal/protocol/responses_api.xgo:275:1
+		b, _ := json.Marshal(payload)
+//line internal/protocol/responses_api.xgo:276:1
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+//line internal/protocol/responses_api.xgo:277:1
 		flusher.Flush()
 	}
-//line internal/protocol/responses_api.xgo:277:1
-	created := buildResponseObject(resp, model, "in_progress")
-//line internal/protocol/responses_api.xgo:278:1
-	created["output"] = []interface{}{}
-//line internal/protocol/responses_api.xgo:279:1
-	send("response.created", map[string]interface{}{"response": created})
 //line internal/protocol/responses_api.xgo:280:1
-	send("response.in_progress", map[string]interface{}{"response": created})
+	created := buildResponseObject(resp, model, "in_progress")
+//line internal/protocol/responses_api.xgo:281:1
+	created["output"] = []interface{}{}
 //line internal/protocol/responses_api.xgo:282:1
-	final := buildResponseObject(resp, model, "completed")
+	send("response.created", map[string]interface{}{"response": created})
 //line internal/protocol/responses_api.xgo:283:1
+	send("response.in_progress", map[string]interface{}{"response": created})
+//line internal/protocol/responses_api.xgo:285:1
+	final := buildResponseObject(resp, model, "completed")
+//line internal/protocol/responses_api.xgo:286:1
 	outputs, _ := final["output"].([]map[string]interface{})
 	for
-//line internal/protocol/responses_api.xgo:284:1
-	i, item := range outputs {
-//line internal/protocol/responses_api.xgo:285:1
-		send("response.output_item.added", map[string]interface{}{"output_index": i, "item": item})
-//line internal/protocol/responses_api.xgo:286:1
-		switch item["type"] {
 //line internal/protocol/responses_api.xgo:287:1
-		case "message":
+	i, item := range outputs {
 //line internal/protocol/responses_api.xgo:288:1
-			content := item["content"].([]map[string]interface{})
+		send("response.output_item.added", map[string]interface{}{"output_index": i, "item": item})
 //line internal/protocol/responses_api.xgo:289:1
-			part := content[0]
+		switch item["type"] {
 //line internal/protocol/responses_api.xgo:290:1
-			send("response.content_part.added", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "part": part})
+		case "message":
+//line internal/protocol/responses_api.xgo:291:1
+			content := item["content"].([]map[string]interface{})
+//line internal/protocol/responses_api.xgo:292:1
+			part := content[0]
 //line internal/protocol/responses_api.xgo:293:1
+			send("response.content_part.added", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "part": part})
+//line internal/protocol/responses_api.xgo:296:1
 			text, _ := part["text"].(string)
 			for
-//line internal/protocol/responses_api.xgo:294:1
+//line internal/protocol/responses_api.xgo:297:1
 			_, chunk := range chunkString(text, 600) {
-//line internal/protocol/responses_api.xgo:295:1
+//line internal/protocol/responses_api.xgo:298:1
 				send("response.output_text.delta", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "delta": chunk})
 			}
-//line internal/protocol/responses_api.xgo:299:1
-			send("response.output_text.done", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "text": text})
 //line internal/protocol/responses_api.xgo:302:1
-			send("response.content_part.done", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "part": part})
+			send("response.output_text.done", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "text": text})
 //line internal/protocol/responses_api.xgo:305:1
+			send("response.content_part.done", map[string]interface{}{"item_id": item["id"], "output_index": i, "content_index": 0, "part": part})
+//line internal/protocol/responses_api.xgo:308:1
 		case "function_call":
-//line internal/protocol/responses_api.xgo:306:1
+//line internal/protocol/responses_api.xgo:309:1
 			args, _ := item["arguments"].(string)
 			for
-//line internal/protocol/responses_api.xgo:307:1
+//line internal/protocol/responses_api.xgo:310:1
 			_, chunk := range chunkString(args, 600) {
-//line internal/protocol/responses_api.xgo:308:1
+//line internal/protocol/responses_api.xgo:311:1
 				send("response.function_call_arguments.delta", map[string]interface{}{"item_id": item["id"], "output_index": i, "delta": chunk})
 			}
-//line internal/protocol/responses_api.xgo:312:1
+//line internal/protocol/responses_api.xgo:315:1
 			send("response.function_call_arguments.done", map[string]interface{}{"item_id": item["id"], "output_index": i, "arguments": args})
 		}
-//line internal/protocol/responses_api.xgo:316:1
+//line internal/protocol/responses_api.xgo:319:1
 		send("response.output_item.done", map[string]interface{}{"output_index": i, "item": item})
 	}
-//line internal/protocol/responses_api.xgo:318:1
+//line internal/protocol/responses_api.xgo:321:1
 	send("response.completed", map[string]interface{}{"response": final})
 }
-//line internal/protocol/responses_api.xgo:321:1
+//line internal/protocol/responses_api.xgo:324:1
 func chunkString(s string, n int) []string {
-//line internal/protocol/responses_api.xgo:322:1
+//line internal/protocol/responses_api.xgo:325:1
 	if s == "" {
-//line internal/protocol/responses_api.xgo:323:1
+//line internal/protocol/responses_api.xgo:326:1
 		return nil
 	}
-//line internal/protocol/responses_api.xgo:325:1
-	var out []string
-//line internal/protocol/responses_api.xgo:326:1
-	for len(s) > n {
-//line internal/protocol/responses_api.xgo:327:1
-		out = append(out, s[:n])
 //line internal/protocol/responses_api.xgo:328:1
+	var out []string
+//line internal/protocol/responses_api.xgo:329:1
+	for len(s) > n {
+//line internal/protocol/responses_api.xgo:330:1
+		out = append(out, s[:n])
+//line internal/protocol/responses_api.xgo:331:1
 		s = s[n:]
 	}
-//line internal/protocol/responses_api.xgo:330:1
+//line internal/protocol/responses_api.xgo:333:1
 	return append(out, s)
 }
-//line internal/protocol/responses_api.xgo:333:1
+//line internal/protocol/responses_api.xgo:336:1
 // HandleResponses is the POST /v1/responses entry point (Codex CLI uses the Responses API).
 func HandleResponses(w http.ResponseWriter, r *http.Request) {
-//line internal/protocol/responses_api.xgo:335:1
-	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
-//line internal/protocol/responses_api.xgo:336:1
-	if err != nil {
-//line internal/protocol/responses_api.xgo:337:1
-		w.Header().Set("Content-Type", "application/json")
 //line internal/protocol/responses_api.xgo:338:1
-		w.WriteHeader(http.StatusBadRequest)
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 //line internal/protocol/responses_api.xgo:339:1
-		w.Write([]byte(`{"error":{"message":"read body failed"}}`))
+	if err != nil {
 //line internal/protocol/responses_api.xgo:340:1
-		return
-	}
-//line internal/protocol/responses_api.xgo:342:1
-	req := &ResponsesRequest{}
-//line internal/protocol/responses_api.xgo:343:1
-	if
-//line internal/protocol/responses_api.xgo:343:1
-	err := json.Unmarshal(body, req); err != nil {
-//line internal/protocol/responses_api.xgo:344:1
 		w.Header().Set("Content-Type", "application/json")
-//line internal/protocol/responses_api.xgo:345:1
+//line internal/protocol/responses_api.xgo:341:1
 		w.WriteHeader(http.StatusBadRequest)
+//line internal/protocol/responses_api.xgo:342:1
+		w.Write([]byte(`{"error":{"message":"read body failed"}}`))
+//line internal/protocol/responses_api.xgo:343:1
+		return
+	}
+//line internal/protocol/responses_api.xgo:345:1
+	req := &ResponsesRequest{}
 //line internal/protocol/responses_api.xgo:346:1
-		b, _ := json.Marshal(core.ErrorBody("bad_request", "invalid json: "+err.Error()))
+	if
+//line internal/protocol/responses_api.xgo:346:1
+	err := json.Unmarshal(body, req); err != nil {
 //line internal/protocol/responses_api.xgo:347:1
-		w.Write(b)
+		w.Header().Set("Content-Type", "application/json")
 //line internal/protocol/responses_api.xgo:348:1
-		return
-	}
+		w.WriteHeader(http.StatusBadRequest)
+//line internal/protocol/responses_api.xgo:349:1
+		b, _ := json.Marshal(core.ErrorBody("bad_request", "invalid json: "+err.Error()))
 //line internal/protocol/responses_api.xgo:350:1
-	chatReq, err := responsesToChatRequest(req)
+		w.Write(b)
 //line internal/protocol/responses_api.xgo:351:1
-	if err != nil {
-//line internal/protocol/responses_api.xgo:352:1
-		code := core.ErrStatus(err)
+		return
+	}
 //line internal/protocol/responses_api.xgo:353:1
-		w.Header().Set("Content-Type", "application/json")
+	chatReq, err := responsesToChatRequest(req)
 //line internal/protocol/responses_api.xgo:354:1
-		w.WriteHeader(code)
-//line internal/protocol/responses_api.xgo:355:1
-		b, _ := json.Marshal(core.ErrorBody("bad_request", err.Error()))
-//line internal/protocol/responses_api.xgo:356:1
-		w.Write(b)
-//line internal/protocol/responses_api.xgo:357:1
-		return
-	}
-//line internal/protocol/responses_api.xgo:359:1
-	chatReq.Headers = core.ExtractAuthHeaders(r)
-//line internal/protocol/responses_api.xgo:360:1
-	client, _ := core.DetectClient(r)
-//line internal/protocol/responses_api.xgo:361:1
-	chatReq.Client = client
-//line internal/protocol/responses_api.xgo:363:1
-	start := time.Now()
-//line internal/protocol/responses_api.xgo:364:1
-	resp, err := core.HandleChatInner(chatReq)
-//line internal/protocol/responses_api.xgo:365:1
-	core.RecordRequest(chatReq, resp, err, time.Since(start))
-//line internal/protocol/responses_api.xgo:366:1
 	if err != nil {
-//line internal/protocol/responses_api.xgo:367:1
+//line internal/protocol/responses_api.xgo:355:1
+		code := core.ErrStatus(err)
+//line internal/protocol/responses_api.xgo:356:1
 		w.Header().Set("Content-Type", "application/json")
-//line internal/protocol/responses_api.xgo:368:1
-		w.WriteHeader(core.ErrStatus(err))
-//line internal/protocol/responses_api.xgo:369:1
-		b, _ := json.Marshal(core.ErrorBody("gateway_error", err.Error()))
-//line internal/protocol/responses_api.xgo:370:1
+//line internal/protocol/responses_api.xgo:357:1
+		w.WriteHeader(code)
+//line internal/protocol/responses_api.xgo:358:1
+		b, _ := json.Marshal(core.ErrorBody("bad_request", err.Error()))
+//line internal/protocol/responses_api.xgo:359:1
 		w.Write(b)
+//line internal/protocol/responses_api.xgo:360:1
+		return
+	}
+//line internal/protocol/responses_api.xgo:362:1
+	chatReq.Headers = core.ExtractAuthHeaders(r)
+//line internal/protocol/responses_api.xgo:363:1
+	client, _ := core.DetectClient(r)
+//line internal/protocol/responses_api.xgo:364:1
+	chatReq.Client = client
+//line internal/protocol/responses_api.xgo:366:1
+	start := time.Now()
+//line internal/protocol/responses_api.xgo:367:1
+	resp, err := core.HandleChatInner(chatReq)
+//line internal/protocol/responses_api.xgo:368:1
+	core.RecordRequest(chatReq, resp, err, time.Since(start))
+//line internal/protocol/responses_api.xgo:369:1
+	if err != nil {
+//line internal/protocol/responses_api.xgo:370:1
+		w.Header().Set("Content-Type", "application/json")
 //line internal/protocol/responses_api.xgo:371:1
-		return
-	}
+		w.WriteHeader(core.ErrStatus(err))
+//line internal/protocol/responses_api.xgo:372:1
+		b, _ := json.Marshal(core.ErrorBody("gateway_error", err.Error()))
 //line internal/protocol/responses_api.xgo:373:1
-	if req.Stream {
+		w.Write(b)
 //line internal/protocol/responses_api.xgo:374:1
-		writeResponsesSSE(w, resp, req.Model)
-//line internal/protocol/responses_api.xgo:375:1
 		return
 	}
+//line internal/protocol/responses_api.xgo:376:1
+	if req.Stream {
 //line internal/protocol/responses_api.xgo:377:1
-	w.Header().Set("Content-Type", "application/json")
+		writeResponsesSSE(w, resp, req.Model)
 //line internal/protocol/responses_api.xgo:378:1
+		return
+	}
+//line internal/protocol/responses_api.xgo:380:1
+	w.Header().Set("Content-Type", "application/json")
+//line internal/protocol/responses_api.xgo:381:1
 	b, _ := json.Marshal(buildResponseObject(resp, req.Model, "completed"))
-//line internal/protocol/responses_api.xgo:379:1
+//line internal/protocol/responses_api.xgo:382:1
 	w.Write(b)
 }

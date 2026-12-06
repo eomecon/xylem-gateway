@@ -47,10 +47,24 @@ type MessageUp struct {
 }
 
 type UsageUp struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	InputTokens      int `json:"input_tokens"`
-	OutputTokens     int `json:"output_tokens"`
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	InputTokens         int `json:"input_tokens"`
+	OutputTokens        int `json:"output_tokens"`
+	CacheReadInputTokens int `json:"cache_read_input_tokens"` // Anthropic wire
+	PromptTokensDetails struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"` // OpenAI wire
+}
+
+// cachedTokens is the number of prompt tokens served from the upstream prefix cache.
+// OpenAI-compatible providers report it in prompt_tokens_details.cached_tokens,
+// Anthropic in usage.cache_read_input_tokens; prompt_tokens already includes them.
+func (u UsageUp) cachedTokens() int {
+	if u.PromptTokensDetails.CachedTokens > 0 {
+		return u.PromptTokensDetails.CachedTokens
+	}
+	return u.CacheReadInputTokens
 }
 
 type OpenAIChatClient struct {
@@ -119,6 +133,7 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 			PromptTokens:     up.Usage.PromptTokens,
 			CompletionTokens: up.Usage.CompletionTokens,
 			TotalTokens:      up.Usage.PromptTokens + up.Usage.CompletionTokens,
+			CachedTokens:     up.Usage.cachedTokens(),
 		},
 	}, nil
 }
@@ -226,6 +241,7 @@ func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req 
 			PromptTokens:     up.Usage.PromptTokens,
 			CompletionTokens: up.Usage.CompletionTokens,
 			TotalTokens:      up.Usage.PromptTokens + up.Usage.CompletionTokens,
+			CachedTokens:     up.Usage.cachedTokens(),
 		},
 	}, nil
 }
@@ -323,6 +339,7 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 			PromptTokens:     up.Usage.InputTokens,
 			CompletionTokens: up.Usage.OutputTokens,
 			TotalTokens:      up.Usage.InputTokens + up.Usage.OutputTokens,
+			CachedTokens:     up.Usage.cachedTokens(),
 		},
 	}, nil
 }

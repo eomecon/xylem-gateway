@@ -107,8 +107,10 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 		"content":     content,
 		"stop_reason": stopReason,
 		"usage": map[string]any{
-			"input_tokens":  resp.Usage.PromptTokens,
-			"output_tokens": resp.Usage.CompletionTokens,
+			"input_tokens":                resp.Usage.PromptTokens,
+			"output_tokens":               resp.Usage.CompletionTokens,
+			"cache_read_input_tokens":     resp.Usage.CachedTokens,
+			"cache_creation_input_tokens": 0,
 		},
 	}
 }

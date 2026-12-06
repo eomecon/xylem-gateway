@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -74,6 +76,44 @@ func HandleChat(req *ChatRequest) (*ChatResponse, error) {
 	return resp, err
 }
 
+// injectSessionAffinity gives clients that send no session header a STABLE per-conversation
+// one. Upstream relays (opencode Go) pin a session to one backend and keep its prefix cache
+// warm only when the header repeats across turns; a fresh random value per request forces a
+// cold cache every time (measured on deepseek-v4.1-flash: 0 cached prompt tokens vs 2176/2254
+// = 96% once the header repeats).
+// The key is derived from the FIRST USER message, which stays identical while a conversation
+// grows. Never hash the system prompt: agent system prompts embed the current date/session
+// metadata, so the key would rotate every turn and defeat the cache. Collisions between two
+// conversations that open with the same text are harmless (they only share a backend pin).
+func injectSessionAffinity(req *ChatRequest) {
+	if req == nil {
+		return
+	}
+	if req.Headers == nil {
+		req.Headers = map[string]string{}
+	}
+	if req.Headers["X-Opencode-Session"] != "" ||
+		req.Headers["X-Claude-Code-Session-Id"] != "" ||
+		req.Headers["X-Claude-Session-Id"] != "" {
+		return // the agent's own session id wins: it is more precise than our heuristic
+	}
+	h := sha256.New()
+	h.Write([]byte(req.Client))
+	for _, m := range req.Messages {
+		if m.Role != "user" {
+			continue
+		}
+		content := m.Content
+		if len(content) > 4000 {
+			content = content[:4000]
+		}
+		h.Write([]byte{0})
+		h.Write([]byte(content))
+		break
+	}
+	req.Headers["X-Opencode-Session"] = "xylem-" + hex.EncodeToString(h.Sum(nil))[:16]
+}
+
 func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
 	reg := CurrentRegistry()
 	if reg == nil {
@@ -82,6 +122,7 @@ func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
 	if req == nil || len(req.Messages) == 0 {
 		return nil, &BadRequestError{Message: "messages is required"}
 	}
+	injectSessionAffinity(req)
 	return reg.HandleWithFallback(req)
 }
 

@@ -12,6 +12,13 @@
 ### 修复
 - 长会话被误判为超出上下文：路由估算按字符数直接对比模型的 token 上限（128k 模型在约 13 万字符时就 400
   `requested model is not available`）。改为按约 4 字符/token 估算，并在过滤后为空时退化为不限制上下文重试
+- 上游前缀缓存长期冷启动：网关给没有自带 session 头的客户端（Hermes / Codex / curl / SDK）每次请求随机生成
+  `x-opencode-session`，而上游按该头固定后端并复用 prompt 缓存，随机值等于每次都从冷缓存开始。改为按会话
+  （客户端 + 首条 user 消息）派生出稳定 key，agent 自带的 session 头仍然优先
+
+### 新增
+- 统计页新增「缓存命中」卡片，`/api/stats` 与 `stats.jsonl` 记录每条请求的 `cached_in`；
+  Anthropic / Responses 入口的响应也会回传 `cache_read_input_tokens` / `input_tokens_details.cached_tokens`
 
 
 ## [0.5.0] - 2026-12-06
