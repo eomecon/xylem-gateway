@@ -414,7 +414,7 @@
         <h1 id="pageTitle">厂商与模型</h1>
         <div class="crumb" id="pageCrumb">管理已接入的 AI 厂商与模型清单</div>
       </div>
-      <button id="btnSave" class="btn primary" title="保存路由策略与优先级改动">保存配置</button>
+      <button id="btnSave" class="btn primary" style="display:none;" title="保存路由策略与优先级改动">保存配置</button>
     </div>
 
     <div class="content">
@@ -707,6 +707,7 @@ const EN = {
   "运行正常": "running",
   "无法连接": "unreachable",
   "保存配置": "Save config",
+  "路由改动尚未保存": "routing changes are not saved yet",
   "管理已接入的 AI 厂商与模型清单": "Manage connected AI providers and their models",
   "配置请求路由的优先级与兜底链路": "Configure routing priority and fallback chain",
   "请求是否到达网关、实际命中了哪个模型": "Whether requests reach the gateway and which model they hit",
@@ -1626,7 +1627,10 @@ document.querySelectorAll(".nav-item").forEach(item => {
     $("pageTitle").textContent = VIEWS[v][0];
     $("pageCrumb").textContent = VIEWS[v][1];
     localizeDom(document.querySelector(".topbar"));
-    $("btnSave").style.display = v === "providers" || v === "routing" ? "" : "none";
+    if (v !== "routing" && configDirty) {
+      toast(tr("路由改动尚未保存"), true);
+    }
+    $("btnSave").style.display = v === "routing" ? "" : "none";
     if (v === "stats") loadStats();
   };
 });
