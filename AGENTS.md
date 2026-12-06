@@ -2,6 +2,32 @@
 
 给 AI 编码代理（Codex CLI / Claude Code / Cursor 等）的项目约定。**先读这里再改代码。**
 
+## 先安装 xgo-dev 技能（必须）
+
+本仓库全部实现代码是 XGo（`.xgo` + yap Classfile）。动手前先加载官方实践技能，
+按它的规范写代码，而不是照 Go 的习惯硬写：
+
+**<https://github.com/eomecon/xgo-dev>**
+
+```bash
+# 推荐：用 skills CLI 安装（Claude Code / Cursor）
+npx skills add eomecon/xgo-dev -g -a claude-code
+npx skills add eomecon/xgo-dev -g -a cursor
+
+# 手动安装
+git clone https://github.com/eomecon/xgo-dev.git
+mkdir -p ~/.claude/skills && cp -R xgo-dev/skills/xgo-dev ~/.claude/skills/xgo-dev
+```
+
+技能覆盖：Mini Spec（日常写法）、Classfile（yap / cobra / gsh / spx）、
+Domain Text Literals（json / tpl / regexp 反引号标签）、LLGo（c" / py"，需 -llgo）、
+XGo 1.8 语法（`for..in`、autoclosure、autolambda）与 agentic 工作流。
+
+**本仓库相关的三条**（技能里的硬约束）：
+- yap 是 Classfile：文件名即路由，不要写 `package main` / `func main`
+- `.yap` 里只做「解析 + 调 handler」，业务逻辑放 `.xgo`
+- Domain Text 的反引号标签与 LLGo 的 c" / py" 不是一回事；本仓库不需要 -llgo
+
 ## 项目是什么
 
 本地 AI 路由网关：对外提供 OpenAI `POST /v1/chat/completions`、Anthropic `POST /v1/messages`、

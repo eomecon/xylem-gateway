@@ -23,6 +23,18 @@ xylem setup --agent codex --model auto        # 非交互写入（--dry-run 预�
 > 用 AI 代理（Codex CLI / Claude Code / Cursor）改这个仓库前，先读 [`AGENTS.md`](AGENTS.md)：
 > 构建命令、分层规则、路由添加方式、验证清单与已知坑都在里面（Claude Code 通过 `CLAUDE.md` 导入）。
 
+## 用 AI 代理开发
+
+仓库内置代理约定 [`AGENTS.md`](AGENTS.md)（Claude Code 通过 `CLAUDE.md` 导入），
+写代码前请让代理先装 XGo 官方实践技能 **<https://github.com/eomecon/xgo-dev>**：
+
+```bash
+npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor
+```
+
+技能提供 Mini Spec、Classfile（yap/cobra/gsh/spx）、Domain Text Literals、LLGo 互操作、
+XGo 1.8 语法与工作流规范——本仓库的 `.xgo` 写法以它为准。
+
 ## 代码分层（纯血 XGo）
 
 ```
