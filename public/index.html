@@ -238,7 +238,13 @@
     line-height: 1.6;
   }
   .code-block .prompt { color: var(--accent); }
-  .copy-btn { float: right; }
+  .copy-btn {
+    float: right;
+    margin: -6px -8px 0 12px;
+    position: relative;
+    z-index: 1;
+  }
+  .copy-btn.copied { color: #7fe0c8; border-color: rgba(16,185,129,0.4); }
   .agent-row {
     display: flex; align-items: center; justify-content: space-between;
     padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 8px;
@@ -535,6 +541,57 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+/* ---------- 复制 ---------- */
+function fallbackCopy(text) {
+  // 非安全上下文或 clipboard API 被拒: 隐藏 textarea + execCommand
+  return new Promise((resolve, reject) => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { /* fallthrough */ }
+    document.body.removeChild(ta);
+    ok ? resolve() : reject(new Error("copy failed"));
+  });
+}
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  }
+  return fallbackCopy(text);
+}
+
+function codeBlockText(block) {
+  // 排除复制按钮自身的文字，其余（含 prompt 前缀、动态地址 span）原样拼接
+  let txt = "";
+  block.childNodes.forEach(n => {
+    if (n.nodeType === Node.TEXT_NODE) txt += n.textContent;
+    else if (n.nodeType === Node.ELEMENT_NODE && !n.classList.contains("copy-btn")) txt += n.textContent;
+  });
+  return txt;
+}
+
+function wireCopyButtons() {
+  document.querySelectorAll(".code-block").forEach(block => {
+    if (block.querySelector(".copy-btn")) return;
+    const btn = document.createElement("button");
+    btn.className = "btn small copy-btn";
+    btn.textContent = "复制";
+    btn.onclick = () => {
+      copyText(codeBlockText(block)).then(() => {
+        btn.textContent = "已复制";
+        btn.classList.add("copied");
+        setTimeout(() => { btn.textContent = "复制"; btn.classList.remove("copied"); }, 1600);
+      }).catch(() => toast("复制失败，请手动选择文本", true));
+    };
+    block.appendChild(btn);
+  });
+}
+
 function fmtCost(c) {
   const n = Number(c);
   if (!isFinite(n)) return "–";
@@ -818,6 +875,7 @@ function renderAgentView() {
       <span class="quality-bar"><span class="quality-track"><span class="quality-fill" style="width:${Math.min(100, Math.max(0, Number(x.m.quality) * 100 || 0))}%"></span></span></span>
       <span class="muted">${fmtCost(x.m.cost)}</span>
     </div>`).join("");
+  wireCopyButtons();
 }
 
 const VIEWS = {
@@ -858,6 +916,7 @@ document.addEventListener("click", e => {
   if (t.closest("[data-add-fallback]")) { addRoute("fallback"); return; }
 });
 
+wireCopyButtons();
 loadConfig().catch(() => {});
 checkHealth();
 setInterval(checkHealth, 15000);
