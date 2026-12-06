@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install xgo
+        run: go install github.com/goplus/xgo/cmd/xgo@v1.8.0
+      - name: Routes manifest check
+        run: python3 scripts/gen_routes.py --check
+      - name: Regenerate xgo output
+        run: |
+          for pkg in ./internal/core ./internal/protocol ./internal/httpapi ./internal/install ./cmd/xylem .; do
+            xgo build "$pkg"
+          done
+      - name: Generated code must be in sync
+        run: git diff --exit-code
+      - name: Build
+        run: go build ./...
+      - name: Test
+        run: go test ./...

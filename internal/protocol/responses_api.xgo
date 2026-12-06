@@ -1,6 +1,7 @@
-package main
+package protocol
 
 import (
+	"ai-gateway/internal/core"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -11,7 +12,7 @@ import (
 	"time"
 )
 
-// ---------- OpenAI Responses API（Codex CLI 使用）→ Chat Completions 桥接 ----------
+// ---------- OpenAI Responses API（Codex CLI 使用）→ core.Chat Completions 桥接 ----------
 
 type ResponsesRequest struct {
 	Model              string          `json:"model"`
@@ -76,32 +77,32 @@ func textOf(raw json.RawMessage) string {
 	return ""
 }
 
-// responsesToChatRequest 把 Responses 请求转换为内部 Chat 请求（保留 tools / 工具调用历史）。
-func responsesToChatRequest(req *ResponsesRequest) (*ChatRequest, error) {
-	out := &ChatRequest{
+// responsesToChatRequest 把 Responses 请求转换为内部 core.Chat 请求（保留 tools / 工具调用历史）。
+func responsesToChatRequest(req *ResponsesRequest) (*core.ChatRequest, error) {
+	out := &core.ChatRequest{
 		Model:       req.Model,
 		MaxTokens:   req.MaxOutputTokens,
 		Temperature: req.Temperature,
 		Source:      "responses",
 	}
 	if strings.TrimSpace(req.Instructions) != "" {
-		out.Messages = append(out.Messages, Message{Role: "system", Content: req.Instructions})
+		out.Messages = append(out.Messages, core.Message{Role: "system", Content: req.Instructions})
 	}
 
 	raw := strings.TrimSpace(string(req.Input))
 	if raw == "" {
-		return nil, &BadRequestError{"input is required"}
+		return nil, &core.BadRequestError{Message: "input is required"}
 	}
 	if strings.HasPrefix(raw, "\"") { // input 直接是字符串
 		var s string
 		if err := json.Unmarshal(req.Input, &s); err != nil {
-			return nil, &BadRequestError{"invalid input: " + err.Error()}
+			return nil, &core.BadRequestError{Message: "invalid input: " + err.Error()}
 		}
-		out.Messages = append(out.Messages, Message{Role: "user", Content: s})
+		out.Messages = append(out.Messages, core.Message{Role: "user", Content: s})
 	} else {
 		var items []responseInputItem
 		if err := json.Unmarshal(req.Input, &items); err != nil {
-			return nil, &BadRequestError{"invalid input: " + err.Error()}
+			return nil, &core.BadRequestError{Message: "invalid input: " + err.Error()}
 		}
 		for _, it := range items {
 			switch it.Type {
@@ -110,16 +111,16 @@ func responsesToChatRequest(req *ResponsesRequest) (*ChatRequest, error) {
 				if role == "" {
 					role = "user"
 				}
-				// Responses 的 developer 角色在 Chat 协议里对应 system
+				// Responses 的 developer 角色在 core.Chat 协议里对应 system
 				if role == "developer" {
 					role = "system"
 				}
-				out.Messages = append(out.Messages, Message{Role: role, Content: textOf(it.Content)})
+				out.Messages = append(out.Messages, core.Message{Role: role, Content: textOf(it.Content)})
 			case "function_call":
-				tc := ToolCall{
+				tc := core.ToolCall{
 					ID:   it.CallID,
 					Type: "function",
-					Function: ToolCallFunction{
+					Function: core.ToolCallFunction{
 						Name:      it.Name,
 						Arguments: it.Arguments,
 					},
@@ -131,10 +132,10 @@ func responsesToChatRequest(req *ResponsesRequest) (*ChatRequest, error) {
 				if n := len(out.Messages); n > 0 && out.Messages[n-1].Role == "assistant" {
 					out.Messages[n-1].ToolCalls = append(out.Messages[n-1].ToolCalls, tc)
 				} else {
-					out.Messages = append(out.Messages, Message{Role: "assistant", ToolCalls: []ToolCall{tc}})
+					out.Messages = append(out.Messages, core.Message{Role: "assistant", ToolCalls: []core.ToolCall{tc}})
 				}
 			case "function_call_output":
-				out.Messages = append(out.Messages, Message{
+				out.Messages = append(out.Messages, core.Message{
 					Role:       "tool",
 					ToolCallID: it.CallID,
 					Content:    textOf(it.Output),
@@ -145,7 +146,7 @@ func responsesToChatRequest(req *ResponsesRequest) (*ChatRequest, error) {
 		}
 	}
 	if len(out.Messages) == 0 {
-		return nil, &BadRequestError{"input has no messages"}
+		return nil, &core.BadRequestError{Message: "input has no messages"}
 	}
 
 	if len(req.Tools) > 0 {
@@ -191,7 +192,7 @@ func randHex(n int) string {
 }
 
 // buildResponseObject 生成 Responses API 的 response 对象。
-func buildResponseObject(resp *ChatResponse, model string, status string) map[string]any {
+func buildResponseObject(resp *core.ChatResponse, model string, status string) map[string]any {
 	id := resp.ID
 	if id == "" {
 		id = "resp_" + randHex(10)
@@ -200,7 +201,7 @@ func buildResponseObject(resp *ChatResponse, model string, status string) map[st
 	}
 	output := []map[string]any{}
 	var text string
-	var toolCalls []ToolCall
+	var toolCalls []core.ToolCall
 	if len(resp.Choices) > 0 {
 		text = resp.Choices[0].Message.Content
 		toolCalls = resp.Choices[0].Message.ToolCalls
@@ -252,8 +253,8 @@ func buildResponseObject(resp *ChatResponse, model string, status string) map[st
 	}
 }
 
-// writeResponsesSSE 把一次性 Chat 结果合成为 Responses 流式事件，供 Codex 消费。
-func writeResponsesSSE(w http.ResponseWriter, resp *ChatResponse, model string) {
+// writeResponsesSSE 把一次性 core.Chat 结果合成为 Responses 流式事件，供 Codex 消费。
+func writeResponsesSSE(w http.ResponseWriter, resp *core.ChatResponse, model string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		return
@@ -342,30 +343,30 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal(body, req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		b, _ := json.Marshal(map[string]any{"error": GatewayError{Code: "bad_request", Message: "invalid json: " + err.Error()}})
+		b, _ := json.Marshal(core.ErrorBody("bad_request", "invalid json: " + err.Error()))
 		w.Write(b)
 		return
 	}
 	chatReq, err := responsesToChatRequest(req)
 	if err != nil {
-		code := errStatus(err)
+		code := core.ErrStatus(err)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
-		b, _ := json.Marshal(map[string]any{"error": GatewayError{Code: "bad_request", Message: err.Error()}})
+		b, _ := json.Marshal(core.ErrorBody("bad_request", err.Error()))
 		w.Write(b)
 		return
 	}
-	chatReq.Headers = extractAuthHeaders(r)
-	client, _ := DetectClient(r)
+	chatReq.Headers = core.ExtractAuthHeaders(r)
+	client, _ := core.DetectClient(r)
 	chatReq.Client = client
 
 	start := time.Now()
-	resp, err := handleChatInner(chatReq)
-	RecordRequest(chatReq, resp, err, time.Since(start))
+	resp, err := core.HandleChatInner(chatReq)
+	core.RecordRequest(chatReq, resp, err, time.Since(start))
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(errStatus(err))
-		b, _ := json.Marshal(map[string]any{"error": GatewayError{Code: "gateway_error", Message: err.Error()}})
+		w.WriteHeader(core.ErrStatus(err))
+		b, _ := json.Marshal(core.ErrorBody("gateway_error", err.Error()))
 		w.Write(b)
 		return
 	}

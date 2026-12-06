@@ -1,0 +1,20 @@
+{
+  "_comment": "路由清单：yap 要求 .yap 位于应用根目录且文件名即路由，故根目录文件全部由本清单生成。params 对应 this.Context.Param(name)，按顺序传给 handler。",
+  "routes": [
+    { "file": "get_health.yap", "handler": "Health", "desc": "GET /health" },
+    { "file": "get_v1_models.yap", "handler": "ListModels", "desc": "GET /v1/models" },
+    { "file": "post_v1_chat_completions.yap", "handler": "ChatCompletions", "desc": "POST /v1/chat/completions" },
+    { "file": "post_v1_messages.yap", "handler": "Messages", "desc": "POST /v1/messages" },
+    { "file": "post_v1_responses.yap", "handler": "Responses", "desc": "POST /v1/responses" },
+    { "file": "get_api_config.yap", "handler": "GetConfig", "desc": "GET /api/config" },
+    { "file": "put_api_config.yap", "handler": "SaveConfig", "desc": "PUT /api/config" },
+    { "file": "get_api_providers.yap", "handler": "ListProviders", "desc": "GET /api/providers" },
+    { "file": "post_api_providers.yap", "handler": "AddProvider", "desc": "POST /api/providers" },
+    { "file": "delete_api_providers_#name.yap", "handler": "DeleteProvider", "params": ["name"], "desc": "DELETE /api/providers/:name" },
+    { "file": "post_api_models.yap", "handler": "AddModel", "desc": "POST /api/models" },
+    { "file": "delete_api_models_#provider_#name.yap", "handler": "DeleteModel", "params": ["provider", "name"], "desc": "DELETE /api/models/:provider/:name" },
+    { "file": "get_api_stats.yap", "handler": "Stats", "desc": "GET /api/stats" },
+    { "file": "get_install.yap", "handler": "InstallScript", "desc": "GET /install" },
+    { "file": "get_download_xylem.yap", "handler": "DownloadCLI", "desc": "GET /download/xylem" }
+  ]
+}

@@ -1,6 +1,7 @@
-package main
+package protocol
 
 import (
+	"ai-gateway/internal/core"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -63,18 +64,18 @@ func TestResponsesToChatRequest(t *testing.T) {
 }
 
 func TestResponsesSSEEmitsToolCalls(t *testing.T) {
-	resp := &ChatResponse{
+	resp := &core.ChatResponse{
 		Model: "m",
-		Choices: []ChatChoice{{
-			Message: Message{
+		Choices: []core.ChatChoice{{
+			Message: core.Message{
 				Role: "assistant",
-				ToolCalls: []ToolCall{{
+				ToolCalls: []core.ToolCall{{
 					ID:       "call_9",
-					Function: ToolCallFunction{Name: "shell", Arguments: `{"command":"ls"}`},
+					Function: core.ToolCallFunction{Name: "shell", Arguments: `{"command":"ls"}`},
 				}},
 			},
 		}},
-		Usage: Usage{PromptTokens: 3, CompletionTokens: 4},
+		Usage: core.Usage{PromptTokens: 3, CompletionTokens: 4},
 	}
 	rec := httptest.NewRecorder()
 	writeResponsesSSE(rec, resp, "xylem-v1")
@@ -97,13 +98,13 @@ func TestResponsesSSEEmitsToolCalls(t *testing.T) {
 }
 
 func TestResponsesNonStreamShape(t *testing.T) {
-	resp := &ChatResponse{
+	resp := &core.ChatResponse{
 		ID:    "chatcmpl-abc",
 		Model: "m",
-		Choices: []ChatChoice{{
-			Message: Message{Role: "assistant", Content: "收到"},
+		Choices: []core.ChatChoice{{
+			Message: core.Message{Role: "assistant", Content: "收到"},
 		}},
-		Usage: Usage{PromptTokens: 5, CompletionTokens: 2},
+		Usage: core.Usage{PromptTokens: 5, CompletionTokens: 2},
 	}
 	obj := buildResponseObject(resp, "xylem-v1", "completed")
 	if !strings.HasPrefix(obj["id"].(string), "resp_") {

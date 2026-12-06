@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"context"
@@ -16,7 +16,7 @@ func InitRegistry(reg *ModelRegistry) {
 	registry = reg
 }
 
-func currentRegistry() *ModelRegistry {
+func CurrentRegistry() *ModelRegistry {
 	if registry == nil {
 		reg, err := LoadRegistry(DefaultRegistryPath())
 		if err != nil {
@@ -32,7 +32,7 @@ func Health() map[string]string {
 }
 
 func ListModels() ([]ModelView, error) {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return nil, errors.New("model registry is not configured")
 	}
@@ -69,18 +69,18 @@ func ListModels() ([]ModelView, error) {
 
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {
 	start := time.Now()
-	resp, err := handleChatInner(req)
+	resp, err := HandleChatInner(req)
 	RecordRequest(req, resp, err, time.Since(start))
 	return resp, err
 }
 
-func handleChatInner(req *ChatRequest) (*ChatResponse, error) {
-	reg := currentRegistry()
+func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
+	reg := CurrentRegistry()
 	if reg == nil {
 		return nil, errors.New("model registry is not configured")
 	}
 	if req == nil || len(req.Messages) == 0 {
-		return nil, &BadRequestError{"messages is required"}
+		return nil, &BadRequestError{Message: "messages is required"}
 	}
 	return reg.HandleWithFallback(req)
 }
@@ -204,6 +204,11 @@ type GatewayError struct {
 	Message string `json:"message"`
 }
 
+// ErrorBody 构造统一的错误响应体（供协议层复用，避免跨包复合字面量）。
+func ErrorBody(code, message string) map[string]any {
+	return map[string]any{"error": GatewayError{Code: code, Message: message}}
+}
+
 func ErrorResponse(err error) map[string]any {
 	code := "gateway_error"
 	var nf *NotFoundError
@@ -217,7 +222,7 @@ func ErrorResponse(err error) map[string]any {
 	return map[string]any{"error": GatewayError{Code: code, Message: err.Error()}}
 }
 
-func errStatus(err error) int {
+func ErrStatus(err error) int {
 	var nf *NotFoundError
 	if errors.As(err, &nf) {
 		return http.StatusNotFound
@@ -239,7 +244,7 @@ type NotFoundError struct{ Message string }
 
 func (e *NotFoundError) Error() string { return e.Message }
 
-func badRequest(err error) map[string]any {
+func BadRequest(err error) map[string]any {
 	return map[string]any{"error": GatewayError{Code: "bad_request", Message: err.Error()}}
 }
 
@@ -248,7 +253,7 @@ func Unauthorized() map[string]any {
 	return map[string]any{"error": GatewayError{Code: "unauthorized", Message: "invalid api key"}}
 }
 
-func decodeBody(r *http.Request, v any) error {
+func DecodeBody(r *http.Request, v any) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 	if err != nil {
 		return err
@@ -263,9 +268,9 @@ var authHeaders = []string{
 	"X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id",
 }
 
-// extractAuthHeaders 从入站请求提取鉴权/版本头，供透传给上游。
+// ExtractAuthHeaders 从入站请求提取鉴权/版本头，供透传给上游。
 // 白名单方式：只透传 agent 客户端需要的头，不透传 Cookie 等敏感无关头。
-func extractAuthHeaders(r *http.Request) map[string]string {
+func ExtractAuthHeaders(r *http.Request) map[string]string {
 	if r == nil {
 		return nil
 	}
@@ -285,7 +290,7 @@ func extractAuthHeaders(r *http.Request) map[string]string {
 // 未配置平台 key 时不鉴权（兼容本地开发）；配置后支持
 // Authorization: Bearer <key> 与 X-Api-Key: <key> 两种写法。
 func Authorize(r *http.Request) bool {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	key := reg.PlatformKey
 	if key == "" {
 		return true

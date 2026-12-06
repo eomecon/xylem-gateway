@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"bytes"
@@ -364,7 +364,7 @@ func upstreamError(resp *http.Response) error {
 	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg}
 }
 
-// applyHeaders 把调用方透传的请求头应用到出站请求（白名单已在 extractAuthHeaders 过滤）。
+// applyHeaders 把调用方透传的请求头应用到出站请求（白名单已在 ExtractAuthHeaders 过滤）。
 func applyHeaders(req *http.Request, headers map[string]string) {
 	for k, v := range headers {
 		req.Header.Set(k, v)

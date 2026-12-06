@@ -3,8 +3,8 @@
 package main
 
 import (
+	"ai-gateway/internal/httpapi"
 	"github.com/goplus/yap"
-	"io"
 )
 
 const _ = true
@@ -97,24 +97,11 @@ func (this *AppV2) Main() {
 	_xgo_obj14 := &put_api_config{AppV2: this}
 	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14)
 }
-//line delete_api_models_#provider_#name.yap:1
+//line delete_api_models_#provider_#name.yap:5
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line delete_api_models_#provider_#name.yap:1:1
-	provider := this.Context.Param("provider")
-//line delete_api_models_#provider_#name.yap:2:1
-	model := this.Context.Param("name")
-//line delete_api_models_#provider_#name.yap:3:1
-	err := DeleteModel(provider, model)
-//line delete_api_models_#provider_#name.yap:4:1
-	if err != nil {
 //line delete_api_models_#provider_#name.yap:5:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line delete_api_models_#provider_#name.yap:6:1
-		return
-	}
-//line delete_api_models_#provider_#name.yap:8:1
-	this.Context.JSON(200, map[string]string{"ok": "model deleted"})
+	httpapi.DeleteModel(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("provider"), this.Context.Param("name"))
 }
 func (this *delete_api_models_provider_name) Classfname() string {
 	return "delete_api_models_#provider_#name"
@@ -123,22 +110,11 @@ func (this *delete_api_models_provider_name) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line delete_api_providers_#name.yap:1
+//line delete_api_providers_#name.yap:5
 func (this *delete_api_providers_name) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line delete_api_providers_#name.yap:1:1
-	name := this.Context.Param("name")
-//line delete_api_providers_#name.yap:2:1
-	err := DeleteProvider(name)
-//line delete_api_providers_#name.yap:3:1
-	if err != nil {
-//line delete_api_providers_#name.yap:4:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
 //line delete_api_providers_#name.yap:5:1
-		return
-	}
-//line delete_api_providers_#name.yap:7:1
-	this.Context.JSON(200, map[string]string{"ok": "provider deleted"})
+	httpapi.DeleteProvider(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
 }
 func (this *delete_api_providers_name) Classfname() string {
 	return "delete_api_providers_#name"
@@ -147,20 +123,11 @@ func (this *delete_api_providers_name) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_api_config.yap:1
+//line get_api_config.yap:5
 func (this *get_api_config) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_api_config.yap:1:1
-	body, err := GetConfig()
-//line get_api_config.yap:2:1
-	if err != nil {
-//line get_api_config.yap:3:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line get_api_config.yap:4:1
-		return
-	}
-//line get_api_config.yap:6:1
-	this.Context.DATA(200, "application/json", body)
+//line get_api_config.yap:5:1
+	httpapi.GetConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_config) Classfname() string {
 	return "get_api_config"
@@ -169,20 +136,11 @@ func (this *get_api_config) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_api_providers.yap:1
+//line get_api_providers.yap:5
 func (this *get_api_providers) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_api_providers.yap:1:1
-	views, err := ListProviders()
-//line get_api_providers.yap:2:1
-	if err != nil {
-//line get_api_providers.yap:3:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line get_api_providers.yap:4:1
-		return
-	}
-//line get_api_providers.yap:6:1
-	this.Context.JSON(200, views)
+//line get_api_providers.yap:5:1
+	httpapi.ListProviders(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_providers) Classfname() string {
 	return "get_api_providers"
@@ -191,11 +149,11 @@ func (this *get_api_providers) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_api_stats.yap:1
+//line get_api_stats.yap:5
 func (this *get_api_stats) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_api_stats.yap:1:1
-	this.Context.JSON(200, GetStats())
+//line get_api_stats.yap:5:1
+	httpapi.Stats(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_stats) Classfname() string {
 	return "get_api_stats"
@@ -204,11 +162,11 @@ func (this *get_api_stats) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_download_xylem.yap:1
+//line get_download_xylem.yap:5
 func (this *get_download_xylem) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_download_xylem.yap:1:1
-	HandleDownloadCLI(this.Context.ResponseWriter, this.Context.Request)
+//line get_download_xylem.yap:5:1
+	httpapi.DownloadCLI(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_download_xylem) Classfname() string {
 	return "get_download_xylem"
@@ -217,11 +175,11 @@ func (this *get_download_xylem) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_health.yap:1
+//line get_health.yap:5
 func (this *get_health) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_health.yap:1:1
-	this.Context.JSON(200, Health())
+//line get_health.yap:5:1
+	httpapi.Health(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_health) Classfname() string {
 	return "get_health"
@@ -230,11 +188,11 @@ func (this *get_health) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_install.yap:1
+//line get_install.yap:5
 func (this *get_install) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_install.yap:1:1
-	HandleInstallScript(this.Context.ResponseWriter, this.Context.Request)
+//line get_install.yap:5:1
+	httpapi.InstallScript(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_install) Classfname() string {
 	return "get_install"
@@ -243,20 +201,11 @@ func (this *get_install) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_v1_models.yap:1
+//line get_v1_models.yap:5
 func (this *get_v1_models) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_v1_models.yap:1:1
-	resp, err := ListModels()
-//line get_v1_models.yap:2:1
-	if err != nil {
-//line get_v1_models.yap:3:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line get_v1_models.yap:4:1
-		return
-	}
-//line get_v1_models.yap:6:1
-	this.Context.JSON(200, resp)
+//line get_v1_models.yap:5:1
+	httpapi.ListModels(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_v1_models) Classfname() string {
 	return "get_v1_models"
@@ -265,31 +214,11 @@ func (this *get_v1_models) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_api_models.yap:1
+//line post_api_models.yap:5
 func (this *post_api_models) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_api_models.yap:1:1
-	req := &modelAddRequest{}
-//line post_api_models.yap:2:1
-	if
-//line post_api_models.yap:2:1
-	err := decodeBody(this.Context.Request, req); err != nil {
-//line post_api_models.yap:3:1
-		this.Context.JSON(400, badRequest(err))
-//line post_api_models.yap:4:1
-		return
-	}
-//line post_api_models.yap:6:1
-	err := AddModel(*req)
-//line post_api_models.yap:7:1
-	if err != nil {
-//line post_api_models.yap:8:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line post_api_models.yap:9:1
-		return
-	}
-//line post_api_models.yap:11:1
-	this.Context.JSON(200, map[string]string{"ok": "model added"})
+//line post_api_models.yap:5:1
+	httpapi.AddModel(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_api_models) Classfname() string {
 	return "post_api_models"
@@ -298,31 +227,11 @@ func (this *post_api_models) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_api_providers.yap:1
+//line post_api_providers.yap:5
 func (this *post_api_providers) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_api_providers.yap:1:1
-	p := &ProviderConfig{}
-//line post_api_providers.yap:2:1
-	if
-//line post_api_providers.yap:2:1
-	err := decodeBody(this.Context.Request, p); err != nil {
-//line post_api_providers.yap:3:1
-		this.Context.JSON(400, badRequest(err))
-//line post_api_providers.yap:4:1
-		return
-	}
-//line post_api_providers.yap:6:1
-	err := AddProvider(*p)
-//line post_api_providers.yap:7:1
-	if err != nil {
-//line post_api_providers.yap:8:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line post_api_providers.yap:9:1
-		return
-	}
-//line post_api_providers.yap:11:1
-	this.Context.JSON(200, map[string]string{"ok": "provider created"})
+//line post_api_providers.yap:5:1
+	httpapi.AddProvider(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_api_providers) Classfname() string {
 	return "post_api_providers"
@@ -331,50 +240,11 @@ func (this *post_api_providers) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_v1_chat_completions.yap:1
+//line post_v1_chat_completions.yap:5
 func (this *post_v1_chat_completions) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_v1_chat_completions.yap:1:1
-	client, _ := DetectClient(this.Context.Request)
-//line post_v1_chat_completions.yap:2:1
-	if !Authorize(this.Context.Request) {
-//line post_v1_chat_completions.yap:3:1
-		RecordRejected("openai", client, "", "invalid api key")
-//line post_v1_chat_completions.yap:4:1
-		this.Context.JSON(401, Unauthorized())
 //line post_v1_chat_completions.yap:5:1
-		return
-	}
-//line post_v1_chat_completions.yap:7:1
-	req := &ChatRequest{}
-//line post_v1_chat_completions.yap:8:1
-	if
-//line post_v1_chat_completions.yap:8:1
-	err := decodeBody(this.Context.Request, req); err != nil {
-//line post_v1_chat_completions.yap:9:1
-		RecordRejected("openai", client, "", "invalid request body: "+err.Error())
-//line post_v1_chat_completions.yap:10:1
-		this.Context.JSON(400, badRequest(err))
-//line post_v1_chat_completions.yap:11:1
-		return
-	}
-//line post_v1_chat_completions.yap:13:1
-	req.Source = "openai"
-//line post_v1_chat_completions.yap:14:1
-	req.Client = client
-//line post_v1_chat_completions.yap:15:1
-	req.Headers = extractAuthHeaders(this.Context.Request)
-//line post_v1_chat_completions.yap:16:1
-	resp, err := HandleChat(req)
-//line post_v1_chat_completions.yap:17:1
-	if err != nil {
-//line post_v1_chat_completions.yap:18:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line post_v1_chat_completions.yap:19:1
-		return
-	}
-//line post_v1_chat_completions.yap:21:1
-	this.Context.JSON(200, resp)
+	httpapi.ChatCompletions(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_chat_completions) Classfname() string {
 	return "post_v1_chat_completions"
@@ -383,61 +253,11 @@ func (this *post_v1_chat_completions) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_v1_messages.yap:1
+//line post_v1_messages.yap:5
 func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_v1_messages.yap:1:1
-	client, _ := DetectClient(this.Context.Request)
-//line post_v1_messages.yap:2:1
-	if !Authorize(this.Context.Request) {
-//line post_v1_messages.yap:3:1
-		RecordRejected("anthropic", client, "", "invalid api key or auth token")
-//line post_v1_messages.yap:4:1
-		this.Context.JSON(401, anthropicUnauthorized())
 //line post_v1_messages.yap:5:1
-		return
-	}
-//line post_v1_messages.yap:7:1
-	req := &AnthropicIncomingRequest{}
-//line post_v1_messages.yap:8:1
-	if
-//line post_v1_messages.yap:8:1
-	err := decodeBody(this.Context.Request, req); err != nil {
-//line post_v1_messages.yap:9:1
-		RecordRejected("anthropic", client, "", "invalid request body: "+err.Error())
-//line post_v1_messages.yap:10:1
-		this.Context.JSON(400, anthropicError(err))
-//line post_v1_messages.yap:11:1
-		return
-	}
-//line post_v1_messages.yap:13:1
-	chat, err := toChatRequest(req)
-//line post_v1_messages.yap:14:1
-	if err != nil {
-//line post_v1_messages.yap:15:1
-		RecordRejected("anthropic", client, req.Model, err.Error())
-//line post_v1_messages.yap:16:1
-		this.Context.JSON(errStatus(err), anthropicError(err))
-//line post_v1_messages.yap:17:1
-		return
-	}
-//line post_v1_messages.yap:19:1
-	chat.Source = "anthropic"
-//line post_v1_messages.yap:20:1
-	chat.Client = client
-//line post_v1_messages.yap:21:1
-	chat.Headers = extractAuthHeaders(this.Context.Request)
-//line post_v1_messages.yap:22:1
-	resp, err := HandleChat(chat)
-//line post_v1_messages.yap:23:1
-	if err != nil {
-//line post_v1_messages.yap:24:1
-		this.Context.JSON(errStatus(err), anthropicError(err))
-//line post_v1_messages.yap:25:1
-		return
-	}
-//line post_v1_messages.yap:27:1
-	this.Context.JSON(200, toAnthropicResponse(resp))
+	httpapi.Messages(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_messages) Classfname() string {
 	return "post_v1_messages"
@@ -446,22 +266,11 @@ func (this *post_v1_messages) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_v1_responses.yap:1
+//line post_v1_responses.yap:5
 func (this *post_v1_responses) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_v1_responses.yap:1:1
-	client, _ := DetectClient(this.Context.Request)
-//line post_v1_responses.yap:2:1
-	if !Authorize(this.Context.Request) {
-//line post_v1_responses.yap:3:1
-		RecordRejected("responses", client, "", "invalid api key")
-//line post_v1_responses.yap:4:1
-		this.Context.JSON(401, Unauthorized())
 //line post_v1_responses.yap:5:1
-		return
-	}
-//line post_v1_responses.yap:7:1
-	HandleResponses(this.Context.ResponseWriter, this.Context.Request)
+	httpapi.Responses(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_responses) Classfname() string {
 	return "post_v1_responses"
@@ -470,29 +279,11 @@ func (this *post_v1_responses) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line put_api_config.yap:3
+//line put_api_config.yap:5
 func (this *put_api_config) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line put_api_config.yap:3:1
-	body, err := io.ReadAll(this.Context.Request.Body)
-//line put_api_config.yap:4:1
-	if err != nil {
 //line put_api_config.yap:5:1
-		this.Context.JSON(400, badRequest(err))
-//line put_api_config.yap:6:1
-		return
-	}
-//line put_api_config.yap:8:1
-	err = SaveConfig(body)
-//line put_api_config.yap:9:1
-	if err != nil {
-//line put_api_config.yap:10:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
-//line put_api_config.yap:11:1
-		return
-	}
-//line put_api_config.yap:13:1
-	this.Context.JSON(200, map[string]string{"ok": "config saved"})
+	httpapi.SaveConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *put_api_config) Classfname() string {
 	return "put_api_config"

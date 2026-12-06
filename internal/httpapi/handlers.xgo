@@ -1,0 +1,201 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+
+	"ai-gateway/internal/core"
+	"ai-gateway/internal/install"
+	"ai-gateway/internal/protocol"
+)
+
+// JSON 统一 JSON 输出。
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeRawJSON(w http.ResponseWriter, status int, body []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+// Health GET /health
+func Health(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, core.Health())
+}
+
+// ListModels GET /v1/models
+func ListModels(w http.ResponseWriter, r *http.Request) {
+	resp, err := core.ListModels()
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, resp)
+}
+
+// ChatCompletions POST /v1/chat/completions
+func ChatCompletions(w http.ResponseWriter, r *http.Request) {
+	client, _ := core.DetectClient(r)
+	if !core.Authorize(r) {
+		core.RecordRejected("openai", client, "", "invalid api key")
+		writeJSON(w, 401, core.Unauthorized())
+		return
+	}
+	req := &core.ChatRequest{}
+	if err := core.DecodeBody(r, req); err != nil {
+		core.RecordRejected("openai", client, "", "invalid request body: "+err.Error())
+		writeJSON(w, 400, core.BadRequest(err))
+		return
+	}
+	req.Source = "openai"
+	req.Client = client
+	req.Headers = core.ExtractAuthHeaders(r)
+	resp, err := core.HandleChat(req)
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, resp)
+}
+
+// Messages POST /v1/messages（Anthropic 协议入口）
+func Messages(w http.ResponseWriter, r *http.Request) {
+	client, _ := core.DetectClient(r)
+	if !core.Authorize(r) {
+		core.RecordRejected("anthropic", client, "", "invalid api key or auth token")
+		writeJSON(w, 401, protocol.AnthropicUnauthorized())
+		return
+	}
+	req := &protocol.AnthropicIncomingRequest{}
+	if err := core.DecodeBody(r, req); err != nil {
+		core.RecordRejected("anthropic", client, "", "invalid request body: "+err.Error())
+		writeJSON(w, 400, protocol.AnthropicError(err))
+		return
+	}
+	chat, err := protocol.ToChatRequest(req)
+	if err != nil {
+		core.RecordRejected("anthropic", client, req.Model, err.Error())
+		writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
+		return
+	}
+	chat.Source = "anthropic"
+	chat.Client = client
+	chat.Headers = core.ExtractAuthHeaders(r)
+	resp, err := core.HandleChat(chat)
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
+		return
+	}
+	writeJSON(w, 200, protocol.ToAnthropicResponse(resp))
+}
+
+// Responses POST /v1/responses（OpenAI Responses 协议入口）
+func Responses(w http.ResponseWriter, r *http.Request) {
+	client, _ := core.DetectClient(r)
+	if !core.Authorize(r) {
+		core.RecordRejected("responses", client, "", "invalid api key")
+		writeJSON(w, 401, core.Unauthorized())
+		return
+	}
+	protocol.HandleResponses(w, r)
+}
+
+// GetConfig GET /api/config
+func GetConfig(w http.ResponseWriter, r *http.Request) {
+	body, err := core.GetConfig()
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeRawJSON(w, 200, body)
+}
+
+// SaveConfig PUT /api/config
+func SaveConfig(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, 400, core.BadRequest(err))
+		return
+	}
+	if err := core.SaveConfig(body); err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "config saved"})
+}
+
+// ListProviders GET /api/providers
+func ListProviders(w http.ResponseWriter, r *http.Request) {
+	views, err := core.ListProviders()
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, views)
+}
+
+// AddProvider POST /api/providers
+func AddProvider(w http.ResponseWriter, r *http.Request) {
+	p := &core.ProviderConfig{}
+	if err := core.DecodeBody(r, p); err != nil {
+		writeJSON(w, 400, core.BadRequest(err))
+		return
+	}
+	if err := core.AddProvider(*p); err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "provider created"})
+}
+
+// DeleteProvider DELETE /api/providers/:name
+func DeleteProvider(w http.ResponseWriter, r *http.Request, name string) {
+	if err := core.DeleteProvider(name); err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "provider deleted"})
+}
+
+// AddModel POST /api/models
+func AddModel(w http.ResponseWriter, r *http.Request) {
+	req := &core.ModelAddRequest{}
+	if err := core.DecodeBody(r, req); err != nil {
+		writeJSON(w, 400, core.BadRequest(err))
+		return
+	}
+	if err := core.AddModel(*req); err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "model added"})
+}
+
+// DeleteModel DELETE /api/models/:provider/:name
+func DeleteModel(w http.ResponseWriter, r *http.Request, provider, name string) {
+	if err := core.DeleteModel(provider, name); err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "model deleted"})
+}
+
+// Stats GET /api/stats
+func Stats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, core.GetStats())
+}
+
+// InstallScript GET /install
+func InstallScript(w http.ResponseWriter, r *http.Request) {
+	install.HandleInstallScript(w, r)
+}
+
+// DownloadCLI GET /download/xylem
+func DownloadCLI(w http.ResponseWriter, r *http.Request) {
+	install.HandleDownloadCLI(w, r)
+}

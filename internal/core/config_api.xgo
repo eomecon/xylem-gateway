@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"encoding/json"
@@ -87,7 +87,7 @@ func (r *ModelRegistry) refresh() {
 }
 
 func GetConfig() ([]byte, error) {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return nil, errors.New("model registry is not configured")
 	}
@@ -102,7 +102,7 @@ func GetConfig() ([]byte, error) {
 }
 
 func SaveConfig(body []byte) error {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return errors.New("model registry is not configured")
 	}
@@ -176,7 +176,7 @@ func configToFile(reg *ModelRegistry) configFile {
 }
 
 func ListProviders() ([]ProviderView, error) {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return nil, errors.New("model registry is not configured")
 	}
@@ -213,17 +213,17 @@ func ListProviders() ([]ProviderView, error) {
 }
 
 func AddProvider(p ProviderConfig) error {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return errors.New("model registry is not configured")
 	}
 	if p.Name == "" {
-		return &BadRequestError{"provider name is required"}
+		return &BadRequestError{Message: "provider name is required"}
 	}
 	cf := reg.fileConfig()
 	for _, existing := range cf.Providers {
 		if existing.Name == p.Name {
-			return &BadRequestError{"provider already exists: " + p.Name}
+			return &BadRequestError{Message: "provider already exists: " + p.Name}
 		}
 	}
 	cf.Providers = append(cf.Providers, p)
@@ -231,7 +231,7 @@ func AddProvider(p ProviderConfig) error {
 }
 
 func DeleteProvider(name string) error {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return errors.New("model registry is not configured")
 	}
@@ -252,13 +252,13 @@ func DeleteProvider(name string) error {
 	return reg.fileSave(cf)
 }
 
-type modelAddRequest struct {
+type ModelAddRequest struct {
 	Provider string      `json:"provider"`
 	Model    ModelConfig `json:"model"`
 }
 
-func AddModel(req modelAddRequest) error {
-	reg := currentRegistry()
+func AddModel(req ModelAddRequest) error {
+	reg := CurrentRegistry()
 	if reg == nil {
 		return errors.New("model registry is not configured")
 	}
@@ -278,7 +278,7 @@ func AddModel(req modelAddRequest) error {
 }
 
 func DeleteModel(provider, model string) error {
-	reg := currentRegistry()
+	reg := CurrentRegistry()
 	if reg == nil {
 		return errors.New("model registry is not configured")
 	}

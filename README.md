@@ -19,6 +19,23 @@ xylem status     # 网关状态 / 可用模型 / 各 Agent 当前配置
 xylem setup --agent codex --model auto        # 非交互写入（--dry-run 预览）
 ```
 
+
+## 代码分层（纯血 XGo）
+
+```
+根目录 *.yap          接口层：yap 文件名即路由（全部由 routes/routes.json 生成，勿手改）
+internal/httpapi/     HTTP 适配层：每个路由一个 net/http handler
+internal/protocol/    协议层：Anthropic / OpenAI Responses ↔ 内部 Chat 转换
+internal/core/        领域层：厂商注册表、路由选择、上游客户端、统计、配置读写
+internal/install/     分发层：安装脚本与 CLI 二进制下载
+cmd/xylem/            CLI（bubbletea TUI，纯 .xgo）
+```
+
+- 实现代码全部是 `.xgo`；仅保留 `xgo_autogen.go`（编译器生成，勿手改）与 `*_test.go`
+- 改完 `.xgo` 需跑一次 `xgo build <pkg>` 重新生成对应的 `xgo_autogen.go`
+- 路由统一管理：只改 `routes/routes.json`，再执行 `python3 scripts/gen_routes.py`
+  （yap 要求 `.yap` 位于应用根目录、且不支持子目录/软链，已实测）
+
 ## 运行网关
 
 ```bash

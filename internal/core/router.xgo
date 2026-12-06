@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"errors"
@@ -80,7 +80,7 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	}
 	if len(candidates) == 0 {
 		if req.Model != "" && req.Model != "auto" {
-			return nil, &BadRequestError{"requested model is not available: " + req.Model}
+			return nil, &BadRequestError{Message: "requested model is not available: " + req.Model}
 		}
 		return nil, errors.New("no available models configured")
 	}

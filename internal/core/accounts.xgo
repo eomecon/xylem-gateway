@@ -1,4 +1,4 @@
-package main
+package core
 
 // 账号级路由：同一厂商接入多个账号（多组 key）时的选择与故障转移。
 

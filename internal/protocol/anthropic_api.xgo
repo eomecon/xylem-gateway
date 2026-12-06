@@ -1,10 +1,11 @@
-package main
+package protocol
 
 // 对外 Anthropic 兼容协议层：客户端以 Anthropic Messages API 格式调用
-// POST /v1/messages，网关转换为内部 ChatRequest 路由到厂商，响应再转回
+// POST /v1/messages，网关转换为内部 core.ChatRequest 路由到厂商，响应再转回
 // Anthropic 格式。客户端无需关心厂商实际协议。
 
 import (
+	"ai-gateway/internal/core"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -25,21 +26,21 @@ type AnthropicIncomingMessage struct {
 	Content json.RawMessage `json:"content"` // string 或 [{type,text},...]
 }
 
-// toChatRequest 把 Anthropic 格式请求标准化为内部 ChatRequest：
+// ToChatRequest 把 Anthropic 格式请求标准化为内部 core.ChatRequest：
 // system 字段折叠为一条 role=system 消息；content 兼容字符串与文本块数组。
-func toChatRequest(req *AnthropicIncomingRequest) (*ChatRequest, error) {
+func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 	if req == nil || len(req.Messages) == 0 {
-		return nil, &BadRequestError{"messages is required"}
+		return nil, &core.BadRequestError{Message: "messages is required"}
 	}
-	msgs := make([]Message, 0, len(req.Messages)+1)
+	msgs := make([]core.Message, 0, len(req.Messages)+1)
 	sys, err := anthropicText(req.System)
 	if err != nil {
-		return nil, &BadRequestError{"invalid system: " + err.Error()}
+		return nil, &core.BadRequestError{Message: "invalid system: " + err.Error()}
 	}
 	for _, m := range req.Messages {
 		content, err := anthropicText(m.Content)
 		if err != nil {
-			return nil, &BadRequestError{"invalid message content: " + err.Error()}
+			return nil, &core.BadRequestError{Message: "invalid message content: " + err.Error()}
 		}
 		// claude code 等客户端可能把 system 提示放在 messages 里；
 		// 折叠进顶层 system 文本，而不是报错（上游 Messages API 无 system role）。
@@ -51,14 +52,14 @@ func toChatRequest(req *AnthropicIncomingRequest) (*ChatRequest, error) {
 			continue
 		}
 		if m.Role != "user" && m.Role != "assistant" {
-			return nil, &BadRequestError{"invalid role: " + m.Role}
+			return nil, &core.BadRequestError{Message: "invalid role: " + m.Role}
 		}
-		msgs = append(msgs, Message{Role: m.Role, Content: content})
+		msgs = append(msgs, core.Message{Role: m.Role, Content: content})
 	}
 	if sys != "" {
-		msgs = append([]Message{{Role: "system", Content: sys}}, msgs...)
+		msgs = append([]core.Message{{Role: "system", Content: sys}}, msgs...)
 	}
-	return &ChatRequest{
+	return &core.ChatRequest{
 		Model:       req.Model,
 		Messages:    msgs,
 		MaxTokens:   req.MaxTokens,
@@ -76,7 +77,7 @@ func anthropicText(raw json.RawMessage) (string, error) {
 	if err := json.Unmarshal(raw, &s); err == nil {
 		return s, nil
 	}
-	var blocks []ContentBlock
+	var blocks []core.ContentBlock
 	if err := json.Unmarshal(raw, &blocks); err != nil {
 		return "", errors.New("expected string or text block array")
 	}
@@ -89,8 +90,8 @@ func anthropicText(raw json.RawMessage) (string, error) {
 	return sb.String(), nil
 }
 
-// toAnthropicResponse 把内部统一响应转换为 Anthropic Messages API 格式。
-func toAnthropicResponse(resp *ChatResponse) map[string]any {
+// ToAnthropicResponse 把内部统一响应转换为 Anthropic Messages API 格式。
+func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 	content := []map[string]any{}
 	stopReason := "end_turn"
 	if len(resp.Choices) > 0 {
@@ -126,17 +127,17 @@ func anthropicStopReason(finishReason string) string {
 	}
 }
 
-// anthropicUnauthorized 返回 Anthropic 风格的 401 响应体。
-func anthropicUnauthorized() map[string]any {
+// AnthropicUnauthorized 返回 Anthropic 风格的 401 响应体。
+func AnthropicUnauthorized() map[string]any {
 	return map[string]any{
 		"type":  "error",
 		"error": map[string]any{"type": "authentication_error", "message": "invalid api key"},
 	}
 }
 
-// anthropicError 按 Anthropic 错误格式输出。
-func anthropicError(err error) map[string]any {
-	var ue *UpstreamError
+// AnthropicError 按 Anthropic 错误格式输出。
+func AnthropicError(err error) map[string]any {
+	var ue *core.UpstreamError
 	if errors.As(err, &ue) {
 		return map[string]any{
 			"type":  "error",
@@ -144,7 +145,7 @@ func anthropicError(err error) map[string]any {
 		}
 	}
 	code := "invalid_request_error"
-	var nf *NotFoundError
+	var nf *core.NotFoundError
 	if errors.As(err, &nf) {
 		code = "not_found_error"
 	}
