@@ -1,0 +1,28 @@
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+      - dependencies
+  categories:
+    - title: 新增
+      labels:
+        - feature
+        - enhancement
+        - feat
+    - title: 修复
+      labels:
+        - bug
+        - fix
+    - title: 重构与构建
+      labels:
+        - refactor
+        - ci
+        - build
+        - chore
+    - title: 文档
+      labels:
+        - docs
+        - documentation
+    - title: 其他变更
+      labels:
+        - "*"

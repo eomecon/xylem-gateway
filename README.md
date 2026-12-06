@@ -61,6 +61,45 @@ go build -o xylem ./cmd/xylem
 git tag -a v0.1.1 -m "..." && git push origin v0.1.1
 ```
 
+
+## 发布与 Release Notes
+
+### 发布流程（本仓库）
+
+```bash
+# 1) 先把 CHANGELOG.md 的 [Unreleased] 整理到新版本号
+# 2) 提交
+git add -A && git commit -m "chore(release): vX.Y.Z"
+# 3) 打 tag 并推送（tag 触发 .github/workflows/release.yml）
+git tag -a vX.Y.Z -m "vX.Y.Z: <一句话主题>"
+git push origin main && git push origin vX.Y.Z
+# 4) 等 Actions 完成（4 平台 × 2 二进制 + checksums + Release 自动创建）
+gh run list --repo eomecon/xylem-gateway --limit 3
+gh release view vX.Y.Z --repo eomecon/xylem-gateway
+# 5) 补/改发布正文
+gh release edit vX.Y.Z --repo eomecon/xylem-gateway --notes-file /tmp/notes.md
+```
+
+版本号用 SemVer：修 bug → PATCH，新增能力 → MINOR，不兼容改动 → MAJOR。
+
+### Release Notes 怎么写
+
+结构固定为六段（模板见 `.github/RELEASE_NOTES_TEMPLATE.md`）：
+
+1. **亮点**：一句话说清这次最值得升级的理由（写结果，不写过程）
+2. **新增**：能力/端点/命令，带上入口（如 `POST /v1/responses`）
+3. **修复**：`问题现象 → 现在的行为`
+4. **破坏性变更**：必须写迁移方式；没有就删掉这段
+5. **升级**：可直接粘贴的命令
+6. **校验**：`checksums.txt` 用法
+
+写法要点：
+
+- 只写使用者关心的内容；重构、格式化、重命名不必出现
+- 每条以动词开头，能指向具体入口或文件
+- 自动生成的部分来自 PR 标题与标签，分类规则在 `.github/release.yml`
+  （label：feature / fix / refactor / docs）；没有 PR 时正文需要手写
+
 ## 配置
 
 - 网关配置：`~/.xylem/config.json`（0600；可用 `AI_GATEWAY_CONFIG` 覆盖），含厂商、模型、路由规则、平台 key
