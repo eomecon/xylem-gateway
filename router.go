@@ -17,7 +17,21 @@ type RouteDecision struct {
 func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	order := r.Routing.PreferenceOrder
+	candidates := r.collectCandidates(req, ctxLen, r.Routing.PreferenceOrder)
+	if len(candidates) == 0 {
+		// preference_order 为空、或配置的厂商已全部不存在时，按名称排序兜底，
+		// 避免厂商被替换后路由整体不可用。
+		candidates = r.collectCandidates(req, ctxLen, nil)
+	}
+	if len(candidates) == 0 {
+		return nil, errors.New("no available models configured")
+	}
+	return candidates, nil
+}
+
+// collectCandidates 按 order 收集路由候选；order 为空时按厂商名称排序。
+// 调用方需持有读锁。
+func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []string) []RouteDecision {
 	if len(order) == 0 {
 		names := make([]string, 0, len(r.Providers))
 		for name := range r.Providers {
@@ -46,10 +60,7 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 			})
 		}
 	}
-	if len(candidates) == 0 {
-		return nil, errors.New("no available models configured")
-	}
-	return candidates, nil
+	return candidates
 }
 
 func rankModels(p *ProviderConfig, ctxLen int) []ModelConfig {

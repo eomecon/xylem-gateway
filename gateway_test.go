@@ -611,6 +611,28 @@ func TestExtractAuthHeadersWhitelist(t *testing.T) {
 	}
 }
 
+func TestSelectFallsBackWhenPreferenceOrderStale(t *testing.T) {
+	reg, path := newTestRegistry(t)
+	cfg := `{
+  "providers": [
+    {"name": "real", "api_type": "openai", "base_url": "http://127.0.0.1:1", "timeout_ms": 1000,
+     "models": [{"name":"m1","display":"M1","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}
+  ],
+  "routing": {"preference_order": ["gone-a","gone-b"], "fallback_chain": ["gone-a"]}
+}`
+	if err := os.WriteFile(path, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg.refresh()
+	cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatalf("want fallback to existing providers, got error: %v", err)
+	}
+	if len(cands) != 1 || cands[0].Provider != "real" {
+		t.Fatalf("want real provider as fallback, got %+v", cands)
+	}
+}
+
 func TestProviderAPIKeyFallback(t *testing.T) {
 	var gotAuth, gotKey string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
