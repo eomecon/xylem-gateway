@@ -521,6 +521,9 @@
         <div class="card">
           <div class="card-title">安装 xylem CLI（推荐）</div>
           <div class="card-desc">一条命令把命令行工具装到 <span class="mono">~/.local/bin/xylem</span>，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。</div>
+          <div class="card-desc">从 GitHub Releases 安装（不需要网关在运行）：</div>
+          <div class="code-block" id="installGh">curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash</div>
+          <div class="card-desc">或从本网关直接分发（内网/离线可用）：</div>
           <div class="code-block" id="installCmd"></div>
           <div class="card-desc">安装完成后这样打开：</div>
           <div class="code-block"><span class="prompt">$</span> xylem            <span class="muted"># 交互式：选 Agent → 选模型 → 写入</span>
