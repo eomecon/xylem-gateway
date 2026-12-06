@@ -71,6 +71,20 @@ http_post() {
   curl -fsS --max-time 15 -X POST "$@"
 }
 
+tty_read_secret() {
+  # 隐藏输入; 无 /dev/tty 时返回空串
+  local prompt="$1" var="$2"
+  if [ -r /dev/tty ]; then
+    printf "%s" "$prompt"
+    stty -echo < /dev/tty
+    IFS= read -r "$var" < /dev/tty
+    stty echo < /dev/tty
+    printf "\n"
+  else
+    eval "$var=''"
+  fi
+}
+
 tty_read() {
   # 交互读取; 无 /dev/tty (CI/管道) 时返回空串
   local prompt="$1" var="$2"
@@ -150,6 +164,8 @@ if not isinstance(env, dict):
     env = {}
 data["env"] = env
 env["ANTHROPIC_BASE_URL"] = base
+if env.get("ANTHROPIC_API_KEY") == "":
+    del env["ANTHROPIC_API_KEY"]  # 空的 API_KEY 会让 claude 误判为未登录
 if tok:
     env["ANTHROPIC_AUTH_TOKEN"] = tok
 d = os.path.dirname(p)
@@ -218,9 +234,28 @@ setup_claude() {
   settings=$(claude_settings_path)
   cur_base=$(read_setting ANTHROPIC_BASE_URL)
 
-  # 4. 已指向当前网关: 不变更
+  # 4. 已指向当前网关: 地址不变更，但检查凭据
   if [ "$cur_base" = "$GATEWAY_URL" ]; then
-    ok "${settings} 已指向当前网关，无需修改"
+    ok "${settings} 已指向当前网关"
+    local cur_token cur_apikey
+    cur_token=$(read_setting ANTHROPIC_AUTH_TOKEN)
+    cur_apikey=$(read_setting ANTHROPIC_API_KEY)
+    if [ -z "$cur_token" ] && [ -z "$cur_apikey" ]; then
+      warn "但未配置 API Key（claude 会提示 Not logged in）"
+      if [ "$YES" -eq 0 ]; then
+        echo "    请输入厂商 API Key（如 opencode 的 key，网关会透传给上游），留空跳过:"
+        tty_read_secret "    API Key: " cur_token
+      fi
+      if [ -n "$cur_token" ]; then
+        if write_setting "$GATEWAY_URL" "$cur_token"; then
+          ok "已写入 ANTHROPIC_AUTH_TOKEN"
+        else
+          fail "写入 API Key 失败"
+        fi
+      fi
+    else
+      ok "已配置凭据"
+    fi
     if [ "$VERIFY" -eq 1 ]; then verify_claude; fi
     return 0
   fi
@@ -235,8 +270,20 @@ setup_claude() {
     fi
   fi
 
-  # 6. 写入 (token: 环境变量优先, 否则保留 settings 中已有值)
+  # 6. 凭据检查: 环境变量 > settings 已有值 > 交互输入
   local tok="${ANTHROPIC_AUTH_TOKEN:-}"
+  if [ -z "$tok" ]; then
+    tok=$(read_setting ANTHROPIC_AUTH_TOKEN)
+  fi
+  local has_apikey
+  has_apikey=$(read_setting ANTHROPIC_API_KEY)
+  if [ -z "$tok" ] && [ -z "$has_apikey" ] && [ "$YES" -eq 0 ]; then
+    warn "未检测到 API Key（claude 没有凭据会提示 Not logged in）"
+    echo "    请输入厂商 API Key（如 opencode 的 key，网关会透传给上游），留空跳过:"
+    tty_read_secret "    API Key: " tok
+  fi
+
+  # 7. 写入
   if ! write_setting "$GATEWAY_URL" "$tok"; then
     fail "写入 ${settings} 失败"
     return 1
@@ -244,8 +291,9 @@ setup_claude() {
   ok "已写入 ${settings}"
   echo "    ANTHROPIC_BASE_URL = ${GATEWAY_URL}"
 
-  if [ -z "$tok" ] && [ -z "$(read_setting ANTHROPIC_AUTH_TOKEN)" ]; then
-    warn "未配置 ANTHROPIC_AUTH_TOKEN: 在 settings.json 的 env 中补充（网关会透传给上游厂商）"
+  if [ -z "$tok" ] && [ -z "$has_apikey" ]; then
+    warn "未配置凭据: claude 会提示 Not logged in"
+    echo "    修复: 重新运行本脚本输入 API Key，或在 settings.json 的 env 中添加 ANTHROPIC_AUTH_TOKEN"
   fi
   echo "    模型: 见上方『当前可用模型』，claude 内用 /model 切换；新开终端后生效"
   echo
