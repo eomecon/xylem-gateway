@@ -10,19 +10,20 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
-- Adding a model can now pick from the provider's own `/models` list (`GET /api/providers/:name/models`), falling back to manual input
-- Request stats persist to `~/.xylem/stats.jsonl` (append-only JSON Lines): no reset on restart; older lines are trimmed beyond 5000 down to the latest 2000
+- Chinese/English UI: CLI output, web console and gateway logs support `zh` / `en`, following the system locale by default
+- `xylem lang [zh|en]` plus a global `--lang` override; the choice is stored as `language` in `~/.xylem/config.json`
+- Language switch moved to the sidebar footer; the console defaults to Chinese and suppresses the browser translate prompt
+- Adding a model can pick from the provider's own `/models` list (`GET /api/providers/:name/models`), falling back to manual input
+- Request stats persist to `~/.xylem/stats.jsonl`: no reset on restart, trimmed to the latest 2000 lines beyond 5000
 
 ### Changed
-- The config file is always written with a two-space indent for readable hand edits and diffs
-
-
-### Added
-- Chinese/English UI: CLI output, web console and command logs support `zh` / `en`, defaulting to the system locale
-- `xylem lang [zh|en]` plus a global `--lang` override; the choice is stored as `language` in `~/.xylem/config.json`
-- Language switch in the console header, persisted in localStorage and the config file
-
+- The config file is always written with a two-space indent for readable edits and diffs
+- "Save config" only appears on the routing page, marking unsaved changes
+- Bilingual README / CHANGELOG; docs split into docs/{guide,design,dev,en}
+- Source comments are English; removed unreferenced scripts, functions and message keys
 
 ## [0.2.0] - 2026-12-06
 

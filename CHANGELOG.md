@@ -9,19 +9,20 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### 新增
+- 中英双语：CLI 提示、控制台页面与网关日志支持 `zh` / `en`，默认跟随系统语言
+- `xylem lang [zh|en]` 与全局 `--lang` 覆盖；选择写入 `~/.xylem/config.json` 的 `language`
+- 控制台语言切换移到侧栏左下，前端默认中文并关闭浏览器自动翻译提示
 - 新增模型时可直接从厂商 `/models` 下拉选择（`GET /api/providers/:name/models`），取不到时仍可手动输入
-- 请求统计持久化到 `~/.xylem/stats.jsonl`（逐条追加）：重启不再清零，超过 5000 行自动截断到最近 2000 行
+- 请求统计持久化到 `~/.xylem/stats.jsonl`：重启不清零，超过 5000 行自动截断到最近 2000 行
 
 ### 变更
 - 配置文件写盘统一两空格缩进，方便手改与 diff
-
-
-### 新增
-- 中英双语：CLI 提示、控制台页面、命令日志均支持 `zh` / `en`，默认跟随系统语言
-- `xylem lang [zh|en]` 与全局 `--lang` 覆盖；选择写入 `~/.xylem/config.json` 的 `language`
-- 控制台右上角语言切换按钮，选择保存在 localStorage 与配置文件
-
+- 「保存配置」按钮只在路由页出现，改动后显示未保存标记
+- README / CHANGELOG 双语，文档按用途拆到 docs/{guide,design,dev,en}
+- 源码注释统一英文；清理未引用的脚本、函数与文案键
 
 ## [0.2.0] - 2026-12-06
 
