@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 路由网关 - 厂商管理</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #1a2230;
+    --panel-2: #232c3d;
+    --border: #2e384d;
+    --text: #e6ecf5;
+    --muted: #8b98ad;
+    --accent: #4f8cff;
+    --accent-2: #35c0a3;
+    --danger: #e55757;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .tabs { display: flex; gap: 8px; margin: 16px 24px 0; }
+  .tab {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 8px 16px;
+    border-radius: 8px;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .tab.active { background: var(--panel-2); color: var(--text); border-color: var(--accent); }
+  .content { padding: 20px 24px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 14px; color: var(--accent-2); margin-bottom: 12px; font-weight: 600; }
+  .provider { border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+  .provider header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .provider .name { font-weight: 600; font-size: 15px; }
+  .provider .meta { color: var(--muted); font-size: 12px; }
+  .model-row {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr auto auto auto;
+    gap: 8px;
+    align-items: center;
+    background: var(--panel-2);
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .model-row input { background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 13px; width: 100%; }
+  .row-actions { display: flex; gap: 6px; }
+  button {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.danger:hover { border-color: var(--danger); color: var(--danger); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #3d7ae8; }
+  .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  .form-grid label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .form-grid input, .form-grid select, .form-grid textarea {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 13px;
+    width: 100%;
+  }
+  .model-editor { margin-top: 8px; }
+  .model-editor .model-row { grid-template-columns: 1.2fr 1fr auto; }
+  .model-editor .model-row input { width: 100%; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .error { color: var(--danger); font-size: 13px; margin-top: 8px; }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--panel-2); border: 1px solid var(--accent);
+    color: var(--text); padding: 10px 18px; border-radius: 8px; font-size: 13px;
+    opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>AI 路由网关 · 厂商管理</h1>
+    <div class="sub">配置 OpenAI / Anthropic 兼容厂商与模型路由</div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <button id="btnSave" class="primary">保存配置</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <div class="tab active" data-tab="providers">厂商与模型</div>
+  <div class="tab" data-tab="routing">路由规则</div>
+</nav>
+
+<main class="content">
+  <!-- 厂商与模型 -->
+  <section id="tabProviders">
+    <div class="card">
+      <h2>新增厂商</h2>
+      <div class="form-grid">
+        <div>
+          <label>厂商名称 (name)</label>
+          <input id="pName" placeholder="openai-gpt">
+        </div>
+        <div>
+          <label>API 类型 (api_type)</label>
+          <select id="pType">
+            <option value="openai">openai（OpenAI 兼容）</option>
+            <option value="anthropic">anthropic（Anthropic 兼容）</option>
+          </select>
+        </div>
+        <div class="full">
+          <label>Base URL</label>
+          <input id="pBase" placeholder="https://api.openai.com/v1">
+        </div>
+        <div>
+          <label>超时（毫秒）</label>
+          <input id="pTimeout" type="number" value="60000">
+        </div>
+      </div>
+      <div class="model-editor" style="margin-top:12px;">
+        <div class="card" style="padding:8px;">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">模型列表（质量优先，可按需调整）</div>
+          <div id="pModelEditor"></div>
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <button id="btnAddProvider" class="primary">添加厂商</button>
+      </div>
+      <div id="providerError" class="error" style="display:none;"></div>
+    </div>
+    <div id="providerList"></div>
+  </section>
+
+  <!-- 路由规则 -->
+  <section id="tabRouting" style="display:none;">
+    <div class="card">
+      <h2>路由规则</h2>
+      <div class="form-grid">
+        <div class="full">
+          <label>优先级顺序（提供商名称，按顺序尝试）</label>
+          <div id="preferenceOrder" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button data-add-pref>添加</button>
+            <button data-remove-pref="quality">移除 quality</button>
+          </div>
+        </div>
+        <div class="full">
+          <label>兜底链路（提供商名称，首选失败时按序尝试）</label>
+          <div id="fallbackChain" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button data-add-fallback>添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let config = null;
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 1600);
+}
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+async function loadConfig() {
+  config = await api("/api/config");
+  renderProviders();
+  renderRouting();
+}
+
+function renderProviders() {
+  const list = document.getElementById("providerList");
+  list.innerHTML = "";
+  if (!config.providers.length) {
+    list.innerHTML = '<div class="card empty">暂无厂商，请先添加。</div>';
+    return;
+  }
+  config.providers.forEach(p => {
+    const card = document.createElement("div");
+    card.className = "provider";
+    card.innerHTML = `
+      <div class="header">
+        <div>
+          <div class="name">${escapeHtml(p.name)}</div>
+          <div class="meta">${escapeHtml(p.api_type)} · ${escapeHtml(p.base_url)}</div>
+        </div>
+        <button data-del="provider${encodeURIComponent(p.name)}" class="danger">删除厂商</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">模型（${p.models.length}）</div>
+      <div id="models-${escapeHtml(p.name)}"></div>
+    `;
+    list.appendChild(card);
+    const box = card.querySelector(`#models-${escapeHtml(p.name)}`);
+    p.models.forEach(m => {
+      box.insertAdjacentHTML("beforeend", `
+        <div class="model-row">
+          <input value="${escapeHtml(m.name)}" data-model-name>
+          <input value="${escapeHtml(m.display || "")}" data-model-display>
+          <input value="${m.quality}%" data-model-quality>
+          <input value="${m.cost}" data-model-cost>
+          <input value="${m.latency_ms}" data-model-latency>
+          <input value="${m.max_context}" data-model-context>
+          <div class="row-actions">
+            <button data-del-model="${escapeHtml(p.name)}&${escapeHtml(m.name)}" class="danger">删除模型</button>
+          </div>
+        </div>
+      `);
+    });
+  });
+}
+
+function renderRouting() {
+  const po = document.getElementById("preferenceOrder");
+  po.innerHTML = "";
+  const fb = document.getElementById("fallbackChain");
+  fb.innerHTML = "";
+  if (config.routing.preference_order) config.routing.preference_order.forEach(n => {
+    po.insertAdjacentHTML("beforeend", `<span class="tag">${escapeHtml(n)}</span>`);
+  });
+  if (config.routing.fallback_chain) config.routing.fallback_chain.forEach(n => {
+    fb.insertAdjacentHTML("beforeend", `<span class="tag">${escapeHtml(n)}</span>`);
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function modelRow(box, provider, m) {
+  return `
+    <div class="model-row">
+      <input value="${escapeHtml(m.name)}" data-model-name>
+      <input value="${escapeHtml(m.display || "")}" data-model-display>
+      <input value="${m.quality}" data-model-quality>
+      <input value="${m.cost}" data-model-cost>
+      <input value="${m.latency_ms}" data-model-latency>
+      <input value="${m.max_context}" data-model-context>
+      <div class="row-actions">
+        <button data-del-model="${escapeHtml(provider)}&${escapeHtml(m.name)}" class="danger">删除模型</button>
+      </div>
+    </div>`;
+}
+
+function collectModels(provider) {
+  return Array.from(document.querySelectorAll(`#providerList .provider[data-provider="${provider}"] input[data-model-name]`)).map(inp => ({
+    name: inp.value, display: inp.parentElement.querySelector("[data-model-display]").value,
+    quality: inp.parentElement.querySelector("[data-model-quality]").value,
+    cost: inp.parentElement.querySelector("[data-model-cost]").value,
+    latency_ms: inp.parentElement.querySelector("[data-model-latency]").value,
+    max_context: inp.parentElement.querySelector("[data-model-context]").value,
+  }));
+}
+
+async function addProvider() {
+  const provider = {
+    name: document.getElementById("pName").value.trim(),
+    api_type: document.getElementById("pType").value,
+    base_url: document.getElementById("pBase").value.trim(),
+    timeout_ms: parseInt(document.getElementById("pTimeout").value || "60000", 10),
+    models: collectModels(provider),
+  };
+  if (!provider.name || !provider.base_url) {
+    showProviderError("厂商名称和 Base URL 必填");
+    return;
+  }
+  await api("/api/providers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(provider),
+  });
+  toast("厂商已添加");
+  loadConfig();
+}
+
+async function removeProvider(name) {
+  try {
+    await api("/api/providers?name=" + encodeURIComponent(name), { method: "DELETE" });
+    toast("厂商已删除");
+    loadConfig();
+  } catch (e) { showProviderError(e.message); }
+}
+
+async function saveConfig() {
+  try {
+    await api("/api/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
+    });
+    toast("配置已保存");
+    loadConfig();
+  } catch (e) { showProviderError(e.message); }
+}
+
+function showProviderError(msg) {
+  const el = document.getElementById("providerError");
+  el.textContent = msg;
+  el.style.display = "block";
+}
+
+document.getElementById("btnAddProvider").onclick = addProvider;
+document.getElementById("btnSave").onclick = saveConfig;
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById("tabProviders").style.display = tab.dataset.tab === "providers" ? "" : "none";
+    document.getElementById("tabRouting").style.display = tab.dataset.tab === "routing" ? "" : "none";
+  };
+});
+
+document.querySelectorAll("[data-add-pref]").forEach(b => b.onclick = () => {
+  const v = prompt("优先级的提供商名称");
+  if (v) { config.routing.preference_order = [...(config.routing.preference_order || []), v]; renderRouting(); }
+});
+document.querySelectorAll("[data-remove-pref]").forEach(b => b.onclick = () => {
+  const v = b.getAttribute("data-remove-pref");
+  config.routing.preference_order = (config.routing.preference_order || []).filter(n => n !== v);
+  renderRouting();
+});
+document.querySelectorAll("[data-add-fallback]").forEach(b => b.onclick = () => {
+  const v = prompt("兜底链路的提供商名称");
+  if (v) { config.routing.fallback_chain = [...(config.routing.fallback_chain || []), v]; renderRouting(); }
+});
+
+document.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => removeProvider(b.getAttribute("data-del").split("=")[1]));
+
+document.querySelectorAll("button[data-del-model]").forEach(b => b.onclick = async () => {
+  const parts = b.getAttribute("data-del-model").split("&");
+  await api("/api/models?provider=" + encodeURIComponent(parts[0]) + "&name=" + encodeURIComponent(parts[1]), { method: "DELETE" });
+  renderProviders();
+});
+
+document.querySelectorAll("input[data-model-name], input[data-model-display], input[data-model-quality], input[data-model-cost], input[data-model-latency], input[data-model-context]").forEach(inp => {
+  inp.oninput = () => {
+    const row = inp.closest(".model-row");
+    if (!row) return;
+    const provider = inp.closest(".provider") ? inp.closest(".provider").getAttribute("data-provider") : "";
+    const m = {
+      name: inp.name === "data-model-name" ? inp.value : undefined,
+      display: inp.name === "data-model-display" ? inp.value : undefined,
+      quality: inp.name === "data-model-quality" ? inp.value : undefined,
+      cost: inp.name === "data-model-cost" ? inp.value : undefined,
+      latency_ms: inp.name === "data-model-latency" ? inp.value : undefined,
+      max_context: inp.name === "data-model-context" ? inp.value : undefined,
+    };
+    const models = Array.from(row.querySelectorAll("[data-model-name]")).map(x => {
+      const copy = JSON.parse(JSON.stringify(x.parentElement.dataset.m));
+      if (m.name) copy.name = m.name;
+      if (m.display) copy.display = m.display;
+      if (m.quality) copy.quality = m.quality;
+      if (m.cost) copy.cost = m.cost;
+      if (m.latency_ms) copy.latency_ms = m.latency_ms;
+      if (m.max_context) copy.max_context = m.max_context;
+      return copy;
+    });
+    row.dataset.m = JSON.stringify(models);
+  };
+});
+
+loadConfig().catch(e => { showProviderError("加载配置失败：" + e.message); });
+</script>
+</body>
+</html>

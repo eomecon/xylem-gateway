@@ -1,0 +1,184 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"sort"
+)
+
+var registry *ModelRegistry
+
+func InitRegistry(reg *ModelRegistry) {
+	registry = reg
+}
+
+func currentRegistry() *ModelRegistry {
+	if registry == nil {
+		reg, err := LoadRegistry(DefaultRegistryPath())
+		if err != nil {
+			panic(err)
+		}
+		registry = reg
+	}
+	return registry
+}
+
+func Health() map[string]string {
+	return map[string]string{"status": "ok"}
+}
+
+func ListModels() ([]ModelView, error) {
+	reg := currentRegistry()
+	if reg == nil {
+		return nil, errors.New("model registry is not configured")
+	}
+	reg.mu.RLock()
+	defer reg.mu.RUnlock()
+	views := []ModelView{}
+	for name, p := range reg.Providers {
+		for _, m := range p.Models {
+			views = append(views, ModelView{
+				Provider:   name,
+				Name:       m.Name,
+				Display:    m.Display,
+				Quality:    m.Quality,
+				Cost:       m.Cost,
+				LatencyMs:  m.LatencyMs,
+				MaxContext: m.MaxContext,
+			})
+		}
+	}
+	sort.Slice(views, func(i, j int) bool {
+		if views[i].Provider != views[j].Provider {
+			return views[i].Provider < views[j].Provider
+		}
+		return views[i].Name < views[j].Name
+	})
+	return views, nil
+}
+
+func HandleChat(req *ChatRequest) (*ChatResponse, error) {
+	reg := currentRegistry()
+	if reg == nil {
+		return nil, errors.New("model registry is not configured")
+	}
+	if req == nil || len(req.Messages) == 0 {
+		return nil, &BadRequestError{"messages is required"}
+	}
+	return reg.HandleWithFallback(req)
+}
+
+func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	candidates, err := r.Select(req, estimateContextLength(req))
+	if err != nil {
+		return nil, err
+	}
+	first := candidates[0]
+	client := r.Clients[first.Provider]
+	resp, err := client.Chat(context.Background(), first.Model, req.Messages, req.MaxTokens, req.Temperature)
+	if err == nil {
+		return resp, nil
+	}
+	lastErr := err
+	for _, name := range r.Routing.FallbackChain {
+		if name == first.Provider {
+			continue
+		}
+		cand, serr := r.selectProvider(req, name)
+		if serr != nil {
+			lastErr = serr
+			continue
+		}
+		client := r.Clients[name]
+		resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature)
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+func (r *ModelRegistry) selectProvider(req *ChatRequest, provider string) (RouteDecision, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	candidates, err := r.Select(req, estimateContextLength(req))
+	if err != nil {
+		return RouteDecision{}, err
+	}
+	for _, c := range candidates {
+		if c.Provider == provider {
+			return c, nil
+		}
+	}
+	p, ok := r.Providers[provider]
+	if !ok || len(p.Models) == 0 {
+		return RouteDecision{}, errors.New("provider has no models: " + provider)
+	}
+	first := rankModels(p, estimateContextLength(req))[0]
+	return RouteDecision{
+		Provider:  p.Name,
+		Model:     first.Name,
+		Display:   first.Display,
+		Quality:   first.Quality,
+		Cost:      first.Cost,
+		LatencyMs: first.LatencyMs,
+	}, nil
+}
+
+type GatewayError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func ErrorResponse(err error) map[string]any {
+	code := "gateway_error"
+	var nf *NotFoundError
+	if errors.As(err, &nf) {
+		code = "not_found"
+	}
+	var br *BadRequestError
+	if errors.As(err, &br) {
+		code = "bad_request"
+	}
+	return map[string]any{"error": GatewayError{Code: code, Message: err.Error()}}
+}
+
+func errStatus(err error) int {
+	var nf *NotFoundError
+	if errors.As(err, &nf) {
+		return http.StatusNotFound
+	}
+	var br *BadRequestError
+	if errors.As(err, &br) {
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}
+
+// BadRequestError marks a client-side input error (HTTP 400).
+type BadRequestError struct{ Message string }
+
+func (e *BadRequestError) Error() string { return e.Message }
+
+// NotFoundError marks a missing resource (HTTP 404).
+type NotFoundError struct{ Message string }
+
+func (e *NotFoundError) Error() string { return e.Message }
+
+func badRequest(err error) map[string]any {
+	return map[string]any{"error": GatewayError{Code: "bad_request", Message: err.Error()}}
+}
+
+func decodeBody(r *http.Request, v any) error {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, v)
+}

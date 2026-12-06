@@ -1,0 +1,6 @@
+# build artifacts
+ai-gateway
+*.tmp
+
+# macOS
+.DS_Store
