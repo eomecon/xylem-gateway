@@ -28,7 +28,8 @@ type ChatRequest struct {
 	MaxTokens   int               `json:"max_tokens"`
 	Temperature float64           `json:"temperature"`
 	Headers     map[string]string `json:"-"` // 入站请求透传头（Auth 等），内部使用
-	Source      string            `json:"-"` // 入站协议来源（openai/anthropic），用于统计
+	Source      string            `json:"-"` // 入站协议来源（openai/anthropic/responses），用于统计
+	Client      string            `json:"-"` // 客户端类型（Claude Code / Codex CLI / curl …），由 User-Agent 识别
 	Tools       json.RawMessage   `json:"tools,omitempty"`
 	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
 }

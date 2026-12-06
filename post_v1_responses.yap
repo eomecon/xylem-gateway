@@ -1,5 +1,6 @@
+client, _ := DetectClient(this.Context.Request)
 if !Authorize(this.Context.Request) {
-	RecordRejected("responses", "", "invalid api key")
+	RecordRejected("responses", client, "", "invalid api key")
 	this.Context.JSON(401, Unauthorized())
 	return
 }

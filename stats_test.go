@@ -15,11 +15,14 @@ func TestStatsRecordAndSnapshot(t *testing.T) {
 	}
 	RecordRequest(req, resp, nil, 42*time.Millisecond)
 	RecordRequest(req, nil, &BadRequestError{"boom"}, 3*time.Millisecond)
-	RecordRejected("openai", "", "invalid api key")
+	RecordRejected("openai", "curl", "", "invalid api key")
 
 	s := GetStats()
 	if s.Total != 3 || s.OK != 1 || s.Err != 2 {
 		t.Fatalf("unexpected counters: %+v", s)
+	}
+	if s.ByClient["Claude Code"] != 0 && s.ByClient["curl"] != 1 {
+		t.Fatalf("unexpected client counts: %+v", s.ByClient)
 	}
 	if s.BySource["anthropic"] != 2 || s.BySource["openai"] != 1 {
 		t.Fatalf("unexpected source counts: %+v", s.BySource)
@@ -47,7 +50,7 @@ func TestStatsRecordAndSnapshot(t *testing.T) {
 func TestStatsRingBufferCaps(t *testing.T) {
 	ResetStats()
 	for i := 0; i < maxRecentLogs+25; i++ {
-		RecordRejected("openai", "", "x")
+		RecordRejected("openai", "curl", "", "x")
 	}
 	s := GetStats()
 	if len(s.Recent) != maxRecentLogs {

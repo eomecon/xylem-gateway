@@ -356,6 +356,8 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chatReq.Headers = extractAuthHeaders(r)
+	client, _ := DetectClient(r)
+	chatReq.Client = client
 
 	start := time.Now()
 	resp, err := handleChatInner(chatReq)

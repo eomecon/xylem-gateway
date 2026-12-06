@@ -475,6 +475,11 @@
         </div>
         <div class="stat-grid" id="statGrid"></div>
         <div class="card">
+          <div class="card-title">按客户端分布</div>
+          <div class="card-desc">根据请求的 User-Agent 识别的客户端类型。</div>
+          <div class="chip-row" id="statClients"><span class="muted">暂无请求</span></div>
+        </div>
+        <div class="card">
           <div class="card-title">按模型分布</div>
           <div class="card-desc">网关实际选用的厂商/模型计数（含失败请求）。</div>
           <div class="chip-row" id="statModels"><span class="muted">暂无请求</span></div>
@@ -1250,6 +1255,12 @@ function renderStats(s) {
     <div class="stat-card"><div class="stat-label">平均延迟</div><div class="stat-value">${avg ? avg.toLocaleString() + " ms" : "–"}</div><div class="stat-sub">基于最近成功的请求</div></div>
     <div class="stat-card"><div class="stat-label">最近 tokens</div><div class="stat-value">${tokens.toLocaleString()}</div><div class="stat-sub">最近 ${recent.length} 条合计</div></div>`;
 
+  const byClient = s.by_client || {};
+  const clientKeys = Object.keys(byClient).sort((a, b) => byClient[b] - byClient[a]);
+  $("statClients").innerHTML = clientKeys.length
+    ? clientKeys.map(k => `<span class="chip">${escapeHtml(k)} <b>${byClient[k]}</b></span>`).join("")
+    : '<span class="muted">暂无请求</span>';
+
   const byModel = s.by_model || {};
   const modelKeys = Object.keys(byModel).sort((a, b) => byModel[b] - byModel[a]);
   $("statModels").innerHTML = modelKeys.length
@@ -1263,7 +1274,7 @@ function renderStats(s) {
   $("statRecent").innerHTML = `
     <table class="stat-table">
       <thead><tr>
-        <th style="width:150px;">时间</th><th style="width:110px;">来源</th><th style="width:20%;">请求模型</th>
+        <th style="width:150px;">时间</th><th style="width:120px;">客户端</th><th style="width:90px;">入口</th><th style="width:18%;">请求模型</th>
         <th style="width:26%;">实际路由</th><th style="width:70px;">状态</th>
         <th class="num" style="width:80px;">延迟</th><th class="num" style="width:90px;">tokens</th>
       </tr></thead>
@@ -1273,7 +1284,8 @@ function renderStats(s) {
         const err = r.error ? `<div class="err-cell" title="${escapeHtml(r.error)}">${escapeHtml(r.error)}</div>` : "";
         return `<tr>
           <td class="muted mono">${escapeHtml(r.time)}</td>
-          <td>${escapeHtml(r.source || "-")}</td>
+          <td>${escapeHtml(r.client || "unknown")}</td>
+          <td class="muted">${escapeHtml(r.source || "-")}</td>
           <td class="mono">${escapeHtml(r.requested || "-")}</td>
           <td class="mono">${route}${err}</td>
           <td><span class="badge ${cls}">${label}</span></td>
