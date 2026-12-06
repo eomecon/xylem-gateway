@@ -469,7 +469,7 @@
         <div class="card">
           <div class="card-title">说明</div>
           <div class="card-desc" data-i18n-html="routing.note">
-            路由规则与厂商清单保存在 <span class="mono" style="color:var(--text-3);">~/.xylem/config.json</span>，点击右上角「保存配置」持久化。
+            路由规则与厂商清单保存在 <span class="mono" style="color:var(--text-3);">~/.xylem/config.json</span>，点击右上角「保存配置」持久化（统一两空格缩进）。统计追加到 <span class="mono">~/.xylem/stats.jsonl</span>，重启不清零。
             健康检查：<span class="mono">GET /health</span> · 模型列表：<span class="mono">GET /v1/models</span> · 对话代理：<span class="mono">POST /v1/chat/completions</span>
           </div>
         </div>
@@ -905,7 +905,7 @@ const EN = {
   "拒绝": "rejected",
 
   // HTML paragraphs (data-i18n-html)
-  "routing.note": "Routing rules and providers live in <span class=\"mono\" style=\"color:var(--text-3);\">~/.xylem/config.json</span>; click “Save config” to persist. Health: <span class=\"mono\">GET /health</span> · Models: <span class=\"mono\">GET /v1/models</span> · Chat: <span class=\"mono\">POST /v1/chat/completions</span>",
+  "routing.note": "Routing rules and providers live in <span class=\"mono\" style=\"color:var(--text-3);\">~/.xylem/config.json</span>; click “Save config” to persist (two-space indent). Stats append to <span class=\"mono\">~/.xylem/stats.jsonl</span> and survive restarts. Health: <span class=\"mono\">GET /health</span> · Models: <span class=\"mono\">GET /v1/models</span> · Chat: <span class=\"mono\">POST /v1/chat/completions</span>",
   "claude.note": "The installer writes the <span class=\"mono\">~/.claude/settings.json</span> env block (ANTHROPIC_BASE_URL points at the gateway; the API key is forwarded upstream). Or set the variables manually:",
   "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand."
 };

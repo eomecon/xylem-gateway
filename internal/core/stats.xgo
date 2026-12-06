@@ -1,7 +1,10 @@
 package core
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -35,9 +38,18 @@ type StatsSnapshot struct {
 	Recent     []RequestLog     `json:"recent"`
 }
 
-const maxRecentLogs = 200
+const (
+	maxRecentLogs = 200
+	// The stats file is append-only JSON Lines; it is trimmed on load so it
+	// never grows without bound.
+	maxStatsLines = 5000
+	trimStatsTo   = 2000
+)
 
 var (
+	statsOnce   sync.Once
+	statsFileMu sync.Mutex
+	statsOut    *os.File
 	statsMu     sync.Mutex
 	statsTotal  int64
 	statsOK     int64
@@ -50,8 +62,15 @@ var (
 )
 
 func recordStat(l RequestLog) {
+	ensureStats()
 	statsMu.Lock()
-	defer statsMu.Unlock()
+	applyStatLocked(l)
+	statsMu.Unlock()
+	appendStat(l)
+}
+
+// applyStatLocked updates counters and the recent ring; the caller holds statsMu.
+func applyStatLocked(l RequestLog) {
 	statsTotal++
 	if l.Status == "ok" {
 		statsOK++
@@ -80,6 +99,71 @@ func recordStat(l RequestLog) {
 	if len(statsRecent) > maxRecentLogs {
 		statsRecent = statsRecent[:maxRecentLogs]
 	}
+}
+
+// ensureStats loads stats.jsonl once and opens it for appending.
+func ensureStats() {
+	statsOnce.Do(func() {
+		loadStats()
+		statsFileMu.Lock()
+		defer statsFileMu.Unlock()
+		path := StatsPath()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
+			if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+				statsOut = f
+			}
+		}
+	})
+}
+
+// loadStats replays the JSONL file into the in-memory counters and recent list.
+// Older lines beyond maxStatsLines are dropped and the file is rewritten.
+func loadStats() {
+	path := StatsPath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	lines := []string{}
+	for _, raw := range strings.Split(string(data), "\n") {
+		if l := strings.TrimSpace(raw); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return
+	}
+	trimmed := false
+	if len(lines) > maxStatsLines {
+		lines = lines[len(lines)-trimStatsTo:]
+		trimmed = true
+	}
+	statsMu.Lock()
+	for _, l := range lines {
+		var rl RequestLog
+		if json.Unmarshal([]byte(l), &rl) != nil {
+			continue
+		}
+		applyStatLocked(rl)
+	}
+	statsMu.Unlock()
+	if trimmed {
+		_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	}
+}
+
+// appendStat appends one record as a single JSON line.
+func appendStat(l RequestLog) {
+	statsFileMu.Lock()
+	defer statsFileMu.Unlock()
+	if statsOut == nil {
+		return
+	}
+	data, err := json.Marshal(l)
+	if err != nil {
+		return
+	}
+	_, _ = statsOut.Write(append(data, '\n'))
 }
 
 // RecordRequest records one chat request that went through the gateway (success or failure).
@@ -180,6 +264,7 @@ func minInt(a, b int) int {
 
 // GetStats returns cumulative counters and recent request logs.
 func GetStats() StatsSnapshot {
+	ensureStats()
 	statsMu.Lock()
 	defer statsMu.Unlock()
 	cp := func(m map[string]int64) map[string]int64 {
@@ -213,4 +298,27 @@ func ResetStats() {
 	statsProv = map[string]int64{}
 	statsModel = map[string]int64{}
 	statsRecent = nil
+	_ = truncateStatsFile()
+	// Allow the next record to reopen the file after it has been truncated.
+	statsFileMu.Lock()
+	if statsOut != nil {
+		_ = statsOut.Close()
+		statsOut = nil
+	}
+	statsFileMu.Unlock()
 }
+
+// truncateStatsFile clears the persisted JSONL file.
+func truncateStatsFile() error {
+	statsFileMu.Lock()
+	defer statsFileMu.Unlock()
+	path := StatsPath()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// statsOnceZero returns a fresh Once (used by tests to re-run initialization).
+func statsOnceZero() sync.Once { return sync.Once{} }

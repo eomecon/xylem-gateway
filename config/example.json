@@ -1,5 +1,6 @@
 {
   "api_key": "sk-change-me-platform-key",
+  "language": "zh",
   "providers": [
     {
       "name": "example",

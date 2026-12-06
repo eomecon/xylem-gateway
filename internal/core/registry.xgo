@@ -134,26 +134,68 @@ func DefaultRegistryPath() string {
 	return filepath.Join(ConfigDir(), "config.json")
 }
 
-// MigrateLegacyConfig migrates the legacy repo-root config.json to ~/.xylem/.
-// Only applies to the default path and only when the target is absent; returns the target path ("" if nothing migrated).
+// StatsPath returns the JSONL file used for persisted request statistics.
+func StatsPath() string {
+	if p := os.Getenv("XYLEM_STATS"); p != "" {
+		return p
+	}
+	return filepath.Join(ConfigDir(), "stats.jsonl")
+}
+
+// MigrateLegacyConfig brings older config layouts to ~/.xylem/config.json.
+// Candidates, in order:
+//  1. ~/.xylem/config.jsonl (short-lived JSONL experiment) - converted back to JSON
+//  2. repo-root config.json (legacy location) - copied as-is
+//
+// Only applies to the default path and only when the target is absent; returns
+// the target path ("" if nothing migrated). The source file is kept.
 func MigrateLegacyConfig() string {
 	dst := DefaultRegistryPath()
 	if _, err := os.Stat(dst); err == nil {
 		return ""
 	}
+	if data, err := os.ReadFile(filepath.Join(ConfigDir(), "config.jsonl")); err == nil {
+		cf, perr := parseConfigJSONL(data)
+		if perr == nil {
+			if out, merr := marshalConfig(cf); merr == nil {
+				if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+					return ""
+				}
+				if err := os.WriteFile(dst, out, 0o600); err != nil {
+					return ""
+				}
+				return dst
+			}
+		}
+	}
 	legacy := "config.json"
-	if _, err := os.Stat(legacy); err != nil {
+	data, err := os.ReadFile(legacy)
+	if err != nil {
 		return ""
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return ""
-	}
-	data, err := os.ReadFile(legacy)
-	if err != nil {
 		return ""
 	}
 	if err := os.WriteFile(dst, data, 0o600); err != nil {
 		return ""
 	}
 	return dst
+}
+
+// SetLanguage rewrites the config with the given language, keeping everything else.
+func SetLanguage(path, lang string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var cf configFile
+	if err := json.Unmarshal(data, &cf); err != nil {
+		return err
+	}
+	cf.Language = lang
+	out, err := marshalConfig(cf)
+	if err != nil {
+		return err
+	}
+	return writeConfigAtomic(path, out)
 }

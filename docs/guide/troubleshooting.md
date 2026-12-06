@@ -5,7 +5,7 @@
 **`config not found`**：网关不会自动创建配置。
 
 ```bash
-mkdir -p ~/.xylem && cp config.example.json ~/.xylem/config.json && chmod 600 ~/.xylem/config.json
+mkdir -p ~/.xylem && cp config/example.json ~/.xylem/config.json && chmod 600 ~/.xylem/config.json
 ```
 
 **端口占用**：`xylem serve --addr :8080` 换端口，或 `lsof -i :10178` 找占用进程。

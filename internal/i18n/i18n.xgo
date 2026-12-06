@@ -185,7 +185,7 @@ var zhMessages = map[string]string{
 	// gateway logs
 	"log.listen":         "监听 %s",
 	"log.config_missing": "缺少配置文件 %s：请先创建（参考 config/example.json）",
-	"log.migrated":       "已将 config.json 迁移到 %s（旧文件保留，可自行删除）",
+	"log.migrated":       "已将旧配置转换为 %s（旧文件保留，可自行删除）",
 	"log.lang":           "语言: %s（XYLEM_LANG 或 config.language 可覆盖）",
 
 	// lang subcommand
@@ -306,7 +306,7 @@ var enMessages = map[string]string{
 
 	"log.listen":         "listening on %s",
 	"log.config_missing": "config file not found: %s (create one, see config/example.json)",
-	"log.migrated":       "migrated config.json to %s (old file kept, you may delete it)",
+	"log.migrated":       "converted the old config into %s (old file kept, you may delete it)",
 	"log.lang":           "language: %s (override with XYLEM_LANG or config.language)",
 
 	"lang.usage":          "usage: xylem lang [zh|en]",

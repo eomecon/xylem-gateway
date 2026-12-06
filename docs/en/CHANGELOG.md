@@ -11,6 +11,13 @@ versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Request stats persist to `~/.xylem/stats.jsonl` (append-only JSON Lines): no reset on restart; older lines are trimmed beyond 5000 down to the latest 2000
+
+### Changed
+- The config file is always written with a two-space indent for readable hand edits and diffs
+
+
+### Added
 - Chinese/English UI: CLI output, web console and command logs support `zh` / `en`, defaulting to the system locale
 - `xylem lang [zh|en]` plus a global `--lang` override; the choice is stored as `language` in `~/.xylem/config.json`
 - Language switch in the console header, persisted in localStorage and the config file

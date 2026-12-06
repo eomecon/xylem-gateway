@@ -72,7 +72,7 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 
 - 只有三个推理入口校验 key（`Authorization: Bearer` 或 `X-Api-Key`）
 - `/api/*`、`/ui/`、`/v1/models`、`/install`、`/download/xylem` 目前不校验——**不要直接暴露公网**
-- 统计只存内存（最近 200 条），重启清零
+- 统计追加到 `~/.xylem/stats.jsonl`（重启保留，超过 5000 行自动截断到最近 2000 行）
 
 ## 参与开发
 

@@ -24,6 +24,16 @@ type ProviderView struct {
 	Models    []ModelView `json:"models"`
 }
 
+// marshalConfig renders the config as indented JSON (two spaces) with a trailing
+// newline, so hand edits and diffs stay readable.
+func marshalConfig(cf configFile) ([]byte, error) {
+	out, err := json.MarshalIndent(cf, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
 func writeConfigAtomic(path string, data []byte) error {
 	if dir := filepath.Dir(path); dir != "" {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -50,7 +60,7 @@ func (r *ModelRegistry) fileConfig() configFile {
 }
 
 func (r *ModelRegistry) fileSave(cf configFile) error {
-	data, err := json.Marshal(cf)
+	data, err := marshalConfig(cf)
 	if err != nil {
 		return err
 	}
@@ -68,6 +78,7 @@ func (r *ModelRegistry) refresh() {
 	if err != nil {
 		return
 	}
+
 	var c configFile
 	if err := json.Unmarshal(data, &c); err != nil {
 		return
@@ -144,7 +155,7 @@ func SaveConfig(body []byte) error {
 		}
 	}
 	reg.mu.RUnlock()
-	data, err := json.Marshal(cf)
+	data, err := marshalConfig(cf)
 	if err != nil {
 		return err
 	}
