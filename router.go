@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"sort"
+	"sync/atomic"
 )
 
 type RouteDecision struct {
@@ -17,7 +18,24 @@ type RouteDecision struct {
 func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	candidates := r.collectCandidates(req, ctxLen, r.Routing.PreferenceOrder)
+	order := r.Routing.PreferenceOrder
+	if len(order) == 0 {
+		names := make([]string, 0, len(r.Providers))
+		for name := range r.Providers {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		order = names
+	}
+	// 多厂商轮询: 旋转 preference_order 的起点实现负载均衡
+	if r.Routing.Strategy == "round_robin" && len(order) > 1 && r.rrRouting != nil {
+		start := (atomic.AddUint64(r.rrRouting, 1) - 1) % uint64(len(order))
+		rot := make([]string, 0, len(order))
+		rot = append(rot, order[start:]...)
+		rot = append(rot, order[:start]...)
+		order = rot
+	}
+	candidates := r.collectCandidates(req, ctxLen, order)
 	if len(candidates) == 0 {
 		// preference_order 为空、或配置的厂商已全部不存在时，按名称排序兜底，
 		// 避免厂商被替换后路由整体不可用。

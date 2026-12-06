@@ -14,7 +14,8 @@ import (
 )
 
 type ProviderClient interface {
-	Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers ...map[string]string) (*ChatResponse, error)
+	// apiKey 为选中的厂商账号 key；空表示不设置上游鉴权（透传入站头）。
+	Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error)
 }
 
 type UpstreamError struct {
@@ -53,19 +54,17 @@ type UsageUp struct {
 
 type OpenAIChatClient struct {
 	BaseURL string
-	APIKey  string
 	Client  *http.Client
 }
 
-func NewOpenAIChatClient(baseURL string, timeoutMs int, apiKey string) *OpenAIChatClient {
+func NewOpenAIChatClient(baseURL string, timeoutMs int) *OpenAIChatClient {
 	return &OpenAIChatClient{
 		BaseURL: baseURL,
-		APIKey:  apiKey,
 		Client:  &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond},
 	}
 }
 
-func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers ...map[string]string) (*ChatResponse, error) {
+func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
@@ -89,9 +88,9 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "xylem-gateway/1.0")
 	applyHeaders(req, headers)
-	// 平台转发的核心：厂商配置了 key 时，用它覆盖客户端传入的平台 key
-	if c.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	// 平台转发的核心：厂商账号 key 覆盖客户端传入的平台 key
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
 		req.Header.Del("X-Api-Key")
 	}
 	ensureSessionHeader(req)
@@ -133,23 +132,21 @@ func convertChoice(c ChoiceUp) ChatChoice {
 
 type AnthropicChatClient struct {
 	BaseURL string
-	APIKey  string
 	Client  *http.Client
 }
 
-func NewAnthropicChatClient(baseURL string, timeoutMs int, apiKey string) *AnthropicChatClient {
+func NewAnthropicChatClient(baseURL string, timeoutMs int) *AnthropicChatClient {
 	return &AnthropicChatClient{
 		BaseURL: baseURL,
-		APIKey:  apiKey,
 		Client:  &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond},
 	}
 }
 
-func NewProviderClient(apiType, baseURL string, timeoutMs int, apiKey string) ProviderClient {
+func NewProviderClient(apiType, baseURL string, timeoutMs int) ProviderClient {
 	if apiType == "anthropic" {
-		return NewAnthropicChatClient(baseURL, timeoutMs, apiKey)
+		return NewAnthropicChatClient(baseURL, timeoutMs)
 	}
-	return NewOpenAIChatClient(baseURL, timeoutMs, apiKey)
+	return NewOpenAIChatClient(baseURL, timeoutMs)
 }
 
 type AnthropicResponseUpstream struct {
@@ -165,7 +162,7 @@ type ContentBlock struct {
 	Text string `json:"text"`
 }
 
-func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers ...map[string]string) (*ChatResponse, error) {
+func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
@@ -190,9 +187,9 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "xylem-gateway/1.0")
 	applyHeaders(req, headers)
-	// 平台转发的核心：厂商配置了 key 时，用它覆盖客户端传入的平台 key
-	if c.APIKey != "" {
-		req.Header.Set("X-Api-Key", c.APIKey)
+	// 平台转发的核心：厂商账号 key 覆盖客户端传入的平台 key
+	if apiKey != "" {
+		req.Header.Set("X-Api-Key", apiKey)
 		req.Header.Del("Authorization")
 	}
 	if req.Header.Get("Anthropic-Version") == "" {
@@ -268,11 +265,9 @@ func upstreamError(resp *http.Response) error {
 }
 
 // applyHeaders 把调用方透传的请求头应用到出站请求（白名单已在 extractAuthHeaders 过滤）。
-func applyHeaders(req *http.Request, headers []map[string]string) {
-	for _, h := range headers {
-		for k, v := range h {
-			req.Header.Set(k, v)
-		}
+func applyHeaders(req *http.Request, headers map[string]string) {
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 }
 

@@ -78,39 +78,61 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	if err != nil {
 		return nil, err
 	}
-	first := candidates[0]
-	client := r.Clients[first.Provider]
-	resp, err := client.Chat(context.Background(), first.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers)
-	if err == nil {
-		return resp, nil
-	}
-	lastErr := err
-	for _, name := range r.Routing.FallbackChain {
-		if name == first.Provider {
+	// 厂商尝试顺序: 首选厂商（最佳模型）→ fallback 链（去重）
+	order := []string{candidates[0].Provider}
+	seen := map[string]bool{order[0]: true}
+	for _, n := range r.Routing.FallbackChain {
+		if n == "" || seen[n] {
 			continue
 		}
-		cand, serr := r.selectProvider(req, name)
-		if serr != nil {
-			lastErr = serr
+		seen[n] = true
+		order = append(order, n)
+	}
+	var lastErr error
+	for _, name := range order {
+		p, ok := r.Providers[name]
+		if !ok {
+			if lastErr == nil {
+				lastErr = errors.New("provider not found: " + name)
+			}
+			continue
+		}
+		cand, cerr := r.modelFor(req, name, candidates)
+		if cerr != nil {
+			lastErr = cerr
 			continue
 		}
 		client := r.Clients[name]
-		resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers)
-		if err == nil {
-			return resp, nil
+		accounts := r.accountOrder(p)
+		if len(accounts) == 0 {
+			// 未配置账号：不透传平台 key，仅保留入站会话头（本地 mock 等场景）
+			resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, "")
+			if err == nil {
+				return resp, nil
+			}
+			lastErr = err
+			continue
 		}
-		lastErr = err
+		// 账号级故障转移：某账号失败自动切下一个
+		for _, acc := range accounts {
+			resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, acc.APIKey)
+			if err == nil {
+				r.markAccountSuccess(name, acc)
+				return resp, nil
+			}
+			r.markAccountFailure(name, acc)
+			lastErr = err
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New("all providers failed")
 	}
 	return nil, lastErr
 }
 
-func (r *ModelRegistry) selectProvider(req *ChatRequest, provider string) (RouteDecision, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	candidates, err := r.Select(req, estimateContextLength(req))
-	if err != nil {
-		return RouteDecision{}, err
-	}
+// modelFor 返回指定厂商本次请求使用的模型：优先复用已选候选，
+// 否则取该厂商排名第一的模型（fallback 厂商允许换模型）。
+func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates []RouteDecision) (RouteDecision, error) {
 	for _, c := range candidates {
 		if c.Provider == provider {
 			return c, nil
@@ -120,14 +142,18 @@ func (r *ModelRegistry) selectProvider(req *ChatRequest, provider string) (Route
 	if !ok || len(p.Models) == 0 {
 		return RouteDecision{}, errors.New("provider has no models: " + provider)
 	}
-	first := rankModels(p, estimateContextLength(req))[0]
+	ranked := rankModels(p, estimateContextLength(req))
+	if len(ranked) == 0 {
+		return RouteDecision{}, errors.New("provider has no suitable models: " + provider)
+	}
+	m := ranked[0]
 	return RouteDecision{
 		Provider:  p.Name,
-		Model:     first.Name,
-		Display:   first.Display,
-		Quality:   first.Quality,
-		Cost:      first.Cost,
-		LatencyMs: first.LatencyMs,
+		Model:     m.Name,
+		Display:   m.Display,
+		Quality:   m.Quality,
+		Cost:      m.Cost,
+		LatencyMs: m.LatencyMs,
 	}, nil
 }
 

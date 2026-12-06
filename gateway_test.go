@@ -105,8 +105,8 @@ func TestOpenAIClientParsesOpenAIResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewOpenAIChatClient(srv.URL, 5000, "")
-	req, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7)
+	client := NewOpenAIChatClient(srv.URL, 5000)
+	req, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,8 +132,8 @@ func TestOpenAIClientFailsOnUpstreamError(t *testing.T) {
 		w.WriteHeader(500)
 	}))
 	defer srv.Close()
-	client := NewOpenAIChatClient(srv.URL, 5000, "")
-	if _, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7); err == nil {
+	client := NewOpenAIChatClient(srv.URL, 5000)
+	if _, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7, nil, ""); err == nil {
 		t.Fatal("want upstream error, got nil")
 	}
 }
@@ -153,8 +153,8 @@ func TestAnthropicClientParsesAnthropicResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAnthropicChatClient(srv.URL, 5000, "")
-	req, err := client.Chat(context.Background(), "claude-sonnet", []Message{{Role: "user", Content: "hi"}}, 100, 0.7)
+	client := NewAnthropicChatClient(srv.URL, 5000)
+	req, err := client.Chat(context.Background(), "claude-sonnet", []Message{{Role: "user", Content: "hi"}}, 100, 0.7, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,11 +325,11 @@ func TestAnthropicClientHoistsSystemAndDefaultsMaxTokens(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAnthropicChatClient(srv.URL, 5000, "")
+	client := NewAnthropicChatClient(srv.URL, 5000)
 	if _, err := client.Chat(context.Background(), "claude-sonnet", []Message{
 		{Role: "system", Content: "be concise"},
 		{Role: "user", Content: "hi"},
-	}, 0, 0.7); err != nil {
+	}, 0, 0.7, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got["system"] != "be concise" {
@@ -383,8 +383,8 @@ func TestOpenAIClientReportsUpstreamBody(t *testing.T) {
 		w.Write([]byte("rate limit exceeded"))
 	}))
 	defer srv.Close()
-	client := NewOpenAIChatClient(srv.URL, 5000, "")
-	_, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7)
+	client := NewOpenAIChatClient(srv.URL, 5000)
+	_, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7, nil, "")
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}
@@ -735,8 +735,8 @@ func TestSessionHeaderInjected(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-	client := NewOpenAIChatClient(srv.URL, 5000, "")
-	if _, err := client.Chat(context.Background(), "m", []Message{{Role: "user", Content: "hi"}}, 16, 0); err != nil {
+	client := NewOpenAIChatClient(srv.URL, 5000)
+	if _, err := client.Chat(context.Background(), "m", []Message{{Role: "user", Content: "hi"}}, 16, 0, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if gotSession == "" || len(gotSession) != 32 {
@@ -749,11 +749,106 @@ func TestSessionHeaderInjected(t *testing.T) {
 	// 入站 session 头优先保留
 	gotSession = ""
 	if _, err := client.Chat(context.Background(), "m", []Message{{Role: "user", Content: "hi"}}, 16, 0,
-		map[string]string{"X-Opencode-Session": "client-session-xyz"}); err != nil {
+		map[string]string{"X-Opencode-Session": "client-session-xyz"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if gotSession != "client-session-xyz" {
 		t.Fatalf("want inbound session preserved, got %q", gotSession)
+	}
+}
+
+func TestAccountRoundRobinAndFailover(t *testing.T) {
+	var keys []string
+	failKey := "sk-acc-fail"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		keys = append(keys, key)
+		if key == failKey {
+			w.WriteHeader(500)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id": "c1", "model": "m",
+			"choices": []map[string]any{{"index": 0, "message": map[string]any{"role": "assistant", "content": "ok"}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 1, "completion_tokens": 1},
+		})
+	}))
+	defer srv.Close()
+
+	cfg := `{"providers":[{"name":"multi","api_type":"openai","base_url":"` + srv.URL + `","timeout_ms":2000,
+	  "accounts":[
+	    {"name":"a1","api_key":"` + failKey + `","weight":1},
+	    {"name":"a2","api_key":"sk-acc-ok","weight":1}
+	  ],
+	  "models":[{"name":"m","display":"M","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}],
+	  "routing":{"preference_order":["multi"],"fallback_chain":["multi"]}}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+
+	// 3 次请求: 轮询 + 账号级故障转移, 全部应成功
+	for i := 0; i < 3; i++ {
+		if _, err := HandleChat(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}); err != nil {
+			t.Fatalf("call %d failed: %v", i, err)
+		}
+	}
+	okCount := 0
+	for _, k := range keys {
+		if k == "sk-acc-ok" {
+			okCount++
+		}
+	}
+	if okCount < 3 {
+		t.Fatalf("healthy account should serve all calls, keys=%v", keys)
+	}
+	// 失败账号第一次失败后进入冷却, 后续请求应跳过
+	if strings.Count(strings.Join(keys, ","), failKey) != 1 {
+		t.Fatalf("failed account should be cooled down after first failure, keys=%v", keys)
+	}
+}
+
+func TestAccountWeightedOrder(t *testing.T) {
+	reg, _ := newTestRegistry(t)
+	p := &ProviderConfig{Name: "w", Accounts: []AccountConfig{
+		{Name: "x", APIKey: "kx", Weight: 2},
+		{Name: "y", APIKey: "ky", Weight: 1},
+	}}
+	first := map[string]int{}
+	for i := 0; i < 3; i++ {
+		order := reg.accountOrder(p)
+		if len(order) != 2 {
+			t.Fatalf("want 2 accounts, got %+v", order)
+		}
+		first[order[0].Name]++
+	}
+	if first["x"] != 2 || first["y"] != 1 {
+		t.Fatalf("weight 2:1 should put x first 2/3 of the time, got %+v", first)
+	}
+}
+
+func TestSelectRoundRobinStrategy(t *testing.T) {
+	cfg := `{"providers":[
+	  {"name":"a","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"ma","display":"A","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]},
+	  {"name":"b","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"mb","display":"B","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}
+	],"routing":{"preference_order":["a","b"],"fallback_chain":["a","b"],"strategy":"round_robin"}}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+	firstProviders := map[string]int{}
+	for i := 0; i < 4; i++ {
+		cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		firstProviders[cands[0].Provider]++
+	}
+	if firstProviders["a"] != 2 || firstProviders["b"] != 2 {
+		t.Fatalf("round_robin should alternate, got %+v", firstProviders)
 	}
 }
 

@@ -395,6 +395,16 @@
       <!-- ============ 路由规则 ============ -->
       <section id="viewRouting" class="view">
         <div class="card">
+          <div class="card-title">路由策略</div>
+          <div class="card-desc">多厂商请求的分发方式。priority 严格按优先级顺序；round_robin 在优先级列表内轮询起点，实现负载均衡（天然带故障转移）。</div>
+          <div class="field" style="max-width:320px;">
+            <select id="routingStrategy">
+              <option value="priority">priority · 严格优先级</option>
+              <option value="round_robin">round_robin · 轮询负载均衡</option>
+            </select>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-title">优先级顺序</div>
           <div class="card-desc">请求按此顺序选择厂商；点击标签可移除，点击「添加」可追加。留空则按名称自动排序。</div>
           <div class="tag-list" id="preferenceOrder"></div>
@@ -565,12 +575,19 @@
         <input id="pTimeout" type="number" value="60000">
       </div>
       <div class="field">
-        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选）</span></label>
+        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选，单账号）</span></label>
         <div class="key-input">
           <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key">
           <button class="btn" id="btnToggleKey">显示</button>
         </div>
-        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">请求上游时的默认鉴权；客户端自带 key 时优先使用客户端的。</div>
+        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">请求上游时的默认鉴权；同一厂商多账号请在下方添加（失败自动切换）。</div>
+      </div>
+      <div class="field">
+        <label>账号（同一厂商多账号，轮询 + 故障转移）</label>
+        <div id="accountsList"></div>
+        <div class="form-actions" style="margin-top:6px;">
+          <button class="btn small" id="btnAddAccount" type="button">＋ 添加账号</button>
+        </div>
       </div>
       <div id="providerFormError" class="error"></div>
     </div>
@@ -742,6 +759,7 @@ function renderProviders() {
         <div class="provider-actions">
           <span class="api-type ${p.api_type === "anthropic" ? "anthropic" : p.api_type === "openai" ? "openai" : ""}">${escapeHtml(p.api_type || "unknown")}</span>
           <span class="count-badge">${models.length} 模型</span>
+          ${(p.accounts || []).length ? '<span class="count-badge">' + p.accounts.length + ' 账号</span>' : ''}
           <span class="muted" style="font-size:11px;">${Number(p.timeout_ms) || 0}ms</span>
           <button class="btn small danger" data-del-provider="${encodeURIComponent(p.name)}">删除厂商</button>
         </div>
@@ -764,6 +782,7 @@ function renderProviders() {
 function renderRouting() {
   const po = $("preferenceOrder");
   const fb = $("fallbackChain");
+  if (config.routing) $("routingStrategy").value = config.routing.strategy || "priority";
   const pref = config.routing.preference_order || [];
   const fall = config.routing.fallback_chain || [];
   po.innerHTML = pref.length
@@ -799,7 +818,40 @@ async function checkHealth() {
 }
 
 /* ---------- 操作 ---------- */
-/* ---------- 新增厂商（抽屉） ---------- */
+/* ---------- 账号编辑器 ---------- */
+let accountSeq = 0;
+
+function addAccountRow(name, key, weight) {
+  const box = $("accountsList");
+  const row = document.createElement("div");
+  row.className = "account-row";
+  row.style.cssText = "display:flex;gap:6px;margin-bottom:6px;align-items:center;";
+  accountSeq++;
+  row.innerHTML = `
+    <input placeholder="账号名" value="${escapeHtml(name || "")}" style="width:100px;flex-shrink:0;">
+    <input placeholder="密钥" type="password" value="${escapeHtml(key || "")}" style="flex:1;">
+    <input placeholder="权重" type="number" min="1" value="${weight || 1}" style="width:64px;flex-shrink:0;">
+    <button class="btn small danger" type="button" title="删除账号">×</button>`;
+  row.querySelector("button").onclick = () => row.remove();
+  box.appendChild(row);
+}
+
+function readAccounts() {
+  const out = [];
+  document.querySelectorAll("#accountsList .account-row").forEach(r => {
+    const inputs = r.querySelectorAll("input");
+    const name = inputs[0].value.trim();
+    const key = inputs[1].value.trim();
+    const w = parseInt(inputs[2].value || "1", 10);
+    if (key) out.push({ name, api_key: key, weight: w > 0 ? w : 1 });
+  });
+  return out;
+}
+
+function resetAccountsEditor() {
+  $("accountsList").innerHTML = "";
+  addAccountRow("", "", 1);
+}
 const PRESETS = {
   openai:    { name: "openai",    api_type: "openai",    base_url: "https://api.openai.com/v1" },
   anthropic: { name: "anthropic", api_type: "anthropic", base_url: "https://api.anthropic.com/v1" },
@@ -817,6 +869,7 @@ function applyPreset() {
 function openDrawer() {
   $("providerFormError").classList.remove("show");
   $("pPreset").value = "";
+  resetAccountsEditor();
   $("drawerBackdrop").classList.add("show");
   $("pName").focus();
 }
@@ -841,8 +894,13 @@ async function submitProvider() {
     timeout_ms: parseInt($("pTimeout").value || "60000", 10),
     models: [],
   };
-  const key = $("pApiKey").value.trim();
-  if (key) payload.api_key = key;
+  const accounts = readAccounts();
+  if (accounts.length > 0) {
+    payload.accounts = accounts;
+  } else {
+    const key = $("pApiKey").value.trim();
+    if (key) payload.api_key = key;
+  }
   try {
     await api("/api/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     toast("厂商已添加");
@@ -992,6 +1050,11 @@ $("btnToggleKey").onclick = () => {
   $("btnToggleKey").textContent = show ? "隐藏" : "显示";
 };
 $("drawerBackdrop").onclick = e => { if (e.target === $("drawerBackdrop")) closeDrawer(); };
+$("btnAddAccount").onclick = () => addAccountRow("", "", 1);
+$("routingStrategy").onchange = () => {
+  if (!config.routing) config.routing = {};
+  config.routing.strategy = $("routingStrategy").value;
+};
 $("pPreset").onchange = applyPreset;
 $("btnSave").onclick = saveConfig;
 $("btnCancelModel").onclick = () => $("modalBackdrop").classList.remove("show");

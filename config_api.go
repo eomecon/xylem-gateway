@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"sort"
+	"time"
 )
 
 type configFile struct {
@@ -70,9 +71,18 @@ func (r *ModelRegistry) refresh() {
 	}
 	r.PlatformKey = c.APIKey
 	r.Routing = c.Routing
+	if r.rr == nil {
+		r.rr = map[string]*uint64{}
+	}
+	if r.rrRouting == nil {
+		r.rrRouting = new(uint64)
+	}
+	if r.cooldown == nil {
+		r.cooldown = map[string]map[string]time.Time{}
+	}
 	r.Clients = make(map[string]ProviderClient)
 	for name, p := range r.Providers {
-		r.Clients[name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs, p.APIKey)
+		r.Clients[name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
 	}
 }
 
@@ -106,9 +116,22 @@ func SaveConfig(body []byte) error {
 		cf.APIKey = reg.PlatformKey
 	}
 	for i := range cf.Providers {
-		if cf.Providers[i].APIKey == keyMask {
-			if p, ok := reg.Providers[cf.Providers[i].Name]; ok {
-				cf.Providers[i].APIKey = p.APIKey
+		prov := &cf.Providers[i]
+		old, hasOld := reg.Providers[prov.Name]
+		if prov.APIKey == keyMask && hasOld {
+			prov.APIKey = old.APIKey
+		}
+		if len(prov.Accounts) > 0 && hasOld {
+			oldKeys := map[string]string{}
+			for _, a := range old.Accounts {
+				oldKeys[a.Name] = a.APIKey
+			}
+			for j := range prov.Accounts {
+				if prov.Accounts[j].APIKey == keyMask {
+					if k, ok := oldKeys[prov.Accounts[j].Name]; ok {
+						prov.Accounts[j].APIKey = k
+					}
+				}
 			}
 		}
 	}
@@ -139,6 +162,14 @@ func configToFile(reg *ModelRegistry) configFile {
 	for _, p := range reg.Providers {
 		cp := *p
 		cp.APIKey = maskKey(cp.APIKey)
+		if len(cp.Accounts) > 0 {
+			accs := make([]AccountConfig, len(cp.Accounts))
+			for i, a := range cp.Accounts {
+				a.APIKey = maskKey(a.APIKey)
+				accs[i] = a
+			}
+			cp.Accounts = accs
+		}
 		cf.Providers = append(cf.Providers, cp)
 	}
 	return cf
