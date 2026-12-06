@@ -48,6 +48,10 @@ type post_v1_chat_completions struct {
 	yap.Handler
 	*AppV2
 }
+type post_v1_messages struct {
+	yap.Handler
+	*AppV2
+}
 type put_api_config struct {
 	yap.Handler
 	*AppV2
@@ -69,8 +73,9 @@ func (this *AppV2) Main() {
 	_xgo_obj6 := &post_api_models{AppV2: this}
 	_xgo_obj7 := &post_api_providers{AppV2: this}
 	_xgo_obj8 := &post_v1_chat_completions{AppV2: this}
-	_xgo_obj9 := &put_api_config{AppV2: this}
-	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9)
+	_xgo_obj9 := &post_v1_messages{AppV2: this}
+	_xgo_obj10 := &put_api_config{AppV2: this}
+	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10)
 }
 //line delete_api_models_#provider_#name.yap:1
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
@@ -297,6 +302,48 @@ func (this *post_v1_chat_completions) Classfname() string {
 	return "post_v1_chat_completions"
 }
 func (this *post_v1_chat_completions) Classclone() yap.HandlerProto {
+	_xgo_ret := *this
+	return &_xgo_ret
+}
+//line post_v1_messages.yap:1
+func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line post_v1_messages.yap:1:1
+	req := &AnthropicIncomingRequest{}
+//line post_v1_messages.yap:2:1
+	if
+//line post_v1_messages.yap:2:1
+	err := decodeBody(this.Context.Request, req); err != nil {
+//line post_v1_messages.yap:3:1
+		this.Context.JSON(400, anthropicError(err))
+//line post_v1_messages.yap:4:1
+		return
+	}
+//line post_v1_messages.yap:6:1
+	chat, err := toChatRequest(req)
+//line post_v1_messages.yap:7:1
+	if err != nil {
+//line post_v1_messages.yap:8:1
+		this.Context.JSON(errStatus(err), anthropicError(err))
+//line post_v1_messages.yap:9:1
+		return
+	}
+//line post_v1_messages.yap:11:1
+	resp, err := HandleChat(chat)
+//line post_v1_messages.yap:12:1
+	if err != nil {
+//line post_v1_messages.yap:13:1
+		this.Context.JSON(errStatus(err), anthropicError(err))
+//line post_v1_messages.yap:14:1
+		return
+	}
+//line post_v1_messages.yap:16:1
+	this.Context.JSON(200, toAnthropicResponse(resp))
+}
+func (this *post_v1_messages) Classfname() string {
+	return "post_v1_messages"
+}
+func (this *post_v1_messages) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }

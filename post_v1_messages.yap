@@ -1,0 +1,16 @@
+req := &AnthropicIncomingRequest{}
+if err := decodeBody(this.Context.Request, req); err != nil {
+	this.Context.JSON(400, anthropicError(err))
+	return
+}
+chat, err := toChatRequest(req)
+if err != nil {
+	this.Context.JSON(errStatus(err), anthropicError(err))
+	return
+}
+resp, err := HandleChat(chat)
+if err != nil {
+	this.Context.JSON(errStatus(err), anthropicError(err))
+	return
+}
+this.Context.JSON(200, toAnthropicResponse(resp))
