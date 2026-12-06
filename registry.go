@@ -41,7 +41,17 @@ type RoutingConfig struct {
 	// Strategy: "priority" (默认, 严格按 preference_order) 或
 	// "round_robin" (多厂商轮询起点, 负载均衡)
 	Strategy string `json:"strategy,omitempty"`
+	// Preference: 智能选型偏好，未指定模型时生效
+	// quality (默认, 质量优先) | cost (成本优先) | balanced (加权)
+	Preference string `json:"preference,omitempty"`
 }
+
+// 智能选型偏好
+const (
+	prefQuality  = "quality"
+	prefCost     = "cost"
+	prefBalanced = "balanced"
+)
 
 type ModelView struct {
 	Provider   string  `json:"provider"`

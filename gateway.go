@@ -78,15 +78,19 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	if err != nil {
 		return nil, err
 	}
-	// 厂商尝试顺序: 首选厂商（最佳模型）→ fallback 链（去重）
-	order := []string{candidates[0].Provider}
-	seen := map[string]bool{order[0]: true}
-	for _, n := range r.Routing.FallbackChain {
-		if n == "" || seen[n] {
-			continue
+	// 厂商尝试顺序: 指定厂商时只走该厂商；否则首选厂商（最佳模型）→ fallback 链（去重）
+	providerFilter, _ := r.parseModelRef(req)
+	order := []string{providerFilter}
+	if providerFilter == "" {
+		order = []string{candidates[0].Provider}
+		seen := map[string]bool{order[0]: true}
+		for _, n := range r.Routing.FallbackChain {
+			if n == "" || seen[n] {
+				continue
+			}
+			seen[n] = true
+			order = append(order, n)
 		}
-		seen[n] = true
-		order = append(order, n)
 	}
 	var lastErr error
 	for _, name := range order {
@@ -131,18 +135,23 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 }
 
 // modelFor 返回指定厂商本次请求使用的模型：优先复用已选候选，
-// 否则取该厂商排名第一的模型（fallback 厂商允许换模型）。
+// 否则取该厂商按偏好排名第一的模型（fallback 厂商允许换模型）。
 func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates []RouteDecision) (RouteDecision, error) {
 	for _, c := range candidates {
 		if c.Provider == provider {
-			return c, nil
+			cand := c
+			return cand, nil
 		}
 	}
 	p, ok := r.Providers[provider]
 	if !ok || len(p.Models) == 0 {
 		return RouteDecision{}, errors.New("provider has no models: " + provider)
 	}
-	ranked := rankModels(p, estimateContextLength(req))
+	preference := r.Routing.Preference
+	if preference == "" {
+		preference = prefQuality
+	}
+	ranked := rankModels(p, estimateContextLength(req), preference)
 	if len(ranked) == 0 {
 		return RouteDecision{}, errors.New("provider has no suitable models: " + provider)
 	}

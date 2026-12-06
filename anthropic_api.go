@@ -36,18 +36,27 @@ func toChatRequest(req *AnthropicIncomingRequest) (*ChatRequest, error) {
 	if err != nil {
 		return nil, &BadRequestError{"invalid system: " + err.Error()}
 	}
-	if sys != "" {
-		msgs = append(msgs, Message{Role: "system", Content: sys})
-	}
 	for _, m := range req.Messages {
 		content, err := anthropicText(m.Content)
 		if err != nil {
 			return nil, &BadRequestError{"invalid message content: " + err.Error()}
 		}
+		// claude code 等客户端可能把 system 提示放在 messages 里；
+		// 折叠进顶层 system 文本，而不是报错（上游 Messages API 无 system role）。
+		if m.Role == "system" {
+			if sys != "" {
+				sys += "\n\n"
+			}
+			sys += content
+			continue
+		}
 		if m.Role != "user" && m.Role != "assistant" {
 			return nil, &BadRequestError{"invalid role: " + m.Role}
 		}
 		msgs = append(msgs, Message{Role: m.Role, Content: content})
+	}
+	if sys != "" {
+		msgs = append([]Message{{Role: "system", Content: sys}}, msgs...)
 	}
 	return &ChatRequest{
 		Model:       req.Model,

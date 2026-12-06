@@ -461,6 +461,23 @@ func TestToChatRequestFromAnthropic(t *testing.T) {
 	if _, err := toChatRequest(bad); err == nil {
 		t.Fatal("want error for invalid role")
 	}
+	// messages 里出现 system（claude code 行为）→ 折叠进顶层 system，不报错
+	withSys := &AnthropicIncomingRequest{
+		Messages: []AnthropicIncomingMessage{
+			{Role: "system", Content: json.RawMessage(`"sys-in-messages"`)},
+			{Role: "user", Content: json.RawMessage(`"hi"`)},
+		},
+	}
+	chat2, err := toChatRequest(withSys)
+	if err != nil {
+		t.Fatalf("system role in messages should be folded, got %v", err)
+	}
+	if chat2.Messages[0].Role != "system" || chat2.Messages[0].Content != "sys-in-messages" {
+		t.Fatalf("system should fold to leading system message, got %+v", chat2.Messages)
+	}
+	if len(chat2.Messages) != 2 {
+		t.Fatalf("want 2 messages after folding, got %+v", chat2.Messages)
+	}
 	if _, err := toChatRequest(&AnthropicIncomingRequest{}); err == nil {
 		t.Fatal("want error for missing messages")
 	} else if _, ok := err.(*BadRequestError); !ok {
@@ -849,6 +866,84 @@ func TestSelectRoundRobinStrategy(t *testing.T) {
 	}
 	if firstProviders["a"] != 2 || firstProviders["b"] != 2 {
 		t.Fatalf("round_robin should alternate, got %+v", firstProviders)
+	}
+}
+
+func TestModelRefRouting(t *testing.T) {
+	cfg := `{"providers":[
+	  {"name":"p1","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[
+	    {"name":"cheap","display":"C","quality":0.3,"cost":0.001,"latency_ms":100,"max_context":8000},
+	    {"name":"strong","display":"S","quality":0.95,"cost":0.5,"latency_ms":900,"max_context":8000}]},
+	  {"name":"p2","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[
+	    {"name":"cheap2","display":"C2","quality":0.4,"cost":0.002,"latency_ms":120,"max_context":8000}]}
+	],"routing":{"preference_order":["p1","p2"],"fallback_chain":["p1","p2"]}}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+
+	// auto → 智能选型：默认 quality → p1/strong
+	cands, err := reg.Select(&ChatRequest{Model: "auto", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cands[0].Provider != "p1" || cands[0].Model != "strong" {
+		t.Fatalf("auto+quality should pick p1/strong, got %+v", cands[0])
+	}
+
+	// 指定厂商 → 只该厂商内的模型
+	cands, err = reg.Select(&ChatRequest{Model: "p2:cheap2", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Provider != "p2" || cands[0].Model != "cheap2" {
+		t.Fatalf("provider ref should pin p2/cheap2, got %+v", cands)
+	}
+
+	// 指定模型（跨厂商）→ 精确匹配
+	cands, err = reg.Select(&ChatRequest{Model: "cheap2", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Model != "cheap2" {
+		t.Fatalf("model ref should match cheap2 only, got %+v", cands)
+	}
+
+	// cost 偏好 → p1/cheap 优于 p1/strong
+	reg.Routing.Preference = prefCost
+	cands, err = reg.Select(&ChatRequest{Model: "auto", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cands[0].Model != "cheap" {
+		t.Fatalf("cost preference should pick cheap, got %+v", cands[0])
+	}
+	reg.Routing.Preference = ""
+}
+
+func TestProviderRefDisablesCrossProviderFallback(t *testing.T) {
+	var hits []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.Header.Get("Authorization"))
+		w.WriteHeader(500)
+	}))
+	defer srv.Close()
+	cfg := `{"providers":[
+	  {"name":"bad","api_type":"openai","base_url":"` + srv.URL + `","timeout_ms":1000,"models":[{"name":"m1","display":"M","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]},
+	  {"name":"good","api_type":"openai","base_url":"` + srv.URL + `","timeout_ms":1000,"models":[{"name":"m2","display":"M2","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}
+	],"routing":{"preference_order":["bad","good"],"fallback_chain":["bad","good"]}}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+	// 显式指定 bad 厂商时不得跨厂商 fallback（即使 good 可用）
+	if _, err := HandleChat(&ChatRequest{Model: "bad:m1", Messages: []Message{{Role: "user", Content: "hi"}}}); err == nil {
+		t.Fatal("want error when pinned provider fails, got nil")
+	}
+	if len(hits) != 1 {
+		t.Fatalf("pinned provider must not failover across providers, hits=%d", len(hits))
 	}
 }
 

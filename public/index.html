@@ -403,6 +403,14 @@
               <option value="round_robin">round_robin · 轮询负载均衡</option>
             </select>
           </div>
+          <div class="field" style="max-width:320px;margin-top:12px;">
+            <label>智能选型偏好（model 为 auto 或未指定时生效）</label>
+            <select id="routingPreference">
+              <option value="quality">quality · 质量优先</option>
+              <option value="cost">cost · 成本优先</option>
+              <option value="balanced">balanced · 质量/成本/延迟加权</option>
+            </select>
+          </div>
         </div>
         <div class="card">
           <div class="card-title">优先级顺序</div>
@@ -782,7 +790,10 @@ function renderProviders() {
 function renderRouting() {
   const po = $("preferenceOrder");
   const fb = $("fallbackChain");
-  if (config.routing) $("routingStrategy").value = config.routing.strategy || "priority";
+  if (config.routing) {
+    $("routingStrategy").value = config.routing.strategy || "priority";
+    $("routingPreference").value = config.routing.preference || "quality";
+  }
   const pref = config.routing.preference_order || [];
   const fall = config.routing.fallback_chain || [];
   po.innerHTML = pref.length
@@ -1054,6 +1065,10 @@ $("btnAddAccount").onclick = () => addAccountRow("", "", 1);
 $("routingStrategy").onchange = () => {
   if (!config.routing) config.routing = {};
   config.routing.strategy = $("routingStrategy").value;
+};
+$("routingPreference").onchange = () => {
+  if (!config.routing) config.routing = {};
+  config.routing.preference = $("routingPreference").value;
 };
 $("pPreset").onchange = applyPreset;
 $("btnSave").onclick = saveConfig;
