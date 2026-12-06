@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-const cliVersion = "0.1.0"
+// cliVersion 由构建时 -ldflags "-X main.cliVersion=..." 注入
+var cliVersion = "0.1.0"
 
 func main() {
 	args := os.Args[1:]
