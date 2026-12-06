@@ -70,7 +70,7 @@ func (r *ModelRegistry) refresh() {
 	r.Routing = c.Routing
 	r.Clients = make(map[string]ProviderClient)
 	for name, p := range r.Providers {
-		r.Clients[name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
+		r.Clients[name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs, p.APIKey)
 	}
 }
 

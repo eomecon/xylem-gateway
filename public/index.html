@@ -258,6 +258,39 @@
   .kv .k { color: var(--text-4); min-width: 150px; flex-shrink: 0; }
   .kv .v { color: var(--text-2); word-break: break-all; }
 
+  /* ---- drawer (新增厂商) ---- */
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; z-index: 90;
+  }
+  .drawer-backdrop.show { display: block; }
+  .drawer {
+    position: fixed; left: 0; top: 0; bottom: 0;
+    width: 400px; max-width: 92vw;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    transform: translateX(-100%);
+    transition: transform .25s ease;
+    z-index: 95;
+    display: flex; flex-direction: column;
+  }
+  .drawer-backdrop.show .drawer { transform: translateX(0); }
+  .drawer-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    padding: 18px 20px 14px; border-bottom: 1px solid var(--border-subtle);
+  }
+  .drawer-title { font-size: 15px; font-weight: 500; letter-spacing: -0.2px; }
+  .drawer-sub { font-size: 12px; color: var(--text-4); margin-top: 3px; }
+  .drawer-body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .drawer-foot {
+    margin-top: auto;
+    padding: 14px 20px; border-top: 1px solid var(--border-subtle);
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+  .key-input { position: relative; }
+  .key-input input { padding-right: 58px; }
+  .key-input .btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding: 3px 8px; font-size: 11.5px; }
+
   /* ---- modal ---- */
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(0,0,0,0.85);
@@ -349,48 +382,12 @@
     <div class="content">
       <!-- ============ 厂商与模型 ============ -->
       <section id="viewProviders" class="view active">
-        <div class="card">
-          <div class="card-title">新增厂商</div>
-          <div class="card-desc">接入一个 OpenAI 兼容或 Anthropic 兼容的 API 厂商</div>
-          <div class="form-grid">
-            <div class="field">
-              <label>厂商名称 <span class="req">*</span></label>
-              <input id="pName" placeholder="例如 openai-gpt">
-            </div>
-            <div class="field">
-              <label>API 类型</label>
-              <select id="pType">
-                <option value="openai">openai · OpenAI 兼容</option>
-                <option value="anthropic">anthropic · Anthropic 兼容</option>
-              </select>
-            </div>
-            <div class="field full">
-              <label>Base URL <span class="req">*</span></label>
-              <input id="pBase" placeholder="https://api.openai.com/v1" class="mono" style="font-size:13px;">
-            </div>
-            <div class="field">
-              <label>请求超时（毫秒）</label>
-              <input id="pTimeout" type="number" value="60000">
-            </div>
-            <div class="field">
-              <label>默认质量分（0–1）</label>
-              <input id="pQuality" type="number" step="0.01" min="0" max="1" value="0.5" placeholder="0.5">
-            </div>
-            <div class="field full">
-              <label>默认成本（$/1K tokens）</label>
-              <input id="pCost" type="number" step="0.001" min="0" value="0.01" placeholder="0.01">
-            </div>
-          </div>
-          <div class="form-actions">
-            <button id="btnAddProvider" class="btn primary">添加厂商</button>
-            <span class="card-desc" style="margin:0;">添加后可再为其追加模型</span>
-          </div>
-          <div id="providerFormError" class="error"></div>
-        </div>
-
         <div class="section-head">
           <div class="card-title">已接入厂商</div>
-          <span class="count-badge" id="providerCount">0</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="count-badge" id="providerCount">0</span>
+            <button id="btnAddProvider" class="btn primary">＋ 新增</button>
+          </div>
         </div>
         <div id="providerList"><div class="loading">加载中…</div></div>
       </section>
@@ -511,6 +508,53 @@
 </div>
 
 <div id="toast" class="toast"></div>
+
+<!-- 新增厂商抽屉 -->
+<div id="drawerBackdrop" class="drawer-backdrop">
+  <div class="drawer">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-title">新增厂商</div>
+        <div class="drawer-sub">接入一个 OpenAI 或 Anthropic 兼容的 API 厂商</div>
+      </div>
+      <button class="btn small ghost" id="btnCloseDrawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="field">
+        <label>厂商名称 <span class="req">*</span></label>
+        <input id="pName" placeholder="例如 openai-gpt">
+      </div>
+      <div class="field">
+        <label>API 类型</label>
+        <select id="pType">
+          <option value="openai">openai · OpenAI 兼容</option>
+          <option value="anthropic">anthropic · Anthropic 兼容</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Base URL <span class="req">*</span></label>
+        <input id="pBase" placeholder="https://api.openai.com/v1" class="mono" style="font-size:13px;">
+      </div>
+      <div class="field">
+        <label>请求超时（毫秒）</label>
+        <input id="pTimeout" type="number" value="60000">
+      </div>
+      <div class="field">
+        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选）</span></label>
+        <div class="key-input">
+          <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key">
+          <button class="btn" id="btnToggleKey">显示</button>
+        </div>
+        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">请求上游时的默认鉴权；客户端自带 key 时优先使用客户端的。</div>
+      </div>
+      <div id="providerFormError" class="error"></div>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn" id="btnCancelProvider">取消</button>
+      <button class="btn primary" id="btnSubmitProvider">新增厂商</button>
+    </div>
+  </div>
+</div>
 
 <script>
 let config = null;
@@ -730,7 +774,19 @@ async function checkHealth() {
 }
 
 /* ---------- 操作 ---------- */
-async function addProvider() {
+/* ---------- 新增厂商（抽屉） ---------- */
+function openDrawer() {
+  $("providerFormError").classList.remove("show");
+  $("drawerBackdrop").classList.add("show");
+  $("pName").focus();
+}
+
+function closeDrawer() {
+  $("drawerBackdrop").classList.remove("show");
+  $("providerFormError").classList.remove("show");
+}
+
+async function submitProvider() {
   const name = $("pName").value.trim();
   const base = $("pBase").value.trim();
   if (!name || !base) {
@@ -743,19 +799,15 @@ async function addProvider() {
     api_type: $("pType").value,
     base_url: base,
     timeout_ms: parseInt($("pTimeout").value || "60000", 10),
-    models: [{
-      name: name + "-default",
-      display: name,
-      quality: parseFloat($("pQuality").value || "0.5"),
-      cost: parseFloat($("pCost").value || "0.01"),
-      latency_ms: 500,
-      max_context: 128000,
-    }],
+    models: [],
   };
+  const key = $("pApiKey").value.trim();
+  if (key) payload.api_key = key;
   try {
     await api("/api/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     toast("厂商已添加");
-    $("providerFormError").classList.remove("show");
+    closeDrawer();
+    $("pApiKey").value = "";
     await loadConfig();
   } catch (e) {
     $("providerFormError").textContent = e.message;
@@ -848,12 +900,27 @@ function removeRoute(kind, idx) {
 }
 
 /* ---------- 事件绑定 ---------- */
-$("btnAddProvider").onclick = addProvider;
+$("btnAddProvider").onclick = openDrawer;
+$("btnCloseDrawer").onclick = closeDrawer;
+$("btnCancelProvider").onclick = closeDrawer;
+$("btnSubmitProvider").onclick = submitProvider;
+$("btnToggleKey").onclick = () => {
+  const inp = $("pApiKey");
+  const show = inp.type === "password";
+  inp.type = show ? "text" : "password";
+  $("btnToggleKey").textContent = show ? "隐藏" : "显示";
+};
+$("drawerBackdrop").onclick = e => { if (e.target === $("drawerBackdrop")) closeDrawer(); };
 $("btnSave").onclick = saveConfig;
 $("btnCancelModel").onclick = () => $("modalBackdrop").classList.remove("show");
 $("btnConfirmModel").onclick = confirmAddModel;
 $("modalBackdrop").onclick = e => { if (e.target === $("modalBackdrop")) $("modalBackdrop").classList.remove("show"); };
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("modalBackdrop").classList.remove("show"); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    $("modalBackdrop").classList.remove("show");
+    closeDrawer();
+  }
+});
 
 function renderAgentView() {
   const origin = window.location.origin;

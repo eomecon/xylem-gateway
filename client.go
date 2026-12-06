@@ -51,12 +51,14 @@ type UsageUp struct {
 
 type OpenAIChatClient struct {
 	BaseURL string
+	APIKey  string
 	Client  *http.Client
 }
 
-func NewOpenAIChatClient(baseURL string, timeoutMs int) *OpenAIChatClient {
+func NewOpenAIChatClient(baseURL string, timeoutMs int, apiKey string) *OpenAIChatClient {
 	return &OpenAIChatClient{
 		BaseURL: baseURL,
+		APIKey:  apiKey,
 		Client:  &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond},
 	}
 }
@@ -84,6 +86,9 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 	}
 	req.Header.Set("Content-Type", "application/json")
 	applyHeaders(req, headers)
+	if c.APIKey != "" && req.Header.Get("Authorization") == "" && req.Header.Get("X-Api-Key") == "" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
 	req = req.WithContext(ctx)
 	resp, err := c.Client.Do(req)
 	if err != nil {
@@ -122,21 +127,23 @@ func convertChoice(c ChoiceUp) ChatChoice {
 
 type AnthropicChatClient struct {
 	BaseURL string
+	APIKey  string
 	Client  *http.Client
 }
 
-func NewAnthropicChatClient(baseURL string, timeoutMs int) *AnthropicChatClient {
+func NewAnthropicChatClient(baseURL string, timeoutMs int, apiKey string) *AnthropicChatClient {
 	return &AnthropicChatClient{
 		BaseURL: baseURL,
+		APIKey:  apiKey,
 		Client:  &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond},
 	}
 }
 
-func NewProviderClient(apiType, baseURL string, timeoutMs int) ProviderClient {
+func NewProviderClient(apiType, baseURL string, timeoutMs int, apiKey string) ProviderClient {
 	if apiType == "anthropic" {
-		return NewAnthropicChatClient(baseURL, timeoutMs)
+		return NewAnthropicChatClient(baseURL, timeoutMs, apiKey)
 	}
-	return NewOpenAIChatClient(baseURL, timeoutMs)
+	return NewOpenAIChatClient(baseURL, timeoutMs, apiKey)
 }
 
 type AnthropicResponseUpstream struct {
@@ -176,6 +183,12 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 	}
 	req.Header.Set("Content-Type", "application/json")
 	applyHeaders(req, headers)
+	if c.APIKey != "" && req.Header.Get("X-Api-Key") == "" && req.Header.Get("Authorization") == "" {
+		req.Header.Set("X-Api-Key", c.APIKey)
+	}
+	if req.Header.Get("Anthropic-Version") == "" {
+		req.Header.Set("Anthropic-Version", "2023-06-01")
+	}
 	req = req.WithContext(ctx)
 	resp, err := c.Client.Do(req)
 	if err != nil {

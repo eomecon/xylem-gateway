@@ -10,6 +10,7 @@ type ProviderConfig struct {
 	Name      string        `json:"name"`
 	APIType   string        `json:"api_type"` // "openai" or "anthropic"
 	BaseURL   string        `json:"base_url"`
+	APIKey    string        `json:"api_key"` // 可选；请求上游时作为默认鉴权（入站 key 优先）
 	TimeoutMs int           `json:"timeout_ms"`
 	Models    []ModelConfig `json:"models"`
 }
@@ -63,7 +64,7 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	}
 	for _, p := range cfg.Providers {
 		reg.Providers[p.Name] = &p
-		reg.Clients[p.Name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
+		reg.Clients[p.Name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs, p.APIKey)
 	}
 	return reg, nil
 }

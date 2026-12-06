@@ -105,7 +105,7 @@ func TestOpenAIClientParsesOpenAIResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewOpenAIChatClient(srv.URL, 5000)
+	client := NewOpenAIChatClient(srv.URL, 5000, "")
 	req, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestOpenAIClientFailsOnUpstreamError(t *testing.T) {
 		w.WriteHeader(500)
 	}))
 	defer srv.Close()
-	client := NewOpenAIChatClient(srv.URL, 5000)
+	client := NewOpenAIChatClient(srv.URL, 5000, "")
 	if _, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7); err == nil {
 		t.Fatal("want upstream error, got nil")
 	}
@@ -153,7 +153,7 @@ func TestAnthropicClientParsesAnthropicResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAnthropicChatClient(srv.URL, 5000)
+	client := NewAnthropicChatClient(srv.URL, 5000, "")
 	req, err := client.Chat(context.Background(), "claude-sonnet", []Message{{Role: "user", Content: "hi"}}, 100, 0.7)
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +325,7 @@ func TestAnthropicClientHoistsSystemAndDefaultsMaxTokens(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAnthropicChatClient(srv.URL, 5000)
+	client := NewAnthropicChatClient(srv.URL, 5000, "")
 	if _, err := client.Chat(context.Background(), "claude-sonnet", []Message{
 		{Role: "system", Content: "be concise"},
 		{Role: "user", Content: "hi"},
@@ -383,7 +383,7 @@ func TestOpenAIClientReportsUpstreamBody(t *testing.T) {
 		w.Write([]byte("rate limit exceeded"))
 	}))
 	defer srv.Close()
-	client := NewOpenAIChatClient(srv.URL, 5000)
+	client := NewOpenAIChatClient(srv.URL, 5000, "")
 	_, err := client.Chat(context.Background(), "gpt-4o", []Message{{Role: "user", Content: "hi"}}, 100, 0.7)
 	if err == nil {
 		t.Fatal("want error, got nil")
@@ -608,5 +608,57 @@ func TestExtractAuthHeadersWhitelist(t *testing.T) {
 	}
 	if extractAuthHeaders(httptest.NewRequest("POST", "/", nil)) != nil {
 		t.Fatal("want nil when no auth headers present")
+	}
+}
+
+func TestProviderAPIKeyFallback(t *testing.T) {
+	var gotAuth, gotKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		gotKey = r.Header.Get("X-Api-Key")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id": "chatcmpl-1", "model": "gpt-4o",
+			"choices": []map[string]any{
+				{"index": 0, "message": map[string]any{"role": "assistant", "content": "hi"}, "finish_reason": "stop"},
+			},
+			"usage": map[string]any{"prompt_tokens": 1, "completion_tokens": 1},
+		})
+	}))
+	defer srv.Close()
+
+	cfg := `{
+  "providers": [{
+    "name": "keyed", "api_type": "openai", "base_url": "` + srv.URL + `",
+    "api_key": "sk-cfg-key", "timeout_ms": 5000,
+    "models": [{"name":"gpt-4o","display":"GPT-4o","quality":0.9,"cost":0.1,"latency_ms":700,"max_context":100000}]
+  }],
+  "routing": {"preference_order": ["keyed"], "fallback_chain": ["keyed"]}
+}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+
+	// 入站无 key: 使用厂商配置的 api_key
+	if _, err := HandleChat(&ChatRequest{Model: "gpt-4o", Messages: []Message{{Role: "user", Content: "hi"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if gotAuth != "Bearer sk-cfg-key" {
+		t.Fatalf("want provider api_key as Bearer auth, got %q", gotAuth)
+	}
+
+	// 入站 key 优先于厂商配置
+	gotAuth = ""
+	if _, err := HandleChat(&ChatRequest{
+		Model:    "gpt-4o",
+		Messages: []Message{{Role: "user", Content: "hi"}},
+		Headers:  map[string]string{"X-Api-Key": "sk-inbound"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if gotKey != "sk-inbound" || gotAuth != "" {
+		t.Fatalf("want inbound key to win, got auth=%q key=%q", gotAuth, gotKey)
 	}
 }
