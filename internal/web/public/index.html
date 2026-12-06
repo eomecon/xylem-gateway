@@ -587,15 +587,12 @@
     <h3 id="modalTitle">添加模型</h3>
     <div class="sub" id="modalSub">为厂商追加一个模型</div>
     <div class="form-grid">
-      <div class="field" style="grid-column:1 / -1;">
-        <label>从厂商列表选择</label>
-        <select id="mPreset">
-          <option value="">手动输入…</option>
-        </select>
-      </div>
       <div class="field">
         <label>模型名称 <span class="req">*</span></label>
-        <input id="mName" placeholder="gpt-4o-mini">
+        <select id="mNameSel">
+          <option value="">手动输入…</option>
+        </select>
+        <input id="mName" placeholder="gpt-4o-mini" style="display:none;margin-top:6px;">
       </div>
       <div class="field">
         <label>显示名</label>
@@ -853,7 +850,6 @@ const EN = {
   "权重": "weight",
   "删除账号": "delete account",
   "语言": "Language",
-  "从厂商列表选择": "Pick from provider list",
   "手动输入…": "enter manually…",
   "该厂商未返回模型列表，请手动输入": "the provider returned no model list; enter the name manually",
   "无法获取厂商模型列表，请手动输入": "could not fetch the provider model list; enter the name manually",
@@ -1326,9 +1322,11 @@ async function removeModel(provider, model) {
 }
 
 async function loadUpstreamModels(provider) {
-  const sel = $("mPreset");
+  const sel = $("mNameSel");
   sel.innerHTML = '<option value="">' + tr("手动输入…") + "</option>";
   sel.title = "";
+  $("mName").value = "";
+  $("mName").style.display = "none";
   try {
     const res = await api("/api/providers/" + encodeURIComponent(provider) + "/models");
     const ids = (res && res.models) || [];
@@ -1347,7 +1345,7 @@ async function loadUpstreamModels(provider) {
 function openModelModal(provider) {
   modelTargetProvider = provider;
   $("modalSub").textContent = tr("为厂商 ") + provider + tr(" 追加模型");
-  $("mName").value = ""; $("mDisplay").value = "";
+  $("mNameSel").value = ""; $("mName").value = ""; $("mName").style.display = "none"; $("mDisplay").value = "";
   $("mQuality").value = "0.5"; $("mCost").value = "0.01";
   $("mLatency").value = "500"; $("mContext").value = "128000";
   loadUpstreamModels(provider);
@@ -1357,7 +1355,8 @@ function openModelModal(provider) {
 }
 
 async function confirmAddModel() {
-  const name = $("mName").value.trim();
+  const manual = $("mName");
+  const name = (manual.style.display === "none" ? $("mNameSel").value : manual.value).trim();
   if (!name || !modelTargetProvider) {
     $("modalError").textContent = tr("模型名称必填");
     $("modalError").classList.add("show");
@@ -1534,10 +1533,17 @@ $("routingPreference").onchange = () => {
 };
 $("pPreset").onchange = applyPreset;
 $("btnSave").onclick = saveConfig;
-$("mPreset").onchange = () => {
-  const v = $("mPreset").value;
-  if (!v) return;
-  $("mName").value = v;
+$("mNameSel").onchange = () => {
+  const v = $("mNameSel").value;
+  const manual = $("mName");
+  if (!v) {
+    manual.style.display = "";
+    manual.value = "";
+    manual.focus();
+    return;
+  }
+  manual.style.display = "none";
+  manual.value = v;
   if (!$("mDisplay").value.trim()) $("mDisplay").value = v;
 };
 
