@@ -16,6 +16,15 @@
 
 set -u
 
+# 网关地址解析: 1) 环境变量 GATEWAY_URL 2) 自动探测本机常用地址 3) 兜底默认
+if [ -z "${GATEWAY_URL:-}" ]; then
+  for c in http://127.0.0.1:10178 http://localhost:10178; do
+    if curl -fsS --max-time 2 "$c/health" >/dev/null 2>&1; then
+      GATEWAY_URL="$c"
+      break
+    fi
+  done
+fi
 GATEWAY_URL="${GATEWAY_URL:-http://127.0.0.1:10178}"
 AGENT="${1:-}"
 ADD_PROVIDER=0
@@ -75,8 +84,9 @@ check_gateway() {
   say "检测网关 ${GATEWAY_URL}"
   if ! http_get "$GATEWAY_URL/health" | grep -q '"ok"' \
      && ! http_get "$GATEWAY_URL/health" | grep -qi 'status.*ok'; then
-    fail "网关不可达。请先启动:"
-    echo "    cd xylem-gateway && AI_GATEWAY_CONFIG=<配置路径> ./ai-gateway"
+    fail "网关不可达。请先启动，或指定实际访问地址:"
+    echo "    GATEWAY_URL=http://<前端访问地址>:10178 bash agent-setup.sh claude"
+    echo "    # 或从控制台『Agent 接入』页复制一键命令（自动带正确地址）"
     return 1
   fi
   ok "网关运行正常"
@@ -99,7 +109,7 @@ anthropic_provider_count() {
 # ---------- claude ----------
 
 setup_claude() {
-  say "Claude Code 接入指引"
+  say "Claude Code 接入指引（网关地址: ${GATEWAY_URL}）"
   echo
   local n
   n=$(anthropic_provider_count 2>/dev/null || echo 0)

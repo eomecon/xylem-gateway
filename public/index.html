@@ -800,8 +800,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("modalBack
 
 function renderAgentView() {
   const origin = window.location.origin;
-  $("curlDetect").textContent = "curl -s " + origin + "/ui/agent-setup.sh | bash -s claude";
-  $("curlScriptLocal").textContent = "curl -sO " + origin + "/ui/agent-setup.sh && bash agent-setup.sh claude --verify";
+  $("curlDetect").textContent = "curl -s " + origin + "/ui/agent-setup.sh | GATEWAY_URL=" + origin + " bash -s claude";
+  $("curlScriptLocal").textContent = "curl -sO " + origin + "/ui/agent-setup.sh && GATEWAY_URL=" + origin + " bash agent-setup.sh claude --verify";
   $("envBase").textContent = origin;
   const models = [];
   (providers || []).forEach(p => (p.models || []).forEach(m => models.push({ provider: p.name, m })));
