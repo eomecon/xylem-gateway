@@ -671,16 +671,126 @@ func TestProviderAPIKeyFallback(t *testing.T) {
 		t.Fatalf("want provider api_key as Bearer auth, got %q", gotAuth)
 	}
 
-	// 入站 key 优先于厂商配置
+	// 入站 key 不再优先：厂商配置的 key 覆盖客户端传入的平台 key
 	gotAuth = ""
+	gotKey = ""
 	if _, err := HandleChat(&ChatRequest{
 		Model:    "gpt-4o",
 		Messages: []Message{{Role: "user", Content: "hi"}},
-		Headers:  map[string]string{"X-Api-Key": "sk-inbound"},
+		Headers:  map[string]string{"X-Api-Key": "sk-inbound", "Authorization": "Bearer sk-inbound"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if gotKey != "sk-inbound" || gotAuth != "" {
-		t.Fatalf("want inbound key to win, got auth=%q key=%q", gotAuth, gotKey)
+	if gotAuth != "Bearer sk-cfg-key" || gotKey != "" {
+		t.Fatalf("want provider key to win over inbound, got auth=%q key=%q", gotAuth, gotKey)
+	}
+}
+
+func TestAuthorize(t *testing.T) {
+	reg, path := newTestRegistry(t)
+	InitRegistry(reg)
+
+	// 未配置平台 key: 放行
+	if !Authorize(httptest.NewRequest("POST", "/v1/messages", nil)) {
+		t.Fatal("no platform key configured: request should be allowed")
+	}
+
+	// 配置平台 key
+	cfg := `{"api_key":"sk-xylem","providers":[],"routing":{}}`
+	if err := os.WriteFile(path, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg.refresh()
+
+	if Authorize(httptest.NewRequest("POST", "/v1/messages", nil)) {
+		t.Fatal("missing key must be rejected")
+	}
+	ok1 := httptest.NewRequest("POST", "/v1/messages", nil)
+	ok1.Header.Set("Authorization", "Bearer sk-xylem")
+	if !Authorize(ok1) {
+		t.Fatal("valid bearer must pass")
+	}
+	ok2 := httptest.NewRequest("POST", "/v1/messages", nil)
+	ok2.Header.Set("X-Api-Key", "sk-xylem")
+	if !Authorize(ok2) {
+		t.Fatal("valid x-api-key must pass")
+	}
+	bad := httptest.NewRequest("POST", "/v1/messages", nil)
+	bad.Header.Set("Authorization", "Bearer sk-wrong")
+	if Authorize(bad) {
+		t.Fatal("wrong key must be rejected")
+	}
+}
+
+func TestSessionHeaderInjected(t *testing.T) {
+	var gotSession, gotUA string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSession = r.Header.Get("X-Opencode-Session")
+		gotUA = r.Header.Get("User-Agent")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id": "c1", "model": "m",
+			"choices": []map[string]any{{"index": 0, "message": map[string]any{"role": "assistant", "content": "ok"}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 1, "completion_tokens": 1},
+		})
+	}))
+	defer srv.Close()
+	client := NewOpenAIChatClient(srv.URL, 5000, "")
+	if _, err := client.Chat(context.Background(), "m", []Message{{Role: "user", Content: "hi"}}, 16, 0); err != nil {
+		t.Fatal(err)
+	}
+	if gotSession == "" || len(gotSession) != 32 {
+		t.Fatalf("want generated 32-hex session header, got %q", gotSession)
+	}
+	if gotUA != "xylem-gateway/1.0" {
+		t.Fatalf("want gateway user-agent, got %q", gotUA)
+	}
+
+	// 入站 session 头优先保留
+	gotSession = ""
+	if _, err := client.Chat(context.Background(), "m", []Message{{Role: "user", Content: "hi"}}, 16, 0,
+		map[string]string{"X-Opencode-Session": "client-session-xyz"}); err != nil {
+		t.Fatal(err)
+	}
+	if gotSession != "client-session-xyz" {
+		t.Fatalf("want inbound session preserved, got %q", gotSession)
+	}
+}
+
+func TestConfigMasksKeysAndPreservesOnSave(t *testing.T) {
+	cfg := `{"api_key":"sk-xylem","providers":[{"name":"p","api_type":"openai","base_url":"http://127.0.0.1:1","api_key":"sk-up","timeout_ms":1000,"models":[]}],"routing":{}}`
+	path := writeConfig(t, cfg)
+	reg, err := LoadRegistry(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+
+	body, err := GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "sk-xylem") || strings.Contains(string(body), "sk-up") {
+		t.Fatalf("keys must be masked in GET /api/config: %s", body)
+	}
+	var cf configFile
+	if err := json.Unmarshal(body, &cf); err != nil {
+		t.Fatal(err)
+	}
+	if cf.APIKey != keyMask || cf.Providers[0].APIKey != keyMask {
+		t.Fatalf("want masked keys, got %+v", cf)
+	}
+
+	// 提交回掩码配置: 磁盘必须保留真实 key
+	if err := SaveConfig(body); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := LoadRegistry(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.PlatformKey != "sk-xylem" || reloaded.Providers["p"].APIKey != "sk-up" {
+		t.Fatalf("masked save must preserve real keys, got platform=%q provider=%q",
+			reloaded.PlatformKey, reloaded.Providers["p"].APIKey)
 	}
 }

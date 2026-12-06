@@ -40,11 +40,12 @@ type ModelView struct {
 }
 
 type ModelRegistry struct {
-	mu         sync.RWMutex
-	Providers  map[string]*ProviderConfig
-	Clients    map[string]ProviderClient
-	Routing    RoutingConfig
-	configPath string
+	mu          sync.RWMutex
+	PlatformKey string // 平台鉴权 key（客户端→网关）；空表示不鉴权
+	Providers   map[string]*ProviderConfig
+	Clients     map[string]ProviderClient
+	Routing     RoutingConfig
+	configPath  string
 }
 
 func LoadRegistry(path string) (*ModelRegistry, error) {
@@ -57,10 +58,11 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 		return nil, err
 	}
 	reg := &ModelRegistry{
-		Providers:  make(map[string]*ProviderConfig, len(cfg.Providers)),
-		Clients:    make(map[string]ProviderClient),
-		Routing:    cfg.Routing,
-		configPath: path,
+		PlatformKey: cfg.APIKey,
+		Providers:   make(map[string]*ProviderConfig, len(cfg.Providers)),
+		Clients:     make(map[string]ProviderClient),
+		Routing:     cfg.Routing,
+		configPath:  path,
 	}
 	for _, p := range cfg.Providers {
 		reg.Providers[p.Name] = &p

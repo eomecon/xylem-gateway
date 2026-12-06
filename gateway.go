@@ -175,6 +175,11 @@ func badRequest(err error) map[string]any {
 	return map[string]any{"error": GatewayError{Code: "bad_request", Message: err.Error()}}
 }
 
+// Unauthorized 返回 OpenAI 风格的 401 响应体。
+func Unauthorized() map[string]any {
+	return map[string]any{"error": GatewayError{Code: "unauthorized", Message: "invalid api key"}}
+}
+
 func decodeBody(r *http.Request, v any) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 	if err != nil {
@@ -184,7 +189,11 @@ func decodeBody(r *http.Request, v any) error {
 }
 
 // authHeaders 是从入站请求提取的、可透传给上游厂商的请求头白名单。
-var authHeaders = []string{"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta"}
+// 包含鉴权头与 agent 会话头（opencode Go 需要 x-opencode-session 做路由/缓存优化）。
+var authHeaders = []string{
+	"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta",
+	"X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id",
+}
 
 // extractAuthHeaders 从入站请求提取鉴权/版本头，供透传给上游。
 // 白名单方式：只透传 agent 客户端需要的头，不透传 Cookie 等敏感无关头。
@@ -202,4 +211,27 @@ func extractAuthHeaders(r *http.Request) map[string]string {
 		return nil
 	}
 	return out
+}
+
+// Authorize 校验客户端请求是否携带正确的平台 key。
+// 未配置平台 key 时不鉴权（兼容本地开发）；配置后支持
+// Authorization: Bearer <key> 与 X-Api-Key: <key> 两种写法。
+func Authorize(r *http.Request) bool {
+	reg := currentRegistry()
+	key := reg.PlatformKey
+	if key == "" {
+		return true
+	}
+	if r == nil {
+		return false
+	}
+	if v := r.Header.Get("X-Api-Key"); v != "" && v == key {
+		return true
+	}
+	if v := r.Header.Get("Authorization"); v != "" {
+		if v == "Bearer "+key || v == key {
+			return true
+		}
+	}
+	return false
 }

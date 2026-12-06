@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -85,10 +87,14 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "xylem-gateway/1.0")
 	applyHeaders(req, headers)
-	if c.APIKey != "" && req.Header.Get("Authorization") == "" && req.Header.Get("X-Api-Key") == "" {
+	// 平台转发的核心：厂商配置了 key 时，用它覆盖客户端传入的平台 key
+	if c.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+		req.Header.Del("X-Api-Key")
 	}
+	ensureSessionHeader(req)
 	req = req.WithContext(ctx)
 	resp, err := c.Client.Do(req)
 	if err != nil {
@@ -182,13 +188,17 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "xylem-gateway/1.0")
 	applyHeaders(req, headers)
-	if c.APIKey != "" && req.Header.Get("X-Api-Key") == "" && req.Header.Get("Authorization") == "" {
+	// 平台转发的核心：厂商配置了 key 时，用它覆盖客户端传入的平台 key
+	if c.APIKey != "" {
 		req.Header.Set("X-Api-Key", c.APIKey)
+		req.Header.Del("Authorization")
 	}
 	if req.Header.Get("Anthropic-Version") == "" {
 		req.Header.Set("Anthropic-Version", "2023-06-01")
 	}
+	ensureSessionHeader(req)
 	req = req.WithContext(ctx)
 	resp, err := c.Client.Do(req)
 	if err != nil {
@@ -263,5 +273,19 @@ func applyHeaders(req *http.Request, headers []map[string]string) {
 		for k, v := range h {
 			req.Header.Set(k, v)
 		}
+	}
+}
+
+// ensureSessionHeader 为上游补会话头：opencode Go 缺少 x-opencode-session 会直接 400。
+// 入站已透传会话头（agent 原生 session）时保留，否则网关生成一个。
+func ensureSessionHeader(req *http.Request) {
+	if req.Header.Get("X-Opencode-Session") != "" ||
+		req.Header.Get("X-Claude-Code-Session-Id") != "" ||
+		req.Header.Get("X-Claude-Session-Id") != "" {
+		return
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err == nil {
+		req.Header.Set("X-Opencode-Session", hex.EncodeToString(b))
 	}
 }

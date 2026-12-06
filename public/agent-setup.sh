@@ -243,8 +243,8 @@ setup_claude() {
     if [ -z "$cur_token" ] && [ -z "$cur_apikey" ]; then
       warn "但未配置 API Key（claude 会提示 Not logged in）"
       if [ "$YES" -eq 0 ]; then
-        echo "    请输入厂商 API Key（如 opencode 的 key，网关会透传给上游），留空跳过:"
-        tty_read_secret "    API Key: " cur_token
+        echo "    请输入 Xylem 平台 Key（客户端→网关鉴权；上游 key 已保存在网关），留空跳过:"
+        tty_read_secret "    平台 Key: " cur_token
       fi
       if [ -n "$cur_token" ]; then
         if write_setting "$GATEWAY_URL" "$cur_token"; then
@@ -279,8 +279,8 @@ setup_claude() {
   has_apikey=$(read_setting ANTHROPIC_API_KEY)
   if [ -z "$tok" ] && [ -z "$has_apikey" ] && [ "$YES" -eq 0 ]; then
     warn "未检测到 API Key（claude 没有凭据会提示 Not logged in）"
-    echo "    请输入厂商 API Key（如 opencode 的 key，网关会透传给上游），留空跳过:"
-    tty_read_secret "    API Key: " tok
+    echo "    请输入 Xylem 平台 Key（客户端→网关鉴权；上游 key 已保存在网关），留空跳过:"
+    tty_read_secret "    平台 Key: " tok
   fi
 
   # 7. 写入

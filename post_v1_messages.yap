@@ -1,3 +1,7 @@
+if !Authorize(this.Context.Request) {
+	this.Context.JSON(401, anthropicUnauthorized())
+	return
+}
 req := &AnthropicIncomingRequest{}
 if err := decodeBody(this.Context.Request, req); err != nil {
 	this.Context.JSON(400, anthropicError(err))

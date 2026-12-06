@@ -8,6 +8,7 @@ import (
 )
 
 type configFile struct {
+	APIKey    string           `json:"api_key,omitempty"` // 平台鉴权 key（客户端→网关）
 	Providers []ProviderConfig `json:"providers"`
 	Routing   RoutingConfig    `json:"routing"`
 }
@@ -67,6 +68,7 @@ func (r *ModelRegistry) refresh() {
 	for _, p := range c.Providers {
 		r.Providers[p.Name] = &p
 	}
+	r.PlatformKey = c.APIKey
 	r.Routing = c.Routing
 	r.Clients = make(map[string]ProviderClient)
 	for name, p := range r.Providers {
@@ -98,17 +100,46 @@ func SaveConfig(body []byte) error {
 	if err := json.Unmarshal(body, &cf); err != nil {
 		return err
 	}
-	if err := writeConfigAtomic(reg.configPath, body); err != nil {
+	// 掩码还原：客户端提交 "***" 表示保留磁盘上的原值
+	reg.mu.RLock()
+	if cf.APIKey == keyMask {
+		cf.APIKey = reg.PlatformKey
+	}
+	for i := range cf.Providers {
+		if cf.Providers[i].APIKey == keyMask {
+			if p, ok := reg.Providers[cf.Providers[i].Name]; ok {
+				cf.Providers[i].APIKey = p.APIKey
+			}
+		}
+	}
+	reg.mu.RUnlock()
+	data, err := json.Marshal(cf)
+	if err != nil {
+		return err
+	}
+	if err := writeConfigAtomic(reg.configPath, data); err != nil {
 		return err
 	}
 	reg.refresh()
 	return nil
 }
 
+// keyMask 是 API key 在 API 响应中的掩码；PUT 配置时表示"保留原值"。
+const keyMask = "***"
+
+func maskKey(k string) string {
+	if k == "" {
+		return ""
+	}
+	return keyMask
+}
+
 func configToFile(reg *ModelRegistry) configFile {
-	cf := configFile{Providers: []ProviderConfig{}, Routing: reg.Routing}
+	cf := configFile{APIKey: maskKey(reg.PlatformKey), Providers: []ProviderConfig{}, Routing: reg.Routing}
 	for _, p := range reg.Providers {
-		cf.Providers = append(cf.Providers, *p)
+		cp := *p
+		cp.APIKey = maskKey(cp.APIKey)
+		cf.Providers = append(cf.Providers, cp)
 	}
 	return cf
 }

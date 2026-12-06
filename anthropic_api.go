@@ -117,6 +117,14 @@ func anthropicStopReason(finishReason string) string {
 	}
 }
 
+// anthropicUnauthorized 返回 Anthropic 风格的 401 响应体。
+func anthropicUnauthorized() map[string]any {
+	return map[string]any{
+		"type":  "error",
+		"error": map[string]any{"type": "authentication_error", "message": "invalid api key"},
+	}
+}
+
 // anthropicError 按 Anthropic 错误格式输出。
 func anthropicError(err error) map[string]any {
 	var ue *UpstreamError
