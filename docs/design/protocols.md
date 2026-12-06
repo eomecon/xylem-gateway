@@ -42,6 +42,12 @@
 
 内部统一结构定义在 `internal/core/chat_types.xgo`，协议侧只做映射，不重复实现路由逻辑。
 
+## 流式
+
+`POST /v1/chat/completions` 接受 `"stream": true`：网关仍以非流式方式调用上游，再把完整结果
+包装成 OpenAI SSE（`chat.completion.chunk` + `finish_reason` + `data: [DONE]`）返回，
+满足 opencode 等只接受流式响应的客户端。工具调用会放在 `delta.tool_calls` 中一次性下发。
+
 ## 鉴权现状
 
 配置了平台 key（`api_key`）后，三个推理入口要求：

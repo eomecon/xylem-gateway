@@ -32,6 +32,7 @@ type ChatRequest struct {
 	Client      string            `json:"-"` // client type (Claude Code / Codex CLI / curl ...), detected from the User-Agent
 	Tools       json.RawMessage   `json:"tools,omitempty"`
 	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
+	Stream      bool              `json:"stream,omitempty"` // client wants SSE; upstream is still called non-streaming
 }
 
 type Usage struct {

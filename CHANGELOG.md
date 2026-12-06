@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+### 新增
+- `xylem setup --agent opencode`：写入 OpenCode v2 的 `opencode.json(c)`（`providers.xylem` + `model`），TUI 同步支持
+- `/v1/chat/completions` 支持 `stream: true`：把非流式上游结果包装为 OpenAI SSE（含工具调用），opencode 可直接接入
+
+
 ## [0.3.0] - 2026-12-06
 
 ### 新增

@@ -52,6 +52,7 @@ type ChatRequest struct {
 	Client      string            `json:"-"`
 	Tools       json.RawMessage   `json:"tools,omitempty"`
 	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
+	Stream      bool              `json:"stream,omitempty"`
 }
 type Usage struct {
 	PromptTokens     int `json:"prompt_tokens"`

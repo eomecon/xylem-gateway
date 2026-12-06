@@ -401,6 +401,10 @@ func Agents() []Agent {
 			ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"),
 			Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath,
 		},
+		{
+			ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"),
+			Detect: opencodeDetect, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath,
+		},
 	}
 }
 

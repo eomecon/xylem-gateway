@@ -10,7 +10,7 @@
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](../../go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](../../LICENSE)
 
-One local endpoint for every model vendor. Claude Code, Codex CLI and other agents connect directly;
+One local endpoint for every model vendor. Claude Code, Codex CLI, OpenCode and other agents connect directly;
 the gateway handles protocol translation, model selection and upstream credentials, so clients only
 know one address and vendor keys never leave your machine.
 

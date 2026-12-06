@@ -4,12 +4,14 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/install"
 	"github.com/eomecon/xylem-gateway/internal/protocol"
 	"github.com/eomecon/xylem-gateway/internal/web"
 	"io"
 	"net/http"
+	"time"
 )
 
 const _ = true
@@ -96,254 +98,351 @@ func ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 //line internal/httpapi/handlers.xgo:64:1
+	if req.Stream {
+//line internal/httpapi/stream.xgo:81:1
+		WriteChatSSE(w, resp)
+//line internal/httpapi/handlers.xgo:66:1
+		return
+	}
+//line internal/httpapi/handlers.xgo:68:1
 	writeJSON(w, 200, resp)
 }
-//line internal/httpapi/handlers.xgo:67:1
+//line internal/httpapi/stream.xgo:12:1
+// WriteChatSSE turns a completed chat response into an OpenAI-compatible SSE
+// stream. Upstream calls stay non-streaming; this exists because several clients
+// (opencode, Codex-style UIs) only accept streamed answers.
+func WriteChatSSE(w http.ResponseWriter, resp *core.ChatResponse) {
+//line internal/httpapi/stream.xgo:16:1
+	flusher, ok := w.(http.Flusher)
+//line internal/httpapi/stream.xgo:17:1
+	if !ok {
+//line internal/httpapi/stream.xgo:18:1
+		writeJSON(w, 200, resp)
+//line internal/httpapi/stream.xgo:19:1
+		return
+	}
+//line internal/httpapi/stream.xgo:21:1
+	h := w.Header()
+//line internal/httpapi/stream.xgo:22:1
+	h.Set("Content-Type", "text/event-stream")
+//line internal/httpapi/stream.xgo:23:1
+	h.Set("Cache-Control", "no-cache")
+//line internal/httpapi/stream.xgo:24:1
+	h.Set("Connection", "keep-alive")
+//line internal/httpapi/stream.xgo:25:1
+	w.WriteHeader(200)
+//line internal/httpapi/stream.xgo:27:1
+	id := resp.ID
+//line internal/httpapi/stream.xgo:28:1
+	if id == "" {
+//line internal/httpapi/stream.xgo:29:1
+		id = "chatcmpl-xylem"
+	}
+//line internal/httpapi/stream.xgo:31:1
+	created := time.Now().Unix()
+//line internal/httpapi/stream.xgo:32:1
+	send := func(payload map[string]interface{}) {
+//line internal/httpapi/stream.xgo:33:1
+		data, err := json.Marshal(payload)
+//line internal/httpapi/stream.xgo:34:1
+		if err != nil {
+//line internal/httpapi/stream.xgo:35:1
+			return
+		}
+//line internal/httpapi/stream.xgo:37:1
+		fmt.Fprintf(w, "data: %s\n\n", data)
+//line internal/httpapi/stream.xgo:38:1
+		flusher.Flush()
+	}
+//line internal/httpapi/stream.xgo:40:1
+	chunk := func(delta map[string]interface{}, finish interface{}) map[string]interface{} {
+//line internal/httpapi/stream.xgo:41:1
+		return map[string]interface{}{"id": id, "object": "chat.completion.chunk", "created": created, "model": resp.Model, "choices": []interface{}{map[string]interface{}{"index": 0, "delta": delta, "finish_reason": finish}}}
+	}
+//line internal/httpapi/stream.xgo:54:1
+	send(chunk(map[string]interface{}{"role": "assistant", "content": ""}, nil))
+	for
+//line internal/httpapi/stream.xgo:55:1
+	_, ch := range resp.Choices {
+//line internal/httpapi/stream.xgo:56:1
+		if ch.Message.Content != "" {
+//line internal/httpapi/stream.xgo:57:1
+			send(chunk(map[string]interface{}{"content": ch.Message.Content}, nil))
+		}
+//line internal/httpapi/stream.xgo:59:1
+		if len(ch.Message.ToolCalls) > 0 {
+//line internal/httpapi/stream.xgo:60:1
+			tcs := make([]interface{}, 0, len(ch.Message.ToolCalls))
+			for
+//line internal/httpapi/stream.xgo:61:1
+			i, tc := range ch.Message.ToolCalls {
+//line internal/httpapi/stream.xgo:62:1
+				tcs = append(tcs, map[string]interface{}{"index": i, "id": tc.ID, "type": "function", "function": map[string]interface{}{"name": tc.Function.Name, "arguments": tc.Function.Arguments}})
+			}
+//line internal/httpapi/stream.xgo:72:1
+			send(chunk(map[string]interface{}{"tool_calls": tcs}, nil))
+		}
+//line internal/httpapi/stream.xgo:74:1
+		finish := ch.FinishReason
+//line internal/httpapi/stream.xgo:75:1
+		if finish == "" {
+//line internal/httpapi/stream.xgo:76:1
+			finish = "stop"
+		}
+//line internal/httpapi/stream.xgo:78:1
+		send(chunk(map[string]interface{}{}, finish))
+	}
+//line internal/httpapi/stream.xgo:80:1
+	fmt.Fprint(w, "data: [DONE]\n\n")
+//line internal/httpapi/stream.xgo:81:1
+	flusher.Flush()
+}
+//line internal/httpapi/handlers.xgo:71:1
 // Messages handles POST /v1/messages (Anthropic protocol entry).
 func Messages(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:69:1
-	client, _ := core.DetectClient(r)
-//line internal/httpapi/handlers.xgo:70:1
-	if !core.Authorize(r) {
-//line internal/httpapi/handlers.xgo:71:1
-		core.RecordRejected("anthropic", client, "", "invalid api key or auth token")
-//line internal/httpapi/handlers.xgo:72:1
-		writeJSON(w, 401, protocol.AnthropicUnauthorized())
 //line internal/httpapi/handlers.xgo:73:1
-		return
-	}
+	client, _ := core.DetectClient(r)
+//line internal/httpapi/handlers.xgo:74:1
+	if !core.Authorize(r) {
 //line internal/httpapi/handlers.xgo:75:1
-	req := &protocol.AnthropicIncomingRequest{}
+		core.RecordRejected("anthropic", client, "", "invalid api key or auth token")
 //line internal/httpapi/handlers.xgo:76:1
-	if
-//line internal/httpapi/handlers.xgo:76:1
-	err := core.DecodeBody(r, req); err != nil {
+		writeJSON(w, 401, protocol.AnthropicUnauthorized())
 //line internal/httpapi/handlers.xgo:77:1
-		core.RecordRejected("anthropic", client, "", "invalid request body: "+err.Error())
-//line internal/httpapi/handlers.xgo:78:1
-		writeJSON(w, 400, protocol.AnthropicError(err))
+		return
+	}
 //line internal/httpapi/handlers.xgo:79:1
-		return
-	}
+	req := &protocol.AnthropicIncomingRequest{}
+//line internal/httpapi/handlers.xgo:80:1
+	if
+//line internal/httpapi/handlers.xgo:80:1
+	err := core.DecodeBody(r, req); err != nil {
 //line internal/httpapi/handlers.xgo:81:1
-	chat, err := protocol.ToChatRequest(req)
+		core.RecordRejected("anthropic", client, "", "invalid request body: "+err.Error())
 //line internal/httpapi/handlers.xgo:82:1
-	if err != nil {
+		writeJSON(w, 400, protocol.AnthropicError(err))
 //line internal/httpapi/handlers.xgo:83:1
-		core.RecordRejected("anthropic", client, req.Model, err.Error())
-//line internal/httpapi/handlers.xgo:84:1
-		writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
+		return
+	}
 //line internal/httpapi/handlers.xgo:85:1
-		return
-	}
-//line internal/httpapi/handlers.xgo:87:1
-	chat.Source = "anthropic"
-//line internal/httpapi/handlers.xgo:88:1
-	chat.Client = client
-//line internal/httpapi/handlers.xgo:89:1
-	chat.Headers = core.ExtractAuthHeaders(r)
-//line internal/httpapi/handlers.xgo:90:1
-	resp, err := core.HandleChat(chat)
-//line internal/httpapi/handlers.xgo:91:1
+	chat, err := protocol.ToChatRequest(req)
+//line internal/httpapi/handlers.xgo:86:1
 	if err != nil {
-//line internal/httpapi/handlers.xgo:92:1
+//line internal/httpapi/handlers.xgo:87:1
+		core.RecordRejected("anthropic", client, req.Model, err.Error())
+//line internal/httpapi/handlers.xgo:88:1
 		writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
-//line internal/httpapi/handlers.xgo:93:1
+//line internal/httpapi/handlers.xgo:89:1
 		return
 	}
+//line internal/httpapi/handlers.xgo:91:1
+	chat.Source = "anthropic"
+//line internal/httpapi/handlers.xgo:92:1
+	chat.Client = client
+//line internal/httpapi/handlers.xgo:93:1
+	chat.Headers = core.ExtractAuthHeaders(r)
+//line internal/httpapi/handlers.xgo:94:1
+	resp, err := core.HandleChat(chat)
 //line internal/httpapi/handlers.xgo:95:1
+	if err != nil {
+//line internal/httpapi/handlers.xgo:96:1
+		writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
+//line internal/httpapi/handlers.xgo:97:1
+		return
+	}
+//line internal/httpapi/handlers.xgo:99:1
 	writeJSON(w, 200, protocol.ToAnthropicResponse(resp))
 }
-//line internal/httpapi/handlers.xgo:98:1
+//line internal/httpapi/handlers.xgo:102:1
 // Responses handles POST /v1/responses (OpenAI Responses protocol entry).
 func Responses(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:100:1
-	client, _ := core.DetectClient(r)
-//line internal/httpapi/handlers.xgo:101:1
-	if !core.Authorize(r) {
-//line internal/httpapi/handlers.xgo:102:1
-		core.RecordRejected("responses", client, "", "invalid api key")
-//line internal/httpapi/handlers.xgo:103:1
-		writeJSON(w, 401, core.Unauthorized())
 //line internal/httpapi/handlers.xgo:104:1
+	client, _ := core.DetectClient(r)
+//line internal/httpapi/handlers.xgo:105:1
+	if !core.Authorize(r) {
+//line internal/httpapi/handlers.xgo:106:1
+		core.RecordRejected("responses", client, "", "invalid api key")
+//line internal/httpapi/handlers.xgo:107:1
+		writeJSON(w, 401, core.Unauthorized())
+//line internal/httpapi/handlers.xgo:108:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:106:1
+//line internal/httpapi/handlers.xgo:110:1
 	protocol.HandleResponses(w, r)
 }
-//line internal/httpapi/handlers.xgo:109:1
+//line internal/httpapi/handlers.xgo:113:1
 // GetConfig GET /api/config
 func GetConfig(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:111:1
+//line internal/httpapi/handlers.xgo:115:1
 	body, err := core.GetConfig()
-//line internal/httpapi/handlers.xgo:112:1
+//line internal/httpapi/handlers.xgo:116:1
 	if err != nil {
-//line internal/httpapi/handlers.xgo:113:1
+//line internal/httpapi/handlers.xgo:117:1
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-//line internal/httpapi/handlers.xgo:114:1
+//line internal/httpapi/handlers.xgo:118:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:116:1
+//line internal/httpapi/handlers.xgo:120:1
 	writeRawJSON(w, 200, body)
 }
-//line internal/httpapi/handlers.xgo:119:1
+//line internal/httpapi/handlers.xgo:123:1
 // SaveConfig PUT /api/config
 func SaveConfig(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:121:1
+//line internal/httpapi/handlers.xgo:125:1
 	body, err := io.ReadAll(r.Body)
-//line internal/httpapi/handlers.xgo:122:1
+//line internal/httpapi/handlers.xgo:126:1
 	if err != nil {
-//line internal/httpapi/handlers.xgo:123:1
-		writeJSON(w, 400, core.BadRequest(err))
-//line internal/httpapi/handlers.xgo:124:1
-		return
-	}
-//line internal/httpapi/handlers.xgo:126:1
-	if
-//line internal/httpapi/handlers.xgo:126:1
-	err := core.SaveConfig(body); err != nil {
 //line internal/httpapi/handlers.xgo:127:1
-		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		writeJSON(w, 400, core.BadRequest(err))
 //line internal/httpapi/handlers.xgo:128:1
 		return
 	}
 //line internal/httpapi/handlers.xgo:130:1
+	if
+//line internal/httpapi/handlers.xgo:130:1
+	err := core.SaveConfig(body); err != nil {
+//line internal/httpapi/handlers.xgo:131:1
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+//line internal/httpapi/handlers.xgo:132:1
+		return
+	}
+//line internal/httpapi/handlers.xgo:134:1
 	writeJSON(w, 200, map[string]string{"ok": "config saved"})
 }
-//line internal/httpapi/handlers.xgo:133:1
+//line internal/httpapi/handlers.xgo:137:1
 // ListProviders GET /api/providers
 func ListProviders(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:135:1
+//line internal/httpapi/handlers.xgo:139:1
 	views, err := core.ListProviders()
-//line internal/httpapi/handlers.xgo:136:1
+//line internal/httpapi/handlers.xgo:140:1
 	if err != nil {
-//line internal/httpapi/handlers.xgo:137:1
+//line internal/httpapi/handlers.xgo:141:1
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-//line internal/httpapi/handlers.xgo:138:1
+//line internal/httpapi/handlers.xgo:142:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:140:1
+//line internal/httpapi/handlers.xgo:144:1
 	writeJSON(w, 200, views)
 }
-//line internal/httpapi/handlers.xgo:143:1
+//line internal/httpapi/handlers.xgo:147:1
 // AddProvider POST /api/providers
 func AddProvider(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:145:1
+//line internal/httpapi/handlers.xgo:149:1
 	p := &core.ProviderConfig{}
-//line internal/httpapi/handlers.xgo:146:1
+//line internal/httpapi/handlers.xgo:150:1
 	if
-//line internal/httpapi/handlers.xgo:146:1
+//line internal/httpapi/handlers.xgo:150:1
 	err := core.DecodeBody(r, p); err != nil {
-//line internal/httpapi/handlers.xgo:147:1
-		writeJSON(w, 400, core.BadRequest(err))
-//line internal/httpapi/handlers.xgo:148:1
-		return
-	}
-//line internal/httpapi/handlers.xgo:150:1
-	if
-//line internal/httpapi/handlers.xgo:150:1
-	err := core.AddProvider(*p); err != nil {
 //line internal/httpapi/handlers.xgo:151:1
-		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		writeJSON(w, 400, core.BadRequest(err))
 //line internal/httpapi/handlers.xgo:152:1
 		return
 	}
 //line internal/httpapi/handlers.xgo:154:1
+	if
+//line internal/httpapi/handlers.xgo:154:1
+	err := core.AddProvider(*p); err != nil {
+//line internal/httpapi/handlers.xgo:155:1
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+//line internal/httpapi/handlers.xgo:156:1
+		return
+	}
+//line internal/httpapi/handlers.xgo:158:1
 	writeJSON(w, 200, map[string]string{"ok": "provider created"})
 }
-//line internal/httpapi/handlers.xgo:157:1
+//line internal/httpapi/handlers.xgo:161:1
 // DeleteProvider DELETE /api/providers/:name
 func DeleteProvider(w http.ResponseWriter, r *http.Request, name string) {
-//line internal/httpapi/handlers.xgo:159:1
+//line internal/httpapi/handlers.xgo:163:1
 	if
-//line internal/httpapi/handlers.xgo:159:1
+//line internal/httpapi/handlers.xgo:163:1
 	err := core.DeleteProvider(name); err != nil {
-//line internal/httpapi/handlers.xgo:160:1
+//line internal/httpapi/handlers.xgo:164:1
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-//line internal/httpapi/handlers.xgo:161:1
+//line internal/httpapi/handlers.xgo:165:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:163:1
+//line internal/httpapi/handlers.xgo:167:1
 	writeJSON(w, 200, map[string]string{"ok": "provider deleted"})
 }
-//line internal/httpapi/handlers.xgo:166:1
+//line internal/httpapi/handlers.xgo:170:1
 // AddModel POST /api/models
 func AddModel(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:168:1
+//line internal/httpapi/handlers.xgo:172:1
 	req := &core.ModelAddRequest{}
-//line internal/httpapi/handlers.xgo:169:1
+//line internal/httpapi/handlers.xgo:173:1
 	if
-//line internal/httpapi/handlers.xgo:169:1
+//line internal/httpapi/handlers.xgo:173:1
 	err := core.DecodeBody(r, req); err != nil {
-//line internal/httpapi/handlers.xgo:170:1
-		writeJSON(w, 400, core.BadRequest(err))
-//line internal/httpapi/handlers.xgo:171:1
-		return
-	}
-//line internal/httpapi/handlers.xgo:173:1
-	if
-//line internal/httpapi/handlers.xgo:173:1
-	err := core.AddModel(*req); err != nil {
 //line internal/httpapi/handlers.xgo:174:1
-		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		writeJSON(w, 400, core.BadRequest(err))
 //line internal/httpapi/handlers.xgo:175:1
 		return
 	}
 //line internal/httpapi/handlers.xgo:177:1
-	writeJSON(w, 200, map[string]string{"ok": "model added"})
-}
-//line internal/httpapi/handlers.xgo:180:1
-// DeleteModel DELETE /api/models/:provider/:name
-func DeleteModel(w http.ResponseWriter, r *http.Request, provider string, name string) {
-//line internal/httpapi/handlers.xgo:182:1
 	if
-//line internal/httpapi/handlers.xgo:182:1
-	err := core.DeleteModel(provider, name); err != nil {
-//line internal/httpapi/handlers.xgo:183:1
+//line internal/httpapi/handlers.xgo:177:1
+	err := core.AddModel(*req); err != nil {
+//line internal/httpapi/handlers.xgo:178:1
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-//line internal/httpapi/handlers.xgo:184:1
+//line internal/httpapi/handlers.xgo:179:1
 		return
 	}
+//line internal/httpapi/handlers.xgo:181:1
+	writeJSON(w, 200, map[string]string{"ok": "model added"})
+}
+//line internal/httpapi/handlers.xgo:184:1
+// DeleteModel DELETE /api/models/:provider/:name
+func DeleteModel(w http.ResponseWriter, r *http.Request, provider string, name string) {
 //line internal/httpapi/handlers.xgo:186:1
+	if
+//line internal/httpapi/handlers.xgo:186:1
+	err := core.DeleteModel(provider, name); err != nil {
+//line internal/httpapi/handlers.xgo:187:1
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+//line internal/httpapi/handlers.xgo:188:1
+		return
+	}
+//line internal/httpapi/handlers.xgo:190:1
 	writeJSON(w, 200, map[string]string{"ok": "model deleted"})
 }
-//line internal/httpapi/handlers.xgo:189:1
+//line internal/httpapi/handlers.xgo:193:1
 // ProviderModels GET /api/providers/:name/models
 // Proxies the provider's own /models endpoint so the console can offer a dropdown.
 func ProviderModels(w http.ResponseWriter, r *http.Request, name string) {
-//line internal/httpapi/handlers.xgo:192:1
+//line internal/httpapi/handlers.xgo:196:1
 	models, err := core.UpstreamModels(name)
-//line internal/httpapi/handlers.xgo:193:1
+//line internal/httpapi/handlers.xgo:197:1
 	if err != nil {
-//line internal/httpapi/handlers.xgo:194:1
+//line internal/httpapi/handlers.xgo:198:1
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-//line internal/httpapi/handlers.xgo:195:1
+//line internal/httpapi/handlers.xgo:199:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:197:1
+//line internal/httpapi/handlers.xgo:201:1
 	writeJSON(w, 200, map[string]interface{}{"models": models})
 }
-//line internal/httpapi/handlers.xgo:200:1
+//line internal/httpapi/handlers.xgo:204:1
 // Stats GET /api/stats
 func Stats(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:202:1
+//line internal/httpapi/handlers.xgo:206:1
 	writeJSON(w, 200, core.GetStats())
 }
-//line internal/httpapi/handlers.xgo:205:1
+//line internal/httpapi/handlers.xgo:209:1
 // InstallScript GET /install
 func InstallScript(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:207:1
+//line internal/httpapi/handlers.xgo:211:1
 	install.HandleInstallScript(w, r)
 }
-//line internal/httpapi/handlers.xgo:210:1
+//line internal/httpapi/handlers.xgo:214:1
 // DownloadCLI GET /download/xylem
 func DownloadCLI(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:212:1
+//line internal/httpapi/handlers.xgo:216:1
 	install.HandleDownloadCLI(w, r)
 }
-//line internal/httpapi/handlers.xgo:215:1
+//line internal/httpapi/handlers.xgo:219:1
 // ServeUI handles GET /ui/* — console static assets (embedded in the binary).
 func ServeUI(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:217:1
+//line internal/httpapi/handlers.xgo:221:1
 	web.ServeUI(w, r)
 }

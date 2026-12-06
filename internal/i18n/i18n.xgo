@@ -142,6 +142,7 @@ var zhMessages = map[string]string{
 	"agents.config":             "       config: %s",
 	"agents.claude.desc":        "Anthropic 协议 · /v1/messages",
 	"agents.codex.desc":         "OpenAI Responses 协议 · /v1/responses",
+	"agents.opencode.desc":      "OpenAI 兼容 · opencode.json 自定义 provider",
 
 	// codex stale process hints
 	"codex.stale_appserver": "⚠ app-server 可能持有旧配置（早于 config.toml 修改）；如 TUI 报 provider 未配置，执行: pkill -f 'codex app-server'",
@@ -149,6 +150,8 @@ var zhMessages = map[string]string{
 	"codex.section_updated": "[model_providers.xylem] 已更新",
 	"codex.section_added":   "[model_providers.xylem] 已新增",
 	"codex.env_removed":     "env.ANTHROPIC_API_KEY: 删除空值",
+	"opencode.legacy_removed": "provider.xylem: 旧版配置已移除",
+	"opencode.comments_dropped": "原文件的注释会在写入时移除（已备份 .bak）",
 
 	// TUI
 	"tui.connecting":   "连接中…",
@@ -197,7 +200,7 @@ var zhMessages = map[string]string{
 
 	// command help
 	"cmd.short":         "Xylem Gateway：AI 路由网关 + Agent 接入工具",
-	"cmd.long":          "Xylem Gateway 单二进制工具。\n\n  网关:  xylem serve [--addr :10178]\n  接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]\n  查看:  xylem status / xylem agents\n  交互:  xylem tui（选择 Agent 与模型）\n  语言:  xylem lang [zh|en]",
+	"cmd.long":          "Xylem Gateway 单二进制工具。\n\n  网关:  xylem serve [--addr :10178]\n  接入:  xylem setup --agent claude|codex|opencode [--model auto] [--dry-run] [--yes]\n  查看:  xylem status / xylem agents\n  交互:  xylem tui（选择 Agent 与模型）\n  语言:  xylem lang [zh|en]",
 	"cmd.serve.short":   "启动网关（默认监听 :10178）",
 	"cmd.serve.addr":    "监听地址，如 :10178 或 127.0.0.1:8080",
 	"cmd.tui.short":     "交互式界面：选择 Agent 与模型并写入配置",
@@ -215,6 +218,7 @@ var zhMessages = map[string]string{
 	"gw.models_failed":  "读取模型失败 %d：%s",
 	"verify.claude":     `claude -p "只回复两个字：收到"`,
 	"verify.codex":      `codex exec "只回复两个字：收到"`,
+	"verify.opencode":   `opencode run "只回复两个字：收到"`,
 }
 
 var enMessages = map[string]string{
@@ -262,12 +266,15 @@ var enMessages = map[string]string{
 	"agents.config":              "       config: %s",
 	"agents.claude.desc":         "Anthropic protocol · /v1/messages",
 	"agents.codex.desc":          "OpenAI Responses protocol · /v1/responses",
+	"agents.opencode.desc":       "OpenAI-compatible · custom provider in opencode.json",
 
 	"codex.stale_appserver":   "⚠ app-server may hold stale config (older than config.toml); if the TUI reports the provider is not configured, run: pkill -f 'codex app-server'",
 	"codex.stopped_appserver": "stopped stale codex app-server (pid %d) so it reloads the new config",
 	"codex.section_updated":   "[model_providers.xylem] updated",
 	"codex.section_added":     "[model_providers.xylem] added",
 	"codex.env_removed":       "env.ANTHROPIC_API_KEY: removed empty value",
+	"opencode.legacy_removed": "provider.xylem: removed the legacy block",
+	"opencode.comments_dropped": "comments in the original file are dropped on write (a .bak backup is kept)",
 
 	"tui.connecting":   "connecting…",
 	"tui.unavailable":  "unavailable",
@@ -312,7 +319,7 @@ var enMessages = map[string]string{
 	"lang.source_default": "default",
 
 	"cmd.short":         "Xylem Gateway: AI routing gateway + agent onboarding",
-	"cmd.long":          "Xylem Gateway single binary.\n\n  gateway:  xylem serve [--addr :10178]\n  onboard:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]\n  inspect:  xylem status / xylem agents\n  interact: xylem tui (pick an agent and model)\n  language: xylem lang [zh|en]",
+	"cmd.long":          "Xylem Gateway single binary.\n\n  gateway:  xylem serve [--addr :10178]\n  onboard:  xylem setup --agent claude|codex|opencode [--model auto] [--dry-run] [--yes]\n  inspect:  xylem status / xylem agents\n  interact: xylem tui (pick an agent and model)\n  language: xylem lang [zh|en]",
 	"cmd.serve.short":   "start the gateway (listens on :10178 by default)",
 	"cmd.serve.addr":    "listen address, e.g. :10178 or 127.0.0.1:8080",
 	"cmd.tui.short":     "interactive UI: pick an agent and model, then write config",
@@ -329,4 +336,5 @@ var enMessages = map[string]string{
 	"gw.models_failed":  "failed to read models %d: %s",
 	"verify.claude":     `claude -p "reply with exactly: ok"`,
 	"verify.codex":      `codex exec "reply with exactly: ok"`,
+	"verify.opencode":   `opencode run "reply with exactly: ok"`,
 }

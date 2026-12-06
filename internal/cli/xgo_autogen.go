@@ -672,21 +672,315 @@ func stopStaleAppServer(cfgPath string) string {
 }
 //line internal/cli/agents.xgo:394:1
 func Agents() []Agent {
-//line internal/cli/agents.xgo:395:1
-	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}}
+//line internal/cli/opencode.xgo:187:1
+	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}, Agent{ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"), Detect: opencodeDetect, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath}}
 }
-//line internal/cli/agents.xgo:407:1
+//line internal/cli/opencode.xgo:35:1
+func opencodeDetect() (string, bool) {
+//line internal/cli/opencode.xgo:36:1
+	p, err := exec.LookPath("opencode")
+//line internal/cli/opencode.xgo:37:1
+	if err != nil {
+//line internal/cli/opencode.xgo:38:1
+		return "", false
+	}
+//line internal/cli/opencode.xgo:40:1
+	out, err := exec.Command(p, "--version").Output()
+//line internal/cli/opencode.xgo:41:1
+	if err != nil {
+//line internal/cli/opencode.xgo:42:1
+		return "", true
+	}
+//line internal/cli/opencode.xgo:44:1
+	return strings.TrimSpace(string(out)), true
+}
+//line internal/cli/opencode.xgo:105:1
+func opencodeCurrent() (model string, base string) {
+//line internal/cli/opencode.xgo:106:1
+	d := readJSONC(opencodeConfigPath())
+//line internal/cli/opencode.xgo:107:1
+	if
+//line internal/cli/opencode.xgo:107:1
+	v, ok := d["model"].(string); ok {
+//line internal/cli/opencode.xgo:108:1
+		model = v
+	}
+//line internal/cli/opencode.xgo:110:1
+	if
+//line internal/cli/opencode.xgo:110:1
+	providers, ok := d["providers"].(map[string]interface{}); ok {
+//line internal/cli/opencode.xgo:111:1
+		if
+//line internal/cli/opencode.xgo:111:1
+		x, ok := providers["xylem"].(map[string]interface{}); ok {
+//line internal/cli/opencode.xgo:112:1
+			if
+//line internal/cli/opencode.xgo:112:1
+			st, ok := x["settings"].(map[string]interface{}); ok {
+//line internal/cli/opencode.xgo:113:1
+				base, _ = st["baseURL"].(string)
+			}
+		}
+	}
+//line internal/cli/opencode.xgo:117:1
+	return model, base
+}
+//line internal/cli/opencode.xgo:47:1
+// readJSONC parses a JSON/JSONC file, tolerating // and /* */ comments.
+func readJSONC(path string) map[string]interface{} {
+//line internal/cli/opencode.xgo:49:1
+	b, err := os.ReadFile(path)
+//line internal/cli/opencode.xgo:50:1
+	if err != nil {
+//line internal/cli/opencode.xgo:51:1
+		return map[string]interface{}{}
+	}
+//line internal/cli/opencode.xgo:53:1
+	var d map[string]interface{}
+//line internal/cli/opencode.xgo:54:1
+	if json.Unmarshal([]byte(stripJSONC(string(b))), &d) != nil || d == nil {
+//line internal/cli/opencode.xgo:55:1
+		return map[string]interface{}{}
+	}
+//line internal/cli/opencode.xgo:57:1
+	return d
+}
+//line internal/cli/opencode.xgo:60:1
+// stripJSONC removes // and /* */ comments that appear outside string literals.
+func stripJSONC(s string) string {
+//line internal/cli/opencode.xgo:62:1
+	var b strings.Builder
+//line internal/cli/opencode.xgo:63:1
+	inStr := false
+//line internal/cli/opencode.xgo:64:1
+	for
+//line internal/cli/opencode.xgo:64:1
+	i := 0; i < len(s);
+//line internal/cli/opencode.xgo:64:1
+	i++ {
+//line internal/cli/opencode.xgo:65:1
+		c := s[i]
+//line internal/cli/opencode.xgo:66:1
+		if inStr {
+//line internal/cli/opencode.xgo:67:1
+			b.WriteByte(c)
+//line internal/cli/opencode.xgo:68:1
+			if c == '\\' && i+1 < len(s) {
+//line internal/cli/opencode.xgo:69:1
+				b.WriteByte(s[i+1])
+//line internal/cli/opencode.xgo:70:1
+				i++
+			} else
+//line internal/cli/opencode.xgo:71:1
+			if c == '"' {
+//line internal/cli/opencode.xgo:72:1
+				inStr = false
+			}
+//line internal/cli/opencode.xgo:74:1
+			continue
+		}
+//line internal/cli/opencode.xgo:76:1
+		if c == '"' {
+//line internal/cli/opencode.xgo:77:1
+			inStr = true
+//line internal/cli/opencode.xgo:78:1
+			b.WriteByte(c)
+//line internal/cli/opencode.xgo:79:1
+			continue
+		}
+//line internal/cli/opencode.xgo:81:1
+		if c == '/' && i+1 < len(s) {
+//line internal/cli/opencode.xgo:82:1
+			switch s[i+1] {
+//line internal/cli/opencode.xgo:83:1
+			case '/':
+//line internal/cli/opencode.xgo:84:1
+				for i < len(s) && s[i] != '\n' {
+//line internal/cli/opencode.xgo:85:1
+					i++
+				}
+//line internal/cli/opencode.xgo:87:1
+				if i < len(s) {
+//line internal/cli/opencode.xgo:88:1
+					b.WriteByte('\n')
+				}
+//line internal/cli/opencode.xgo:90:1
+				continue
+//line internal/cli/opencode.xgo:91:1
+			case '*':
+//line internal/cli/opencode.xgo:92:1
+				i += 2
+//line internal/cli/opencode.xgo:93:1
+				for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
+//line internal/cli/opencode.xgo:94:1
+					i++
+				}
+//line internal/cli/opencode.xgo:96:1
+				i++
+//line internal/cli/opencode.xgo:97:1
+				continue
+			}
+		}
+//line internal/cli/opencode.xgo:100:1
+		b.WriteByte(c)
+	}
+//line internal/cli/opencode.xgo:102:1
+	return b.String()
+}
+//line internal/cli/opencode.xgo:18:1
+func opencodeConfigPath() string {
+//line internal/cli/opencode.xgo:19:1
+	if
+//line internal/cli/opencode.xgo:19:1
+	v := os.Getenv("OPENCODE_CONFIG"); v != "" {
+//line internal/cli/opencode.xgo:20:1
+		return v
+	}
+//line internal/cli/opencode.xgo:22:1
+	dir := os.Getenv("XDG_CONFIG_HOME")
+//line internal/cli/opencode.xgo:23:1
+	if dir == "" {
+//line internal/cli/opencode.xgo:24:1
+		dir = filepath.Join(homeDir(), ".config")
+	}
+	for
+//line internal/cli/opencode.xgo:26:1
+	_, name := range []string{"opencode.jsonc", "opencode.json"} {
+//line internal/cli/opencode.xgo:27:1
+		p := filepath.Join(dir, "opencode", name)
+//line internal/cli/opencode.xgo:28:1
+		if
+//line internal/cli/opencode.xgo:28:1
+		_, err := os.Stat(p); err == nil {
+//line internal/cli/opencode.xgo:29:1
+			return p
+		}
+	}
+//line internal/cli/opencode.xgo:32:1
+	return filepath.Join(dir, "opencode", "opencode.json")
+}
+//line internal/cli/opencode.xgo:120:1
+func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
+//line internal/cli/opencode.xgo:121:1
+	path := opencodeConfigPath()
+//line internal/cli/opencode.xgo:122:1
+	d := readJSONC(path)
+//line internal/cli/opencode.xgo:123:1
+	raw, _ := os.ReadFile(path)
+//line internal/cli/opencode.xgo:124:1
+	hadComments := strings.TrimSpace(stripJSONC(string(raw))) != strings.TrimSpace(string(raw))
+//line internal/cli/opencode.xgo:125:1
+	alias := Agent{}.Alias(opts)
+//line internal/cli/opencode.xgo:126:1
+	prefixed := "xylem/" + alias
+//line internal/cli/opencode.xgo:128:1
+	var changes []string
+//line internal/cli/opencode.xgo:129:1
+	if
+//line internal/cli/opencode.xgo:129:1
+	old, _ := d["model"].(string); old != prefixed {
+//line internal/cli/opencode.xgo:130:1
+		if old == "" {
+//line internal/cli/opencode.xgo:131:1
+			changes = append(changes, "model = "+prefixed)
+		} else {
+//line internal/cli/opencode.xgo:133:1
+			changes = append(changes, "model: "+old+" → "+prefixed)
+		}
+	}
+//line internal/cli/opencode.xgo:136:1
+	d["model"] = prefixed
+//line internal/cli/opencode.xgo:138:1
+	providers, _ := d["providers"].(map[string]interface{})
+//line internal/cli/opencode.xgo:139:1
+	if providers == nil {
+//line internal/cli/opencode.xgo:140:1
+		providers = map[string]interface{}{}
+	}
+//line internal/cli/opencode.xgo:142:1
+	settings := map[string]interface{}{"baseURL": strings.TrimRight(opts.GatewayURL, "/") + "/v1"}
+//line internal/cli/opencode.xgo:143:1
+	if opts.APIKey != "" {
+//line internal/cli/opencode.xgo:144:1
+		settings["apiKey"] = opts.APIKey
+	}
+//line internal/cli/opencode.xgo:146:1
+	models := map[string]interface{}{"xylem-v1": map[string]interface{}{"name": "xylem-v1"}}
+//line internal/cli/opencode.xgo:147:1
+	if alias != "xylem-v1" {
+//line internal/cli/opencode.xgo:148:1
+		models[alias] = map[string]interface{}{"name": alias}
+	}
+//line internal/cli/opencode.xgo:150:1
+	providers["xylem"] = map[string]interface{}{"name": "Xylem", "package": "@opencode/ai/providers/openai-compatible", "settings": settings, "models": models}
+//line internal/cli/opencode.xgo:156:1
+	d["providers"] = providers
+//line internal/cli/opencode.xgo:157:1
+	changes = append(changes, "providers.xylem.settings.baseURL = "+settings["baseURL"].(string))
+//line internal/cli/opencode.xgo:159:1
+	if hadComments {
+//line internal/cli/opencode.xgo:160:1
+		changes = append(changes, i18n.T("opencode.comments_dropped"))
+	}
+//line internal/cli/opencode.xgo:164:1
+	if
+//line internal/cli/opencode.xgo:164:1
+	legacy, ok := d["provider"].(map[string]interface{}); ok {
+//line internal/cli/opencode.xgo:165:1
+		if
+//line internal/cli/opencode.xgo:165:1
+		_, had := legacy["xylem"]; had {
+//line internal/cli/opencode.xgo:166:1
+			delete(legacy, "xylem")
+//line internal/cli/opencode.xgo:167:1
+			changes = append(changes, i18n.T("opencode.legacy_removed"))
+		}
+	}
+//line internal/cli/opencode.xgo:171:1
+	out, err := json.MarshalIndent(d, "", "  ")
+//line internal/cli/opencode.xgo:172:1
+	if err != nil {
+//line internal/cli/opencode.xgo:173:1
+		return nil, err
+	}
+//line internal/cli/opencode.xgo:175:1
+	out = append(out, '\n')
+//line internal/cli/opencode.xgo:177:1
+	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: i18n.T("verify.opencode")}
+//line internal/cli/opencode.xgo:178:1
+	if opts.DryRun {
+//line internal/cli/opencode.xgo:179:1
+		return res, nil
+	}
+//line internal/cli/opencode.xgo:181:1
+	if
+//line internal/cli/opencode.xgo:181:1
+	_, err := backupFile(path); err != nil {
+//line internal/cli/opencode.xgo:182:1
+		return nil, err
+	}
+//line internal/cli/opencode.xgo:184:1
+	if
+//line internal/cli/opencode.xgo:184:1
+	err := writeAtomic(path, out, 0o600); err != nil {
+//line internal/cli/opencode.xgo:185:1
+		return nil, err
+	}
+//line internal/cli/opencode.xgo:187:1
+	return res, nil
+}
+//line internal/cli/agents.xgo:411:1
 func FindAgent(id string) (Agent, bool) {
 	for
-//line internal/cli/agents.xgo:408:1
+//line internal/cli/agents.xgo:412:1
 	_, a := range Agents() {
-//line internal/cli/agents.xgo:409:1
+//line internal/cli/agents.xgo:413:1
 		if a.ID == id || strings.EqualFold(a.Name, id) {
-//line internal/cli/agents.xgo:410:1
+//line internal/cli/agents.xgo:414:1
 			return a, true
 		}
 	}
-//line internal/cli/agents.xgo:413:1
+//line internal/cli/agents.xgo:417:1
 	return Agent{}, false
 }
 // Version is injected at build time via -ldflags "-X ...internal/cli.version=..."
