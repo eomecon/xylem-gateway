@@ -1,0 +1,50 @@
+# Changelog
+
+<p align="right">
+  <a href="CHANGELOG.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E2%86%92-6e7781?style=flat-square"></a>
+  <img alt="English" src="https://img.shields.io/badge/English-%E2%9C%93-2f81f7?style=flat-square">
+</p>
+
+All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+versions follow [SemVer](https://semver.org/).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-06
+
+### Breaking changes
+- **Gateway and CLI merged into a single binary `xylem`**: `ai-gateway` is no longer produced
+  - Start the gateway: `xylem serve [--addr :10178]`
+  - Interactive UI: `xylem tui`; running `xylem` with no arguments prints help
+  - Release artifacts are now only `xylem_<os>_<arch>.tar.gz`
+- **Go module path** changed to `github.com/eomecon/xylem-gateway`
+
+### Added
+- Console assets embedded via `go:embed`; `/ui/` no longer depends on the working directory
+- Config moved to `~/.xylem/config.json` (dir 0700 / file 0600, legacy `config.json` migrated on first load)
+- Stats page shows client type (Claude Code / Codex CLI / curl…), entry protocol, resolved model and latency
+- CLI subcommands organized with cobra (`serve` / `tui` / `setup` / `status` / `agents` / `version`)
+
+### Changed
+- Layered code: `internal/{core,protocol,httpapi,install,web,cli}`, all implementation in `.xgo`
+- yap app consolidated under `app/`; no `.yap` or hand-written `.go` at repo root
+- Routes generated from `routes/routes.json` (`scripts/gen_routes.py`, consistency checked in CI)
+- Added `AGENTS.md` / `CLAUDE.md` and CI workflows; README rewritten
+
+## [0.1.2] - 2026-12-06
+
+### Fixed
+- `xylem version` always printed 0.1.0: version is now injected at build time via `-ldflags "-X main.cliVersion=${tag}"`
+
+## [0.1.1] - 2026-12-06
+
+### Added
+- Release also ships the gateway binary `ai-gateway` (darwin/linux × amd64/arm64)
+- README: install, run, release and configuration notes
+
+## [0.1.0] - 2026-12-06
+
+### Added
+- `xylem` CLI (bubbletea TUI): pick an agent (Claude Code / Codex CLI) and a model, then write the config
+- `POST /v1/responses`: OpenAI Responses ↔ Chat bridge with tools, function calls and SSE events
+- GitHub Releases artifacts (4 platforms for the CLI) plus one-line install via `curl -fsSL .../install.sh | bash`

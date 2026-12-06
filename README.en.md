@@ -1,0 +1,99 @@
+# Xylem Gateway
+
+<p align="right">
+  <a href="README.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E2%86%92-6e7781?style=flat-square"></a>
+  <img alt="English" src="https://img.shields.io/badge/English-%E2%9C%93-2f81f7?style=flat-square">
+</p>
+
+[![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
+[![go](https://img.shields.io/badge/go-1.27%2B-blue)](go.mod)
+[![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](LICENSE)
+
+One local endpoint for every model vendor. Claude Code, Codex CLI and other agents connect directly;
+the gateway handles protocol translation, model selection and upstream credentials, so clients only
+know one address and vendor keys never leave your machine.
+
+## Features
+
+- **Three protocol entrypoints**: OpenAI Chat Completions, Anthropic Messages, OpenAI Responses (used by Codex CLI)
+- **Three ways to address a model**: `auto` selection, a concrete model name, or `provider:model` to pin a vendor
+- **Observable**: records whether each request arrived, which model it hit, which client sent it, and how long it took
+- **Operable**: a web console for vendors, models and routing; both vendors and models can be disabled individually
+- **Single binary**: `xylem` is both gateway and CLI; static assets are embedded, no runtime dependencies
+
+Listens on `:10178` by default, console at `http://127.0.0.1:10178/ui/`.
+
+## Quick start
+
+**1. Install**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash
+```
+
+Installs to `~/.local/bin/xylem`. Use `XYLEM_VERSION=vX.Y.Z` to pin a version and `XYLEM_INSTALL_DIR` to change the target.
+
+**2. Prepare config and start**
+
+```bash
+mkdir -p ~/.xylem && cp config.example.json ~/.xylem/config.json
+chmod 600 ~/.xylem/config.json        # fill in vendor base_url and key
+xylem serve                           # or xylem serve --addr :8080
+```
+
+**3. Connect an agent**
+
+```bash
+xylem tui                              # interactive: pick agent → pick model → write config
+xylem setup --agent codex --model auto # non-interactive (--dry-run to preview)
+xylem status                           # gateway status / models / current agent config
+```
+
+Write targets: Claude Code → `~/.claude/settings.json`; Codex CLI → `~/.codex/config.toml`.
+Both are backed up to `*.bak-<timestamp>` first. Building from source: [docs/development.md](docs/development.md) (Chinese).
+
+## Documentation
+
+Docs are currently written in Chinese.
+
+| Document | Contents |
+|---|---|
+| [Architecture](docs/architecture.md) | Data flow, layering, layout, generated files |
+| [Protocols](docs/protocols.md) | Three entrypoints, request translation, SSE, auth status |
+| [Routing](docs/routing.md) | Addressing modes, priority, fallback, disable switches |
+| [Configuration](docs/configuration.md) | `~/.xylem/config.json` fields, permissions, migration |
+| [CLI](docs/cli.md) | Subcommands, argument precedence, write locations |
+| [Development](docs/development.md) | Toolchain, build, adding routes, code conventions |
+| [Release](docs/release.md) | Versioning, tag flow, release notes |
+| [Troubleshooting](docs/troubleshooting.md) | Common issues and known pitfalls |
+
+## Security boundary
+
+- Only the three inference entrypoints verify a key (`Authorization: Bearer` or `X-Api-Key`)
+- `/api/*`, `/ui/`, `/v1/models`, `/install`, `/download/xylem` are currently unauthenticated — **do not expose the gateway to the public internet**
+- Stats live in memory (last 200 entries) and reset on restart
+
+## Contributing
+
+The repo ships agent conventions in [`AGENTS.md`](AGENTS.md) (imported by Claude Code via `CLAUDE.md`):
+build commands, layering rules, verification checklist and known pitfalls. Install the official XGo skill
+before writing XGo code:
+
+```
+https://github.com/eomecon/xgo-dev
+```
+
+```bash
+npx skills add eomecon/xgo-dev -g -a claude-code   # or -a cursor
+```
+
+## Release
+
+Pushing a `v*` tag triggers Actions, cross-compiling darwin/linux × amd64/arm64 into
+`xylem_<os>_<arch>.tar.gz` plus `checksums.txt`. Full flow: [docs/release.md](docs/release.md);
+changes: [CHANGELOG.en.md](CHANGELOG.en.md).
+
+## License
+
+[MIT](LICENSE)
