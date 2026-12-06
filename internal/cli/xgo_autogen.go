@@ -747,7 +747,7 @@ func stopStaleAppServer(cfgPath string) string {
 //line internal/cli/agents.xgo:396:1
 func Agents() []Agent {
 //line internal/cli/omp.xgo:256:1
-	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Latest: latestFromNPM("@anthropic-ai/claude-code"), Install: shellInstall("https://claude.ai/install.sh", "bash"), Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Latest: latestFromNPM("@openai/codex"), Install: codexInstall, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}, Agent{ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"), Detect: opencodeDetect, Latest: latestFromGitHub("anomalyco/opencode"), Install: opencodeInstall, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath}, Agent{ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"), Detect: ompDetect, Latest: latestFromGitHub("can1357/oh-my-pi"), Install: shellInstall("https://omp.sh/install", "sh"), Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath}}
+	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"), Detect: claudeDetect, Latest: latestFromNPM("@anthropic-ai/claude-code"), Install: shellInstall("https://claude.ai/install.sh", "bash"), Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"), Detect: codexDetect, Latest: latestFromNPM("@openai/codex"), Install: codexInstall, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}, Agent{ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"), Detect: opencodeDetect, Latest: latestFromGitHub("anomalyco/opencode"), Install: opencodeInstall, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath}, Agent{ID: "hermes", Name: "Hermes Agent", Desc: i18n.T("agents.hermes.desc"), Detect: hermesDetect, Latest: latestFromGitHub("NousResearch/hermes-agent"), Install: hermesInstall, Current: hermesCurrent, Apply: hermesApply, ConfigAt: hermesConfigPath}, Agent{ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"), Detect: ompDetect, Latest: latestFromGitHub("can1357/oh-my-pi"), Install: shellInstall("https://omp.sh/install", "sh"), Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath}}
 }
 //line internal/cli/install.xgo:113:1
 func latestFromNPM(pkg string) func() string {
@@ -827,14 +827,14 @@ func shellInstall(url string, shell string) func() (*exec.Cmd, string) {
 		return exec.Command("sh", "-c", "curl -fsSL "+url+" | "+shell), ""
 	}
 }
-//line internal/cli/install.xgo:139:1
+//line internal/cli/install.xgo:147:1
 func codexInstall() (*exec.Cmd, string) {
-//line internal/cli/install.xgo:140:1
+//line internal/cli/install.xgo:148:1
 	if runtime.GOOS == "windows" {
-//line internal/cli/install.xgo:141:1
+//line internal/cli/install.xgo:149:1
 		return exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command", "irm https://chatgpt.com/codex/install.ps1 | iex"), ""
 	}
-//line internal/cli/install.xgo:144:1
+//line internal/cli/install.xgo:152:1
 	return exec.Command("sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"), ""
 }
 //line internal/cli/opencode.xgo:35:1
@@ -1148,6 +1148,260 @@ func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 //line internal/cli/opencode.xgo:187:1
 	return res, nil
+}
+//line internal/cli/hermes.xgo:32:1
+func hermesDetect() (string, bool) {
+//line internal/cli/hermes.xgo:33:1
+	p, err := exec.LookPath("hermes")
+//line internal/cli/hermes.xgo:34:1
+	if err != nil {
+//line internal/cli/hermes.xgo:35:1
+		return "", false
+	}
+//line internal/cli/hermes.xgo:37:1
+	out, err := exec.Command(p, "--version").Output()
+//line internal/cli/hermes.xgo:38:1
+	if err != nil {
+//line internal/cli/hermes.xgo:39:1
+		return "", true
+	}
+//line internal/cli/hermes.xgo:41:1
+	return strings.TrimSpace(string(out)), true
+}
+//line internal/cli/install.xgo:139:1
+func hermesInstall() (*exec.Cmd, string) {
+//line internal/cli/install.xgo:140:1
+	if runtime.GOOS == "windows" {
+//line internal/cli/install.xgo:141:1
+		return exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command", "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"), ""
+	}
+//line internal/cli/install.xgo:144:1
+	return exec.Command("sh", "-c", "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"), ""
+}
+//line internal/cli/hermes.xgo:44:1
+// hermesCurrent reads the model block from config.yaml (text scan, keeps the
+// file untouched).
+func hermesCurrent() (model string, base string) {
+//line internal/cli/hermes.xgo:47:1
+	data, err := os.ReadFile(hermesConfigPath())
+//line internal/cli/hermes.xgo:48:1
+	if err != nil {
+//line internal/cli/hermes.xgo:49:1
+		return "", ""
+	}
+//line internal/cli/hermes.xgo:51:1
+	inModel := false
+	for
+//line internal/cli/hermes.xgo:52:1
+	_, line := range strings.Split(string(data), "\n") {
+//line internal/cli/hermes.xgo:53:1
+		if strings.HasPrefix(line, "model:") {
+//line internal/cli/hermes.xgo:54:1
+			inModel = true
+//line internal/cli/hermes.xgo:55:1
+			continue
+		}
+//line internal/cli/hermes.xgo:57:1
+		if !inModel {
+//line internal/cli/hermes.xgo:58:1
+			continue
+		}
+//line internal/cli/hermes.xgo:60:1
+		if line == "" {
+//line internal/cli/hermes.xgo:61:1
+			continue
+		}
+//line internal/cli/hermes.xgo:63:1
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+//line internal/cli/hermes.xgo:64:1
+			break
+		}
+//line internal/cli/hermes.xgo:66:1
+		trimmed := strings.TrimSpace(line)
+//line internal/cli/hermes.xgo:67:1
+		if strings.HasPrefix(trimmed, "default:") {
+//line internal/cli/hermes.xgo:79:1
+			model = yamlValue(trimmed, "default:")
+		}
+//line internal/cli/hermes.xgo:70:1
+		if strings.HasPrefix(trimmed, "base_url:") {
+//line internal/cli/hermes.xgo:71:1
+			base = yamlValue(trimmed, "base_url:")
+		}
+	}
+//line internal/cli/hermes.xgo:74:1
+	return model, base
+}
+//line internal/cli/hermes.xgo:29:1
+func hermesConfigPath() string {
+//line internal/cli/hermes.xgo:26:1
+	return filepath.Join(hermesDir(), "config.yaml")
+}
+//line internal/cli/hermes.xgo:22:1
+func hermesDir() string {
+//line internal/cli/hermes.xgo:23:1
+	if
+//line internal/cli/hermes.xgo:23:1
+	v := os.Getenv("HERMES_HOME"); v != "" {
+//line internal/cli/hermes.xgo:24:1
+		return v
+	}
+//line internal/cli/hermes.xgo:26:1
+	return filepath.Join(homeDir(), ".hermes")
+}
+//line internal/cli/hermes.xgo:77:1
+func yamlValue(line string, key string) string {
+//line internal/cli/hermes.xgo:78:1
+	v := strings.TrimSpace(strings.TrimPrefix(line, key))
+//line internal/cli/hermes.xgo:79:1
+	return strings.Trim(v, `"'`)
+}
+//line internal/cli/hermes.xgo:110:1
+func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
+//line internal/cli/hermes.xgo:111:1
+	alias := Agent{}.Alias(opts)
+//line internal/cli/hermes.xgo:112:1
+	baseURL := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
+//line internal/cli/hermes.xgo:113:1
+	configPath := hermesConfigPath()
+//line internal/cli/hermes.xgo:116:1
+	keyRef := "$" + "{XYLEM_GATEWAY_KEY}"
+//line internal/cli/hermes.xgo:118:1
+	sets := [][2]string{[2]string{"model.provider", "custom"}, [2]string{"model.base_url", baseURL}, [2]string{"model.default", alias}, [2]string{"model.api_mode", "chat_completions"}}
+//line internal/cli/hermes.xgo:124:1
+	if opts.APIKey != "" {
+//line internal/cli/hermes.xgo:125:1
+		sets = append(sets, [2]string{"model.api_key", keyRef})
+	}
+//line internal/cli/hermes.xgo:128:1
+	var changes []string
+//line internal/cli/hermes.xgo:129:1
+	oldModel, oldBase := hermesCurrent()
+//line internal/cli/hermes.xgo:130:1
+	if oldBase != baseURL {
+//line internal/cli/hermes.xgo:131:1
+		changes = append(changes, "model.base_url: "+oldBase+" → "+baseURL)
+	}
+//line internal/cli/hermes.xgo:133:1
+	if oldModel != alias {
+//line internal/cli/hermes.xgo:134:1
+		changes = append(changes, "model.default: "+oldModel+" → "+alias)
+	}
+//line internal/cli/hermes.xgo:136:1
+	changes = append(changes, "model.provider = custom", "model.api_mode = chat_completions")
+//line internal/cli/hermes.xgo:137:1
+	if opts.APIKey != "" {
+//line internal/cli/hermes.xgo:30:1
+		changes = append(changes, "model.api_key = "+keyRef, i18n.Tf("agents.hermes_env", hermesEnvPath()))
+	}
+//line internal/cli/hermes.xgo:141:1
+	var preview strings.Builder
+	for
+//line internal/cli/hermes.xgo:142:1
+	_, kv := range sets {
+//line internal/cli/hermes.xgo:143:1
+		preview.WriteString("hermes config set " + kv[0] + " " + kv[1] + "\n")
+	}
+//line internal/cli/hermes.xgo:145:1
+	if opts.APIKey != "" {
+//line internal/cli/hermes.xgo:146:1
+		preview.WriteString(hermesEnvPath() + ": XYLEM_GATEWAY_KEY=" + i18n.T("common.hidden") + "\n")
+	}
+//line internal/cli/hermes.xgo:149:1
+	res := &ApplyResult{Path: configPath, Changes: changes, Content: preview.String(), Verify: i18n.T("verify.hermes")}
+//line internal/cli/hermes.xgo:155:1
+	if opts.DryRun {
+//line internal/cli/hermes.xgo:156:1
+		return res, nil
+	}
+//line internal/cli/hermes.xgo:159:1
+	if
+//line internal/cli/hermes.xgo:159:1
+	_, err := backupFile(configPath); err != nil {
+//line internal/cli/hermes.xgo:160:1
+		return nil, err
+	}
+//line internal/cli/hermes.xgo:162:1
+	if opts.APIKey != "" {
+//line internal/cli/hermes.xgo:163:1
+		if
+//line internal/cli/hermes.xgo:163:1
+		err := upsertEnv(hermesEnvPath(), "XYLEM_GATEWAY_KEY", opts.APIKey); err != nil {
+//line internal/cli/hermes.xgo:164:1
+			return nil, err
+		}
+	}
+	for
+//line internal/cli/hermes.xgo:167:1
+	_, kv := range sets {
+//line internal/cli/hermes.xgo:168:1
+		cmd := exec.Command("hermes", "config", "set", kv[0], kv[1])
+//line internal/cli/hermes.xgo:169:1
+		cmd.Env = append(os.Environ(), "HERMES_HOME="+hermesDir())
+//line internal/cli/hermes.xgo:170:1
+		out, err := cmd.CombinedOutput()
+//line internal/cli/hermes.xgo:171:1
+		if err != nil {
+//line internal/cli/hermes.xgo:172:1
+			return nil, fmt.Errorf("hermes config set %s: %s", kv[0], strings.TrimSpace(string(out)))
+		}
+	}
+//line internal/cli/hermes.xgo:175:1
+	return res, nil
+}
+//line internal/cli/hermes.xgo:30:1
+func hermesEnvPath() string {
+//line internal/cli/hermes.xgo:30:1
+	return filepath.Join(hermesDir(), ".env")
+}
+//line internal/cli/hermes.xgo:82:1
+// upsertEnv sets KEY=value in a dotenv file, preserving everything else.
+func upsertEnv(path string, key string, value string) error {
+//line internal/cli/hermes.xgo:84:1
+	line := key + "=" + value
+//line internal/cli/hermes.xgo:85:1
+	data, err := os.ReadFile(path)
+//line internal/cli/hermes.xgo:86:1
+	if err != nil && !os.IsNotExist(err) {
+//line internal/cli/hermes.xgo:87:1
+		return err
+	}
+//line internal/cli/hermes.xgo:89:1
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+//line internal/cli/hermes.xgo:90:1
+	if strings.TrimSpace(string(data)) == "" {
+//line internal/cli/hermes.xgo:91:1
+		lines = nil
+	}
+//line internal/cli/hermes.xgo:93:1
+	replaced := false
+	for
+//line internal/cli/hermes.xgo:94:1
+	i, l := range lines {
+//line internal/cli/hermes.xgo:95:1
+		if strings.HasPrefix(l, key+"=") {
+//line internal/cli/hermes.xgo:96:1
+			lines[i] = line
+//line internal/cli/hermes.xgo:97:1
+			replaced = true
+//line internal/cli/hermes.xgo:98:1
+			break
+		}
+	}
+//line internal/cli/hermes.xgo:101:1
+	if !replaced {
+//line internal/cli/hermes.xgo:102:1
+		lines = append(lines, line)
+	}
+//line internal/cli/hermes.xgo:104:1
+	if
+//line internal/cli/hermes.xgo:104:1
+	err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+//line internal/cli/hermes.xgo:105:1
+		return err
+	}
+//line internal/cli/hermes.xgo:107:1
+	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 //line internal/cli/omp.xgo:32:1
 func ompDetect() (string, bool) {
@@ -1569,18 +1823,18 @@ func setDefaultRole(lines []string, model string) ([]string, string) {
 //line internal/cli/omp.xgo:202:1
 	return out, ""
 }
-//line internal/cli/agents.xgo:423:1
+//line internal/cli/agents.xgo:429:1
 func FindAgent(id string) (Agent, bool) {
 	for
-//line internal/cli/agents.xgo:424:1
+//line internal/cli/agents.xgo:430:1
 	_, a := range Agents() {
-//line internal/cli/agents.xgo:425:1
+//line internal/cli/agents.xgo:431:1
 		if a.ID == id || strings.EqualFold(a.Name, id) {
-//line internal/cli/agents.xgo:426:1
+//line internal/cli/agents.xgo:432:1
 			return a, true
 		}
 	}
-//line internal/cli/agents.xgo:429:1
+//line internal/cli/agents.xgo:435:1
 	return Agent{}, false
 }
 // langSource records where the current language came from, for `xylem lang` to display.
@@ -2909,55 +3163,55 @@ func extractVersion(s string) string {
 //line internal/cli/install.xgo:79:1
 	return ""
 }
-//line internal/cli/install.xgo:147:1
+//line internal/cli/install.xgo:155:1
 // RunAgentInstall installs or upgrades one agent headlessly.
 func RunAgentInstall(id string, dryRun bool) int {
-//line internal/cli/install.xgo:149:1
+//line internal/cli/install.xgo:157:1
 	a, ok := FindAgent(id)
-//line internal/cli/install.xgo:150:1
+//line internal/cli/install.xgo:158:1
 	if !ok {
-//line internal/cli/install.xgo:151:1
+//line internal/cli/install.xgo:159:1
 		os.Stderr.WriteString(i18n.Tf("install.unknown_agent", id) + "\n")
-//line internal/cli/install.xgo:152:1
+//line internal/cli/install.xgo:160:1
 		return 1
 	}
-//line internal/cli/install.xgo:154:1
+//line internal/cli/install.xgo:162:1
 	cmd, hint := a.InstallCommand()
-//line internal/cli/install.xgo:155:1
+//line internal/cli/install.xgo:163:1
 	if cmd == nil {
-//line internal/cli/install.xgo:156:1
+//line internal/cli/install.xgo:164:1
 		if hint == "" {
-//line internal/cli/install.xgo:157:1
+//line internal/cli/install.xgo:165:1
 			os.Stderr.WriteString(i18n.Tf("install.no_command", a.Name) + "\n")
-//line internal/cli/install.xgo:158:1
+//line internal/cli/install.xgo:166:1
 			return 1
 		}
-//line internal/cli/install.xgo:160:1
+//line internal/cli/install.xgo:168:1
 		fmt.Println(hint)
-//line internal/cli/install.xgo:161:1
-		return 0
-	}
-//line internal/cli/install.xgo:163:1
-	if dryRun {
-//line internal/cli/install.xgo:164:1
-		fmt.Println(strings.Join(cmd.Args, " "))
-//line internal/cli/install.xgo:165:1
-		return 0
-	}
-//line internal/cli/install.xgo:167:1
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-//line internal/cli/install.xgo:168:1
-	if
-//line internal/cli/install.xgo:168:1
-	err := cmd.Run(); err != nil {
 //line internal/cli/install.xgo:169:1
+		return 0
+	}
+//line internal/cli/install.xgo:171:1
+	if dryRun {
+//line internal/cli/install.xgo:172:1
+		fmt.Println(strings.Join(cmd.Args, " "))
+//line internal/cli/install.xgo:173:1
+		return 0
+	}
+//line internal/cli/install.xgo:175:1
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+//line internal/cli/install.xgo:176:1
+	if
+//line internal/cli/install.xgo:176:1
+	err := cmd.Run(); err != nil {
+//line internal/cli/install.xgo:177:1
 		os.Stderr.WriteString(i18n.Tf("install.failed", a.Name, err) + "\n")
-//line internal/cli/install.xgo:170:1
+//line internal/cli/install.xgo:178:1
 		return 1
 	}
-//line internal/cli/install.xgo:172:1
+//line internal/cli/install.xgo:180:1
 	fmt.Println(i18n.Tf("install.done", a.Name))
-//line internal/cli/install.xgo:173:1
+//line internal/cli/install.xgo:181:1
 	return 0
 }
 

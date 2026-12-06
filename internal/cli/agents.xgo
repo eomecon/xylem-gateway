@@ -412,6 +412,12 @@ func Agents() []Agent {
 			Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath,
 		},
 		{
+			ID: "hermes", Name: "Hermes Agent", Desc: i18n.T("agents.hermes.desc"),
+			Detect: hermesDetect, Latest: latestFromGitHub("NousResearch/hermes-agent"),
+			Install: hermesInstall,
+			Current: hermesCurrent, Apply: hermesApply, ConfigAt: hermesConfigPath,
+		},
+		{
 			ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"),
 			Detect: ompDetect, Latest: latestFromGitHub("can1357/oh-my-pi"),
 			Install: shellInstall("https://omp.sh/install", "sh"),

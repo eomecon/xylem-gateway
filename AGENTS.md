@@ -118,6 +118,14 @@ Install commands (Unix: `sh -c "curl -fsSL <url> | bash|sh"`, Windows: `powershe
 | Codex CLI | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 \| iex"` |
 | OpenCode | `curl -fsSL https://opencode.ai/v2/install \| bash` | no CLI installer — show `https://opencode.ai/docs/#desktop` (desktop app) |
 | omp | `curl -fsSL https://omp.sh/install \| sh` | `irm https://omp.sh/install.ps1 \| iex` |
+| Hermes Agent | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` | `iex (irm https://hermes-agent.nousresearch.com/install.ps1)` |
+
+Special cases:
+
+- **Hermes Agent** keeps settings in `$HERMES_HOME/config.yaml` (default `~/.hermes`) and secrets in
+  `$HERMES_HOME/.env`. Never rewrite `config.yaml`; go through `hermes config set <key> <value>`.
+  A custom endpoint is `model.provider=custom` + `model.base_url` + `model.default` + `model.api_mode`,
+  with the credential stored in `.env` and referenced as `model.api_key = ${XYLEM_GATEWAY_KEY}`.
 
 TUI behavior that must keep working:
 

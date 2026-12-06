@@ -7,11 +7,11 @@
 
 [![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
-[![agents](https://img.shields.io/badge/agents-4-2f81f7)](docs/guide/cli.md)
+[![agents](https://img.shields.io/badge/agents-5-2f81f7)](docs/guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](LICENSE)
 
-把多个模型厂商统一到一个本地端点。Claude Code、Codex CLI、OpenCode、omp 等 Agent 直接接入（未安装/可更新时在 TUI 里按 Enter 安装），
+把多个模型厂商统一到一个本地端点。Claude Code、Codex CLI、OpenCode、omp、Hermes Agent 等直接接入（未安装/可更新时在 TUI 里按 Enter 安装），
 网关负责协议转换、模型选型与上游凭据保管：客户端只认一个地址，厂商 key 不出本机。
 
 ## 能力

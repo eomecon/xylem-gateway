@@ -96,6 +96,7 @@ var catalog = build(zhMessages, enMessages)
 var zhMessages = map[string]string{
 	// common
 	"common.configured":  "已配置",
+	"common.hidden": "（已隐藏）",
 	"common.not_set":     "未配置",
 	"common.installed":   "已安装",
 	"common.not_installed": "未安装",
@@ -143,6 +144,8 @@ var zhMessages = map[string]string{
 	"agents.claude.desc":        "Anthropic 协议 · /v1/messages",
 	"agents.codex.desc":         "OpenAI Responses 协议 · /v1/responses",
 	"agents.opencode.desc":      "OpenAI 兼容 · opencode.json 自定义 provider",
+	"agents.hermes.desc": "OpenAI 兼容 · ~/.hermes/config.yaml 自定义 provider",
+	"agents.hermes_env": ".env 写入 XYLEM_GATEWAY_KEY（%s）",
 	"agents.omp.desc":           "OpenAI 兼容 · models.yml 自定义 provider",
 
 	// codex stale process hints
@@ -235,6 +238,7 @@ var zhMessages = map[string]string{
 	"gw.health_failed":  "网关健康检查失败 %d：%s",
 	"gw.models_failed":  "读取模型失败 %d：%s",
 	"verify.claude":     `claude -p "只回复两个字：收到"`,
+	"verify.hermes":     `hermes chat -q "只回复两个字：收到"`,
 	"verify.codex":      `codex exec "只回复两个字：收到"`,
 	"verify.opencode":   `opencode run "只回复两个字：收到"`,
 	"verify.omp":        `omp -p "只回复两个字：收到"`,
@@ -242,6 +246,7 @@ var zhMessages = map[string]string{
 
 var enMessages = map[string]string{
 	"common.configured":    "configured",
+	"common.hidden":        "(hidden)",
 	"common.not_set":       "not set",
 	"common.installed":     "installed",
 	"common.not_installed": "not installed",
@@ -287,6 +292,8 @@ var enMessages = map[string]string{
 	"agents.codex.desc":          "OpenAI Responses protocol · /v1/responses",
 	"agents.opencode.desc":       "OpenAI-compatible · custom provider in opencode.json",
 	"agents.omp.desc":            "OpenAI-compatible · custom provider in models.yml",
+	"agents.hermes.desc":         "OpenAI-compatible · custom provider in ~/.hermes/config.yaml",
+	"agents.hermes_env":          "written to .env as XYLEM_GATEWAY_KEY (%s)",
 
 	"codex.stale_appserver":   "⚠ app-server may hold stale config (older than config.toml); if the TUI reports the provider is not configured, run: pkill -f 'codex app-server'",
 	"codex.stopped_appserver": "stopped stale codex app-server (pid %d) so it reloads the new config",
@@ -385,6 +392,7 @@ var enMessages = map[string]string{
 	"gw.health_failed":  "gateway health check failed %d: %s",
 	"gw.models_failed":  "failed to read models %d: %s",
 	"verify.claude":     `claude -p "reply with exactly: ok"`,
+	"verify.hermes":     `hermes chat -q "reply with exactly: ok"`,
 	"verify.codex":      `codex exec "reply with exactly: ok"`,
 	"verify.opencode":   `opencode run "reply with exactly: ok"`,
 	"verify.omp":        `omp -p "reply with exactly: ok"`,

@@ -10,6 +10,12 @@
 ## [Unreleased]
 
 ### 新增
+- 接入 Hermes Agent：`xylem setup --agent hermes` 通过 `hermes config set` 写入 `model.provider=custom`、
+  `base_url`、`default`、`api_mode`，key 存 `$HERMES_HOME/.env`（`XYLEM_GATEWAY_KEY`）并由配置引用
+- Hermes Agent 进入 TUI 列表，未安装/可更新时同样支持 Enter 安装（官方 install.sh / install.ps1）
+
+
+### 新增
 - TUI Agent 列表显示安装状态：`✗ 未安装` / `↑ vX.Y.Z 可更新`，按 Enter 直接安装或更新，完成后自动继续
 - `xylem agents` 输出同样的状态（对比 npm registry / GitHub Releases 的最新版本）
 - `xylem agents --install <id>` 无提示安装/更新，`--dry-run` 只打印命令

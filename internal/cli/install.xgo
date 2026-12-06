@@ -136,6 +136,14 @@ func opencodeInstall() (*exec.Cmd, string) {
 	return exec.Command("sh", "-c", "curl -fsSL https://opencode.ai/v2/install | bash"), ""
 }
 
+func hermesInstall() (*exec.Cmd, string) {
+	if runtime.GOOS == "windows" {
+		return exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command",
+			"iex (irm https://hermes-agent.nousresearch.com/install.ps1)"), ""
+	}
+	return exec.Command("sh", "-c", "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"), ""
+}
+
 func codexInstall() (*exec.Cmd, string) {
 	if runtime.GOOS == "windows" {
 		return exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command",

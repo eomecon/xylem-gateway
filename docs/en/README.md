@@ -7,11 +7,11 @@
 
 [![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
-[![agents](https://img.shields.io/badge/agents-4-2f81f7)](../guide/cli.md)
+[![agents](https://img.shields.io/badge/agents-5-2f81f7)](../guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](../../go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](../../LICENSE)
 
-One local endpoint for every model vendor. Claude Code, Codex CLI, OpenCode, omp and other agents connect directly (press Enter in the TUI to install or update);
+One local endpoint for every model vendor. Claude Code, Codex CLI, OpenCode, omp, Hermes Agent and other agents connect directly (press Enter in the TUI to install or update);
 the gateway handles protocol translation, model selection and upstream credentials, so clients only
 know one address and vendor keys never leave your machine.
 

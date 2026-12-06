@@ -11,6 +11,12 @@ versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Hermes Agent support: `xylem setup --agent hermes` runs `hermes config set` for `model.provider=custom`,
+  `base_url`, `default`, `api_mode`; the key lives in `$HERMES_HOME/.env` (`XYLEM_GATEWAY_KEY`) and is referenced from config
+- Hermes Agent appears in the TUI list with the same Enter-to-install flow (official install.sh / install.ps1)
+
+
+### Added
 - TUI agent list shows install state (`✗ not installed` / `↑ vX.Y.Z available`); Enter installs or updates in place, then continues
 - `xylem agents` reports the same state (compares against npm registry / GitHub Releases)
 - `xylem agents --install <id>` installs or updates without prompting; `--dry-run` prints the command only
