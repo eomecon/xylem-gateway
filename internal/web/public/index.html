@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="google" content="notranslate">
 <title>Xylem Gateway · AI 路由网关</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -897,8 +898,8 @@ const EN = {
   "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand."
 };
 
-let LANG = localStorage.getItem("xylem.lang") ||
-  ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+// Default to Chinese; only an explicit toggle or config.language changes it.
+let LANG = localStorage.getItem("xylem.lang") || "zh";
 
 const EN_T = {};
 Object.keys(EN).forEach(k => { EN_T[k.trim()] = EN[k]; });
