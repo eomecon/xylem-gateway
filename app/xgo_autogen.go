@@ -106,76 +106,82 @@ func (this *AppV2) Main() {
 // newRootCmd 组装 xylem 的子命令树。
 // 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
 //
-//	xylem            打开 TUI（选择 Agent 与模型）
+//	xylem            打印帮助
+//	xylem tui        打开 TUI（选择 Agent 与模型）
 //	xylem serve      启动网关
 //	xylem status     查看网关与各 Agent 状态
 //	xylem setup      非交互写入 Agent 配置
 func newRootCmd() *cobra.Command {
-//line app/commands.xgo:20:1
+//line app/commands.xgo:21:1
 	root := &cobra.Command{Use: "xylem", Short: "Xylem Gateway：AI 路由网关 + Agent 接入工具", Long: `Xylem Gateway 单二进制工具。
 
   网关:  xylem serve [--addr :10178]
   接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]
   查看:  xylem status / xylem agents
-  交互:  xylem（无参数时打开 TUI）`, SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:31:1
-		return cli.RunTUI()
+  交互:  xylem tui（选择 Agent 与模型）`, SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:32:1
+		return cmd.Help()
 	}}
-//line app/commands.xgo:35:1
-	var addr string
 //line app/commands.xgo:36:1
+	var addr string
+//line app/commands.xgo:37:1
 	serve := &cobra.Command{Use: "serve", Short: "启动网关（默认监听 :10178）", RunE: func(cmd *cobra.Command, args []string) error {
 //line app/serve_gen.xgo:30:1
 		return serveApp(addr)
 	}}
-//line app/commands.xgo:43:1
-	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
 //line app/commands.xgo:44:1
+	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
+//line app/commands.xgo:45:1
 	root.AddCommand(serve)
-//line app/commands.xgo:46:1
+//line app/commands.xgo:47:1
+	root.AddCommand(&cobra.Command{Use: "tui", Short: "交互式界面：选择 Agent 与模型并写入配置", RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:51:1
+		return cli.RunTUI()
+	}})
+//line app/commands.xgo:55:1
 	setup := &cobra.Command{Use: "setup", Short: "写入 Agent 配置（Claude Code / Codex CLI）", DisableFlagParsing: true, RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:51:1
+//line app/commands.xgo:60:1
 		if
-//line app/commands.xgo:51:1
+//line app/commands.xgo:60:1
 		code := cli.RunSetup(args); code != 0 {
-//line app/commands.xgo:52:1
+//line app/commands.xgo:61:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:54:1
+//line app/commands.xgo:63:1
 		return nil
 	}}
-//line app/commands.xgo:57:1
-	root.AddCommand(setup)
-//line app/commands.xgo:59:1
-	root.AddCommand(&cobra.Command{Use: "status", Short: "查看网关状态、可用模型与各 Agent 当前配置", RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:63:1
-		if
-//line app/commands.xgo:63:1
-		code := cli.RunStatus(); code != 0 {
-//line app/commands.xgo:64:1
-			os.Exit(code)
-		}
 //line app/commands.xgo:66:1
-		return nil
-	}})
-//line app/commands.xgo:70:1
-	root.AddCommand(&cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: "列出支持的 Agent 与安装检测结果", RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:75:1
+	root.AddCommand(setup)
+//line app/commands.xgo:68:1
+	root.AddCommand(&cobra.Command{Use: "status", Short: "查看网关状态、可用模型与各 Agent 当前配置", RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:72:1
 		if
-//line app/commands.xgo:75:1
-		code := cli.RunAgents(); code != 0 {
-//line app/commands.xgo:76:1
+//line app/commands.xgo:72:1
+		code := cli.RunStatus(); code != 0 {
+//line app/commands.xgo:73:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:78:1
+//line app/commands.xgo:75:1
 		return nil
 	}})
-//line app/commands.xgo:82:1
+//line app/commands.xgo:79:1
+	root.AddCommand(&cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: "列出支持的 Agent 与安装检测结果", RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:84:1
+		if
+//line app/commands.xgo:84:1
+		code := cli.RunAgents(); code != 0 {
+//line app/commands.xgo:85:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:87:1
+		return nil
+	}})
+//line app/commands.xgo:91:1
 	root.AddCommand(&cobra.Command{Use: "version", Short: "打印版本号", Run: func(cmd *cobra.Command, args []string) {
-//line app/commands.xgo:86:1
+//line app/commands.xgo:95:1
 		fmt.Println("xylem " + cli.Version())
 	}})
-//line app/commands.xgo:90:1
+//line app/commands.xgo:99:1
 	return root
 }
 //line app/serve_gen.xgo:8:1
@@ -446,13 +452,13 @@ func (this *handle_ui_) Classclone() yap.HandlerProto {
 //line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
-//line app/commands.xgo:93:1
+//line app/commands.xgo:102:1
 func main() {
-//line app/commands.xgo:94:1
+//line app/commands.xgo:103:1
 	if
-//line app/commands.xgo:94:1
+//line app/commands.xgo:103:1
 	err := newRootCmd().Execute(); err != nil {
-//line app/commands.xgo:95:1
+//line app/commands.xgo:104:1
 		os.Exit(1)
 	}
 }

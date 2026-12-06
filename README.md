@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.
 **3. 接入 Agent**
 
 ```bash
-xylem                                  # 交互式：选 Agent → 选模型 → 写入配置
+xylem tui                              # 交互式：选 Agent → 选模型 → 写入配置
 xylem setup --agent codex --model auto # 非交互写入（--dry-run 只预览）
 xylem status                           # 网关状态 / 可用模型 / 各 Agent 当前配置
 ```
@@ -141,7 +141,8 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 
 ```
 xylem serve [--addr :10178]              启动网关（默认 :10178）
-xylem                                    TUI：选 Agent → 选模型 → 预览并写入
+xylem tui                                TUI：选 Agent → 选模型 → 预览并写入
+xylem                                   打印帮助
 xylem status                             网关状态、可用模型、各 Agent 当前配置
 xylem agents                             支持的 Agent 与检测结果
 xylem setup --agent claude,codex \

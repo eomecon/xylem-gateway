@@ -12,7 +12,8 @@ import (
 // newRootCmd 组装 xylem 的子命令树。
 // 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
 //
-//	xylem            打开 TUI（选择 Agent 与模型）
+//	xylem            打印帮助
+//	xylem tui        打开 TUI（选择 Agent 与模型）
 //	xylem serve      启动网关
 //	xylem status     查看网关与各 Agent 状态
 //	xylem setup      非交互写入 Agent 配置
@@ -25,10 +26,10 @@ func newRootCmd() *cobra.Command {
   网关:  xylem serve [--addr :10178]
   接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]
   查看:  xylem status / xylem agents
-  交互:  xylem（无参数时打开 TUI）`,
+  交互:  xylem tui（选择 Agent 与模型）`,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return cli.RunTUI()
+			return cmd.Help()
 		},
 	}
 
@@ -42,6 +43,14 @@ func newRootCmd() *cobra.Command {
 	}
 	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
 	root.AddCommand(serve)
+
+	root.AddCommand(&cobra.Command{
+		Use:   "tui",
+		Short: "交互式界面：选择 Agent 与模型并写入配置",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cli.RunTUI()
+		},
+	})
 
 	setup := &cobra.Command{
 		Use:                "setup",

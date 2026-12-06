@@ -68,7 +68,7 @@ go build ./... && go test ./...    # 编译 + 单测（含生成物）
 go vet ./...
 
 ./xylem serve                      # 启动网关，监听 :10178，控制台 /ui/
-./xylem                            # TUI：选 Agent → 选模型 → 写入配置
+./xylem tui                        # TUI：选 Agent → 选模型 → 写入配置
 ./xylem status                     # 网关状态 / 可用模型 / 各 Agent 当前配置
 ```
 
