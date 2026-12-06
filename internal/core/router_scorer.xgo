@@ -1,0 +1,108 @@
+package core
+
+import "math"
+
+// scoreRange is the candidate set's own cost/latency range. Normalizing against the actual
+// candidates (instead of fixed denominators) keeps the weights meaningful when every configured
+// model is cheap, or every one is fast.
+type scoreRange struct {
+	minCost, maxCost       float64
+	minLatency, maxLatency float64
+}
+
+// intentPolicy is the cost/quality tradeoff for one intent, expressed the way Azure's model router
+// and OpenRouter's cost tiers do it: a QUALITY BAND, then cheapest-and-fastest wins inside it.
+//
+// A purely additive score cannot express this. With two candidates at opposite ends of the price
+// scale, normalized cost and latency saturate at 1 and 0, so the cheap model wins EVERY intent —
+// including code and reasoning, where quality is the whole point. Constrain first, optimize second.
+type intentPolicy struct {
+	// qualityBand is how far below the best candidate's quality a model may sit, as a fraction of
+	// that quality (0.10 = may be at most 10% worse). 1.0 disables the band.
+	qualityBand float64
+	// minContext is the smallest window a candidate must have, in tokens (0 = no constraint).
+	minContext int
+	// wCost / wLat weight the two "lower is better" terms INSIDE the band.
+	wCost, wLat float64
+}
+
+// intentPolicies maps each intent to its tradeoff. The bands follow the published router behaviour:
+// chat tolerates a much weaker model, reasoning barely tolerates any drop.
+func intentPolicies(intent Intent) intentPolicy {
+	switch intent {
+	case IntentCode:
+		// Correctness dominates; allow a small quality drop for a cheaper model.
+		return intentPolicy{qualityBand: 0.15, wCost: 0.6, wLat: 0.4}
+	case IntentReasoning:
+		// The most capability-sensitive class: stay within 10% of the best answer.
+		return intentPolicy{qualityBand: 0.10, wCost: 0.7, wLat: 0.3}
+	case IntentLong:
+		// A window that cannot hold the prompt is useless regardless of quality.
+		return intentPolicy{qualityBand: 0.40, minContext: longIntentMinContext, wCost: 0.7, wLat: 0.3}
+	default: // IntentChat
+		// Simple Q&A: anything broadly capable will do, so price leads.
+		return intentPolicy{qualityBand: 0.55, wCost: 0.75, wLat: 0.25}
+	}
+}
+
+// outOfBandBase keeps every below-band model strictly under every in-band model while still ordering
+// them by quality among themselves. An additive term (quality < 1) can never reach zero, so a
+// cheap-but-weak model cannot outscore a fully price-penalized strong one.
+const outOfBandBase = -10.0
+
+// scoreModel ranks one candidate for an intent inside a candidate set.
+//
+//	score = inBand + wCost*(1-normCost) + wLat*(1-normLat) - healthPenalty
+//
+// inBand is 0 when the model clears the intent's quality band and outOfBandBase when it does not,
+// so band membership dominates every cost difference. Below-band models stay in the list (routing
+// must not turn a degraded pool into "no models available") and are ordered by quality.
+func (r *ModelRegistry) scoreModel(intent Intent, model ModelConfig, provider string, bestQuality float64, rng scoreRange) float64 {
+	policy := intentPolicies(intent)
+
+	inBand := outOfBandBase + model.Quality // out-of-band: rank by raw quality
+	if meetsQualityBand(model.Quality, bestQuality, policy.qualityBand) &&
+		(policy.minContext == 0 || model.MaxContext >= policy.minContext) {
+		inBand = 0.0
+	}
+
+	// Live evidence overrides the hand-entered latency figure, and a failing model is pushed down
+	// even when its configured profile looks good.
+	r.stateMu.RLock()
+	stats := r.healthStats[provider+"/"+model.Name]
+	r.stateMu.RUnlock()
+
+	latencyMs := float64(model.LatencyMs)
+	if stats != nil && stats.LatencyMs > 0 {
+		latencyMs = float64(stats.LatencyMs)
+	}
+	penalty := 0.0
+	if stats != nil && stats.RequestCount >= healthMinSamples {
+		penalty = stats.ErrorRate * 2
+	}
+
+	normCost := normalize(model.Cost, rng.minCost, rng.maxCost)
+	normLat := normalize(latencyMs, rng.minLatency, rng.maxLatency)
+
+	return inBand + policy.wCost*(1-normCost) + policy.wLat*(1-normLat) - penalty
+}
+
+// meetsQualityBand reports whether quality is within band of the best candidate's quality. An
+// unknown baseline (no candidate declares a quality) never excludes anyone: the config has no
+// opinion, so neither should the router.
+func meetsQualityBand(quality, best, band float64) bool {
+	if best <= 0 || band >= 1 {
+		return true
+	}
+	return quality >= best*(1-band)
+}
+
+// normalize maps v into [0,1] over [lo,hi]; equal bounds mean "no spread" → 0 so the term
+// contributes nothing instead of penalizing every candidate equally.
+func normalize(v, lo, hi float64) float64 {
+	if hi <= lo {
+		return 0
+	}
+	n := (v - lo) / (hi - lo)
+	return math.Max(0, math.Min(1, n))
+}

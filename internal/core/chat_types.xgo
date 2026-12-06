@@ -87,6 +87,7 @@ type ChatRequest struct {
 	Headers     map[string]string `json:"-"` // inbound headers to pass through (auth etc.), internal use
 	Source      string            `json:"-"` // inbound protocol source (openai/anthropic/responses), used for stats
 	Client      string            `json:"-"` // client type (Claude Code / Codex CLI / curl ...), detected from the User-Agent
+	Intent      string            `json:"-"` // classified task type (chat/code/reasoning/long), set once before routing
 	Tools       json.RawMessage   `json:"tools,omitempty"`
 	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
 	Stream      bool              `json:"stream,omitempty"` // client wants SSE; upstream is still called non-streaming

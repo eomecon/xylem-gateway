@@ -229,7 +229,9 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		outCap, clampedFrom := resolveMaxTokens(req.MaxTokens, cand.MaxOutputTokens)
 		if len(accounts) == 0 {
 			// no accounts configured: do not pass the platform key, keep only inbound session headers (local mocks etc.)
+			attemptStart := time.Now()
 			resp, err := chatVia(client, cand.Model, req, "", outCap)
+			r.updateHealth(name, cand.Model, time.Since(attemptStart).Milliseconds(), err != nil)
 			if err == nil {
 				attachRoute(resp, cand)
 				resp.ClampedFrom = clampedFrom
@@ -240,7 +242,9 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		}
 		// account-level failover: switch to the next account when one fails
 		for _, acc := range accounts {
+			attemptStart := time.Now()
 			resp, err := chatVia(client, cand.Model, req, acc.APIKey, outCap)
+			r.updateHealth(name, cand.Model, time.Since(attemptStart).Milliseconds(), err != nil)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				attachRoute(resp, cand)
@@ -357,7 +361,7 @@ func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates [
 	if preference == "" {
 		preference = prefQuality
 	}
-	ranked := rankModels(p, estimateContextLength(req), preference)
+	ranked := r.rankModels(p, estimateContextLength(req), preference, req)
 	if len(ranked) == 0 {
 		return RouteDecision{}, errors.New("provider has no suitable models: " + provider)
 	}

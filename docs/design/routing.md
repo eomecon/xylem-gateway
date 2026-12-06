@@ -4,26 +4,71 @@
 
 | 写法 | 行为 |
 |---|---|
-| `auto` 或留空 | 按 `routing.preference` 选型（`quality` / `cost` / `balanced`），并跳过上下文窗口不足的模型 |
+| `auto` 或留空 | 按 `routing.preference` 选型（`quality` / `cost` / `balanced` / `intent`），并跳过上下文窗口不足的模型 |
 | 具体模型名，如 `deepseek-v4.1-flash` | 跨厂商按优先级精确匹配 |
 | `provider:model`，如 `opencode:deepseek-v4.1-flash` | 锁定该厂商，不跨厂商兜底 |
 | 未知模型名，如 `xylem-v1` | 视为 `auto`，方便 Agent 写自定义别名 |
 
+全局只有一个模型时 `preference` 不起作用；模型数 ≥ 2 才排序。
+
 ## 选型
 
-`preference` 决定打分权重：
+`preference` 决定打分方式：
 
-- `quality`：偏高质量（`quality` 字段）
-- `cost`：偏低成本（`cost` 字段）
-- `balanced`：两者折中，兼顾 `latency_ms`
+- `quality`（默认）：质量优先，质量相同看成本、再看待配置延迟
+- `cost`：成本优先，成本相同看质量
+- `balanced`：候选集内归一化后加权（质量 0.5 / 成本 0.3 / 延迟 0.2）
+- `intent`：先给请求分类，再按任务类型划质量带（见下）
 
 `preference_order` 列出厂商优先顺序；`routing.strategy` 可取 `priority`（按顺序）或 `round_robin`（轮转）。
 控制台「路由规则」页可切换这两项。
 
+## intent 选型
+
+规则引擎在请求进入路由时（不到 1ms）给请求打一个意图标签：
+
+| 意图 | 判定条件 |
+|---|---|
+| `long` | 会话总字符数超过 200k（约 50k tokens） |
+| `code` | 请求带 `tools`，或最后一条 user 消息含代码关键词（`func` / `class` / `import` / `bug` / `` ``` `` 等） |
+| `reasoning` | 最后一条 user 消息含分析类关键词（`explain` / `analyze` / `compare` / `tradeoff` 等） |
+| `chat` | 以上都不满足 |
+
+只读**最后一条 user 消息**加请求形状，不读整段会话：Agent 的 system prompt 和长历史里每轮都含代码词汇，按整段判断会让所有请求都变成 `code`。
+
+分类后按意图内的策略选模型。策略沿用 Azure Model Router 与 OpenRouter cost tier 的做法——**先划质量带，再在带内挑最便宜的**：
+
+| 意图 | 质量带 | 额外约束 |
+|---|---|---|
+| `reasoning` | 距最优模型 10% 以内 | — |
+| `code` | 距最优模型 15% 以内 | — |
+| `long` | 距最优模型 40% 以内 | 窗口必须 ≥ 200k tokens |
+| `chat` | 距最优模型 55% 以内 | — |
+
+质量带内的模型按 `w_cost·(1−成本) + w_lat·(1−延迟)` 排序，成本/延迟在候选集内归一化。
+带外模型不会被剔除，而是整体排在带内之后并按质量排序——把候选删空会让一次上游故障变成误导性的「没有可用模型」。
+
+纯加法打分做不到这一点：两个候选成本差两个数量级时，归一化后成本项和延迟项都饱和到 0 或 1，
+便宜模型在任何意图下都会赢，包括代码和推理。实测 strong（quality .95 / cost 8）与
+cheap（quality .45 / cost .1）两候选，纯加成打分在推理和代码意图下都会选 cheap。
+
+## 实时健康度
+
+每个 `厂商/模型` 在进程内维护请求数、错误数、错误率和延迟估计（均值 ×2，粗估）。
+
+- 最少 5 个样本才参与排序，避免一次早失败就给模型贴「降级」标签
+- 错误率 > 15% 视为降级
+- 延迟**不**参与健康判定：慢通常是大 prompt 而不是模型有问题（Agent 单轮实测就是 20–30s）；
+  延迟只在质量带内部参与排序，与候选集横向比较，不用绝对阈值
+- 降级模型在**同厂商内**排到健康模型之后，跨厂商顺序不变（`preference_order` 仍然优先）
+- 从不剔除候选
+
+健康数据只在进程内存里，重启清零；历史请求数据看 `stats.jsonl`。
+
 ## 兜底
 
 - 首选厂商请求失败后，按 `fallback_chain` 依次尝试下一家
-- 同一厂商配置了多账号（多个 provider 条目同名或 `accounts`）时，在厂商内轮转
+- 同一厂商配置了多个账号（`accounts`）时，在厂商内按权重轮转，某个账号出错就换下一个
 - `provider:model` 写法不兜底：目标厂商失败直接返回错误
 
 ## 停用

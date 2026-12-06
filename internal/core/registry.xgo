@@ -87,6 +87,9 @@ const (
 	prefQuality  = "quality"
 	prefCost     = "cost"
 	prefBalanced = "balanced"
+	// prefIntent classifies the request (chat / code / reasoning / long) with a rule engine and
+	// scores candidates inside a per-intent quality band. See router_scorer.xgo.
+	prefIntent = "intent"
 )
 
 type ModelView struct {
@@ -119,10 +122,11 @@ type ModelRegistry struct {
 	configPath  string
 
 	// runtime routing state (not persisted); guarded by stateMu
-	stateMu   sync.Mutex
-	rr        map[string]*uint64              // provider-level and account-level round-robin counters
-	rrRouting *uint64                         // provider start-point counter
-	cooldown  map[string]map[string]time.Time // provider -> account -> cooldown deadline
+	stateMu     sync.RWMutex
+	rr          map[string]*uint64              // provider-level and account-level round-robin counters
+	rrRouting   *uint64                         // provider start-point counter
+	cooldown    map[string]map[string]time.Time // provider -> account -> cooldown deadline
+	healthStats map[string]*HealthStats         // "provider/model" -> live health metrics
 }
 
 func LoadRegistry(path string) (*ModelRegistry, error) {

@@ -20,6 +20,15 @@ versions follow [SemVer](https://semver.org/).
   a stable per-conversation key (client + first user message); an agent-supplied session header still wins
 
 ### Added
+- Smart selection gained `routing.preference: "intent"`: a rule engine tags each request as
+  chat / code / reasoning / long (tool calls, code keywords, long input, under 1ms), then ranks
+  candidates inside that intent's quality band and picks the cheapest inside it — the same shape as
+  Azure Model Router and OpenRouter cost tiers. Out-of-band models move behind in-band ones, never dropped
+- Live health: in-process per `provider/model` request count, error rate and latency estimate; models
+  above 15% error rate move behind healthy models of the same provider (needs 5 samples, candidates are
+  never dropped). Latency does not decide health, it only orders models inside a quality band
+- `/api/stats` gained `by_intent` and `health`; request records carry `intent`, and the console has new
+  "By intent" and "Model health" sections
 - Stats page gained a "Cache hits" card; `/api/stats` and `stats.jsonl` record `cached_in` per request, and the
   Anthropic / Responses ingress responses now return `cache_read_input_tokens` / `input_tokens_details.cached_tokens`
 - Context guard: `routing.context_guard_percent` (configurable on the console's Routing page) returns 400

@@ -25,6 +25,7 @@ func resetStatsForTestWithTruncate(truncate bool) {
 	statsClient = map[string]int64{}
 	statsProv = map[string]int64{}
 	statsModel = map[string]int64{}
+	statsIntent = map[string]int64{}
 	statsRecent = nil
 	statsMu.Unlock()
 	statsFileMu.Lock()

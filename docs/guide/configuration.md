@@ -142,7 +142,7 @@ auto 可能路由到其中任意一个，报最大窗口会让 Agent 攒出落�
 | 字段 | 说明 |
 |---|---|
 | `strategy` | `priority`（默认）或 `round_robin` |
-| `preference` | `quality`（默认）/ `cost` / `balanced` |
+| `preference` | `quality`（默认）/ `cost` / `balanced` / `intent`（按任务意图划质量带，见[路由](../design/routing.md)） |
 | `preference_order` / `fallback_chain` | 厂商优先级与兜底顺序 |
 | `context_guard_percent` | 上下文守卫阈值百分比，缺省关闭 |
 

@@ -1,0 +1,106 @@
+package core
+
+import (
+	"strings"
+)
+
+// Intent → threshold constants, kept next to the classifier that consumes them.
+const (
+	// longIntentMinChars is the conversation size (characters, ≈4 chars/token) above which a
+	// request is treated as long-document work: ~200k chars ≈ 50k tokens.
+	longIntentMinChars = 200000
+	// longIntentMinContext is the smallest window a long-document candidate must have.
+	longIntentMinContext = 200000
+)
+
+// Intent is the classified task type of a request. The router uses it to weight capability vs
+// cost vs latency when scoring candidate models.
+type Intent string
+
+const (
+	IntentChat      Intent = "chat"      // simple Q&A, short replies
+	IntentCode      Intent = "code"      // code generation, debugging, tool calls
+	IntentReasoning Intent = "reasoning" // complex analysis, multi-step logic
+	IntentLong      Intent = "long"      // long document processing
+)
+
+// classifyIntent assigns a task type to the request using rule-based heuristics.
+// Runs in <1ms — no ML model, no embedding, just keyword matching and length checks.
+//
+// Signals come from the request SHAPE plus the LAST user message, never the whole transcript:
+// agent system prompts and long histories carry code vocabulary on every turn, so classifying by
+// total content would label everything "code".
+func classifyIntent(req *ChatRequest) Intent {
+	if req == nil || len(req.Messages) == 0 {
+		return IntentChat
+	}
+
+	// 1. Long document: total characters across the conversation.
+	totalChars := 0
+	for _, m := range req.Messages {
+		totalChars += len(m.Content)
+	}
+	if totalChars > longIntentMinChars {
+		return IntentLong
+	}
+
+	// 2. Tool calls: a request carrying tools is a coding-agent turn.
+	if len(req.Tools) > 0 {
+		return IntentCode
+	}
+
+	// 3. Code detection: keywords in the last user message.
+	lastUser := lastUserContent(req.Messages)
+	if containsCodeKeywords(lastUser) {
+		return IntentCode
+	}
+
+	// 4. Reasoning detection: analytical keywords in the last user message.
+	if containsReasoningKeywords(lastUser) {
+		return IntentReasoning
+	}
+
+	return IntentChat
+}
+
+// lastUserContent returns the content of the most recent user message ("" when there is none).
+func lastUserContent(messages []Message) string {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "user" {
+			return messages[i].Content
+		}
+	}
+	return ""
+}
+
+// containsCodeKeywords checks for code-related terms (case-insensitive).
+func containsCodeKeywords(s string) bool {
+	low := strings.ToLower(s)
+	codeKeywords := []string{
+		"func ", "function ", "class ", "def ", "import ", "package ",
+		"```", "code", "bug", "error", "fix", "debug", "refactor",
+		"compile", "syntax", "variable", "loop", "array", "struct",
+	}
+	for _, k := range codeKeywords {
+		if strings.Contains(low, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsReasoningKeywords checks for analytical/complex reasoning terms.
+func containsReasoningKeywords(s string) bool {
+	low := strings.ToLower(s)
+	reasoningKeywords := []string{
+		"explain", "why", "analyze", "compare", "evaluate", "assess",
+		"pros and cons", "advantages", "disadvantages", "tradeoff",
+		"complex", "difficult", "challenge",
+	}
+	for _, k := range reasoningKeywords {
+		if strings.Contains(low, k) {
+			return true
+		}
+	}
+	return false
+}

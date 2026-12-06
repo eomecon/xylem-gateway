@@ -17,6 +17,12 @@
   （客户端 + 首条 user 消息）派生出稳定 key，agent 自带的 session 头仍然优先
 
 ### 新增
+- 智能选型新增 `routing.preference: "intent"`：规则引擎按「是否带工具 / 代码关键词 / 长文本」把请求分成
+  chat / code / reasoning / long（不到 1ms），再按意图划质量带、带内挑最便宜的（做法同 Azure Model Router
+  与 OpenRouter cost tier）。带外模型不剔除，只排到带内之后
+- 实时健康度：进程内按 `厂商/模型` 统计请求数、错误率、延迟估计，错误率 > 15% 的模型在同厂商内排到健康模型
+  之后（至少 5 个样本才生效，从不剔除候选）。延迟不参与健康判定，只用于质量带内部排序
+- `/api/stats` 增加 `by_intent` 与 `health`；请求记录带 `intent` 字段，控制台新增「按意图分布」「模型健康度」两块
 - 统计页新增「缓存命中」卡片，`/api/stats` 与 `stats.jsonl` 记录每条请求的 `cached_in`；
   Anthropic / Responses 入口的响应也会回传 `cache_read_input_tokens` / `input_tokens_details.cached_tokens`
 - 上下文守卫：`routing.context_guard_percent`（控制台「路由规则」页可配）在估算 prompt 达到模型窗口的该比例时

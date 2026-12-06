@@ -53,6 +53,11 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	providerFilter, modelFilter := r.parseModelRef(req)
+	// Classify once per request and carry it on the request: the scorer reads it, and the request
+	// ledger records it so the console can show what the router thought the request was.
+	if req != nil && req.Intent == "" {
+		req.Intent = string(classifyIntent(req))
+	}
 
 	order := r.Routing.PreferenceOrder
 	if providerFilter != "" {
@@ -136,7 +141,7 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 		if !ok || !isEnabled(p.Enabled) {
 			continue
 		}
-		for _, m := range rankModels(p, ctxLen, preference) {
+		for _, m := range r.rankModels(p, ctxLen, preference, req) {
 			if modelFilter != "" && m.Name != modelFilter {
 				continue
 			}
@@ -152,11 +157,50 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 			})
 		}
 	}
-	return candidates
+	// Health-aware ordering: within each provider, move models with a bad live error rate behind the
+	// healthy ones. Stable per provider so provider priority still wins, and nothing is ever dropped
+	// — a full outage must reach the upstream error, not a misleading "no available models".
+	return r.preferHealthy(candidates)
+}
+
+// preferHealthy stably sorts candidates so unhealthy entries move behind healthy ones of the SAME
+// provider, preserving the provider order the caller established.
+func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
+	if len(cands) < 2 {
+		return cands
+	}
+	out := make([]RouteDecision, 0, len(cands))
+	seenProviders := []string{}
+	byProvider := map[string][]RouteDecision{}
+	for _, c := range cands {
+		if _, ok := byProvider[c.Provider]; !ok {
+			seenProviders = append(seenProviders, c.Provider)
+		}
+		byProvider[c.Provider] = append(byProvider[c.Provider], c)
+	}
+	for _, name := range seenProviders {
+		group := byProvider[name]
+		if len(group) < 2 {
+			out = append(out, group...)
+			continue
+		}
+		healthy := make([]RouteDecision, 0, len(group))
+		degraded := make([]RouteDecision, 0, len(group))
+		for _, c := range group {
+			if r.isHealthy(c.Provider, c.Model) {
+				healthy = append(healthy, c)
+			} else {
+				degraded = append(degraded, c)
+			}
+		}
+		out = append(out, healthy...)
+		out = append(out, degraded...)
+	}
+	return out
 }
 
 // rankModels ranks usable models by smart-selection preference (dropping disabled and over-context models).
-func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig {
+func (r *ModelRegistry) rankModels(p *ProviderConfig, ctxLen int, preference string, req *ChatRequest) []ModelConfig {
 	var models []ModelConfig
 	for _, m := range p.Models {
 		if !isEnabled(m.Enabled) {
@@ -171,6 +215,33 @@ func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig 
 		return models
 	}
 	switch preference {
+	case prefIntent:
+		intent := Intent(req.Intent)
+		if intent == "" {
+			intent = classifyIntent(req)
+		}
+		// Score against the candidate set so cost/latency are compared in their own range, and
+		// against the BEST quality in the set, which is what the intent's band is relative to.
+		bestQuality, minC, maxC := 0.0, models[0].Cost, models[0].Cost
+		minL, maxL := float64(models[0].LatencyMs), float64(models[0].LatencyMs)
+		for _, m := range models {
+			bestQuality = math.Max(bestQuality, m.Quality)
+			minC = math.Min(minC, m.Cost)
+			maxC = math.Max(maxC, m.Cost)
+			minL = math.Min(minL, float64(m.LatencyMs))
+			maxL = math.Max(maxL, float64(m.LatencyMs))
+		}
+		scores := make(map[string]float64, len(models))
+		for _, m := range models {
+			scores[m.Name] = r.scoreModel(intent, m, p.Name, bestQuality, scoreRange{minC, maxC, minL, maxL})
+		}
+		sort.SliceStable(models, func(i, j int) bool {
+			si, sj := scores[models[i].Name], scores[models[j].Name]
+			if si != sj {
+				return si > sj
+			}
+			return models[i].Quality > models[j].Quality
+		})
 	case prefCost:
 		sort.SliceStable(models, func(i, j int) bool {
 			if models[i].Cost != models[j].Cost {
