@@ -26,7 +26,11 @@ xylem setup --agent codex --model auto        # 非交互写入（--dry-run 预�
 ## 用 AI 代理开发
 
 仓库内置代理约定 [`AGENTS.md`](AGENTS.md)（Claude Code 通过 `CLAUDE.md` 导入），
-写代码前请让代理先装 XGo 官方实践技能 **<https://github.com/eomecon/xgo-dev>**：
+写代码前请让代理先装 XGo 官方实践技能：
+
+```
+https://github.com/eomecon/xgo-dev
+```
 
 ```bash
 npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor

@@ -5,9 +5,11 @@
 ## 先安装 xgo-dev 技能（必须）
 
 本仓库全部实现代码是 XGo（`.xgo` + yap Classfile）。动手前先加载官方实践技能，
-按它的规范写代码，而不是照 Go 的习惯硬写：
+按它的规范写代码，而不是照 Go 的习惯硬写。地址：
 
-**<https://github.com/eomecon/xgo-dev>**
+```
+https://github.com/eomecon/xgo-dev
+```
 
 ```bash
 # 推荐：用 skills CLI 安装（Claude Code / Cursor）
