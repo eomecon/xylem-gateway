@@ -23,7 +23,8 @@
       "timeout_ms": 120000,
       "models": [
         { "name": "deepseek-v4.1-flash", "display": "DeepSeek V4.1 Flash",
-          "quality": 0.8, "cost": 0.02, "latency_ms": 900, "max_context": 128000 }
+          "quality": 0.8, "cost": 0.02, "latency_ms": 900,
+          "max_context": 128000, "max_output_tokens": 64000 }
       ]
     }
   ],
@@ -47,6 +48,35 @@
 留出压缩所需的余量（常见 70–85）。
 
 注意这是"提前拦截"而不是"更多窗口"：`max_context` 填得比上游真实窗口大时，守卫不会起到保护作用。
+
+## 谁决定压缩点
+
+压缩阈值由 **Agent 自己的窗口配置**决定，网关只能用两种方式影响它：
+
+1. **`xylem setup` 写入每个 Agent 的窗口与压缩阈值**（推荐，都是实测确认的配置项）：
+
+   | Agent | 窗口 | 压缩触发 |
+   |---|---|---|
+   | Claude Code | `CLAUDE_CODE_MAX_CONTEXT_TOKENS` | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` |
+   | Codex CLI | `model_context_window` | `model_auto_compact_token_limit` |
+   | OpenCode | `models.<id>.limit.context` | 同字段派生的 auto-compact window |
+   | omp | `models[].contextWindow` | 按窗口比例推导 |
+
+   `xylem setup` 会把窗口取成 `/v1/models` 里的 `context_window`，压缩阈值取窗口的 80%，
+   这样 Agent 会在网关守卫触发之前自己压缩。
+
+2. **网关的 `context_guard_percent` 作为兜底**：Agent 没配窗口、或配置被改坏时，
+   网关按自己的 `max_context` 提前拦截，返回 `context_length_exceeded` 让 Agent 压缩。
+
+网关本身无法强制压缩：压缩是 Agent 的行为（把历史摘要成更短的上下文），网关只能发信号。
+另外各家 Agent 的压缩触发点都是固定语义（比例或绝对 token），并不随版本号变化；写进配置即可，
+不需要跟版本。
+
+## 模型元数据下发
+
+`/v1/models` 的每个条目同时给出两套字段：网关自有的 `provider` / `name` / `max_context`
+（CLI 用），以及 OpenAI 风格的 `id` / `object` / `context_window` / `max_output_tokens`
+（Agent 读模型目录时用）。这样 Agent 不必猜窗口大小。
 
 ## 统计文件
 
@@ -83,6 +113,7 @@
 | `display` | 控制台显示名，留空用 `name` |
 | `quality` / `cost` / `latency_ms` | 选型权重，0–1 / 相对成本 / 毫秒 |
 | `max_context` | 上下文窗口，供 `auto` 过滤与上下文守卫使用 |
+| `max_output_tokens` | 输出上限，随 `/v1/models` 下发给 Agent，用于推算自己的窗口预算 |
 | `enabled` | 缺省启用，`false` 停用 |
 
 **routing**

@@ -28,6 +28,16 @@ versions follow [SemVer](https://semver.org/).
   wraps it in its own envelope: `code` for OpenAI / Responses, `invalid_request_error` for Anthropic
 - `xylem setup --agent hermes` now writes `providers.xylem.session_affinity_header` so Hermes sends its own, more
   precise session id (previously the gateway could only derive a coarser one from the first user message)
+- `xylem setup` writes the gateway's real window into every agent: Claude `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, Codex
+  `model_context_window` + `model_auto_compact_token_limit`, OpenCode `limit.context`, omp `contextWindow`; the
+  compact trigger is 80% of the window so the agent compacts before the gateway guard fires
+- `/v1/models` gained OpenAI-style `id` / `object` / `context_window` / `max_output_tokens`, and models accept a
+  `max_output_tokens` setting, so an agent reading the model catalog gets the real window instead of guessing
+
+### Fixed
+- Session passthrough now covers Codex's `Session-Id`: all three agent-native session headers
+  (`X-Opencode-Session`, `X-Claude-Code-Session-Id`, `Session-Id`) are mapped to the `x-opencode-session` the
+  upstream needs, instead of degrading to a random value
 
 
 ## [0.5.0] - 2026-12-06

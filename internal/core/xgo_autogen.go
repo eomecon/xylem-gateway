@@ -230,13 +230,14 @@ type AccountConfig struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 }
 type ModelConfig struct {
-	Name       string  `json:"name"`
-	Display    string  `json:"display"`
-	Quality    float64 `json:"quality"`
-	Cost       float64 `json:"cost"`
-	LatencyMs  int     `json:"latency_ms"`
-	MaxContext int     `json:"max_context"`
-	Enabled    *bool   `json:"enabled,omitempty"`
+	Name            string  `json:"name"`
+	Display         string  `json:"display"`
+	Quality         float64 `json:"quality"`
+	Cost            float64 `json:"cost"`
+	LatencyMs       int     `json:"latency_ms"`
+	MaxContext      int     `json:"max_context"`
+	MaxOutputTokens int     `json:"max_output_tokens,omitempty"`
+	Enabled         *bool   `json:"enabled,omitempty"`
 }
 type RoutingConfig struct {
 	PreferenceOrder     []string `json:"preference_order"`
@@ -253,13 +254,17 @@ const (
 )
 
 type ModelView struct {
-	Provider   string  `json:"provider"`
-	Name       string  `json:"name"`
-	Display    string  `json:"display"`
-	Quality    float64 `json:"quality"`
-	Cost       float64 `json:"cost"`
-	LatencyMs  int     `json:"latency_ms"`
-	MaxContext int     `json:"max_context"`
+	Provider        string  `json:"provider"`
+	Name            string  `json:"name"`
+	Display         string  `json:"display"`
+	Quality         float64 `json:"quality"`
+	Cost            float64 `json:"cost"`
+	LatencyMs       int     `json:"latency_ms"`
+	MaxContext      int     `json:"max_context"`
+	ID              string  `json:"id"`
+	Object          string  `json:"object"`
+	ContextWindow   int     `json:"context_window"`
+	MaxOutputTokens int     `json:"max_output_tokens"`
 }
 type ModelRegistry struct {
 	mu          sync.RWMutex
@@ -586,199 +591,199 @@ func (r *ModelRegistry) refresh() {
 		r.Clients[name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
 	}
 }
-//line internal/core/gateway.xgo:130:1
-func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, error) {
-//line internal/core/gateway.xgo:131:1
-	r.mu.RLock()
-//line internal/core/gateway.xgo:132:1
-	defer r.mu.RUnlock()
-//line internal/core/gateway.xgo:133:1
-	candidates, err := r.Select(req, estimateContextLength(req))
-//line internal/core/gateway.xgo:134:1
-	if err != nil {
 //line internal/core/gateway.xgo:135:1
+func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, error) {
+//line internal/core/gateway.xgo:136:1
+	r.mu.RLock()
+//line internal/core/gateway.xgo:137:1
+	defer r.mu.RUnlock()
+//line internal/core/gateway.xgo:138:1
+	candidates, err := r.Select(req, estimateContextLength(req))
+//line internal/core/gateway.xgo:139:1
+	if err != nil {
+//line internal/core/gateway.xgo:140:1
 		return nil, err
 	}
-//line internal/core/gateway.xgo:137:1
+//line internal/core/gateway.xgo:142:1
 	if
-//line internal/core/gateway.xgo:137:1
+//line internal/core/gateway.xgo:142:1
 	cerr := r.guardContext(req, candidates); cerr != nil {
-//line internal/core/gateway.xgo:138:1
+//line internal/core/gateway.xgo:143:1
 		return nil, cerr
 	}
-//line internal/core/gateway.xgo:141:1
+//line internal/core/gateway.xgo:146:1
 	providerFilter, _ := r.parseModelRef(req)
-//line internal/core/gateway.xgo:142:1
+//line internal/core/gateway.xgo:147:1
 	order := []string{providerFilter}
-//line internal/core/gateway.xgo:143:1
+//line internal/core/gateway.xgo:148:1
 	if providerFilter == "" {
-//line internal/core/gateway.xgo:144:1
+//line internal/core/gateway.xgo:149:1
 		order = []string{candidates[0].Provider}
-//line internal/core/gateway.xgo:145:1
+//line internal/core/gateway.xgo:150:1
 		seen := map[string]bool{order[0]: true}
 		for
-//line internal/core/gateway.xgo:146:1
+//line internal/core/gateway.xgo:151:1
 		_, n := range r.Routing.FallbackChain {
-//line internal/core/gateway.xgo:147:1
+//line internal/core/gateway.xgo:152:1
 			if n == "" || seen[n] {
-//line internal/core/gateway.xgo:148:1
+//line internal/core/gateway.xgo:153:1
 				continue
 			}
-//line internal/core/gateway.xgo:150:1
+//line internal/core/gateway.xgo:155:1
 			seen[n] = true
-//line internal/core/gateway.xgo:151:1
+//line internal/core/gateway.xgo:156:1
 			order = append(order, n)
 		}
 	}
-//line internal/core/gateway.xgo:154:1
+//line internal/core/gateway.xgo:159:1
 	var lastErr error
 	for
-//line internal/core/gateway.xgo:155:1
+//line internal/core/gateway.xgo:160:1
 	_, name := range order {
-//line internal/core/gateway.xgo:156:1
+//line internal/core/gateway.xgo:161:1
 		p, ok := r.Providers[name]
-//line internal/core/gateway.xgo:157:1
+//line internal/core/gateway.xgo:162:1
 		if !ok {
-//line internal/core/gateway.xgo:158:1
+//line internal/core/gateway.xgo:163:1
 			if lastErr == nil {
-//line internal/core/gateway.xgo:159:1
+//line internal/core/gateway.xgo:164:1
 				lastErr = errors.New("provider not found: " + name)
 			}
-//line internal/core/gateway.xgo:161:1
-			continue
-		}
-//line internal/core/gateway.xgo:163:1
-		cand, cerr := r.modelFor(req, name, candidates)
-//line internal/core/gateway.xgo:164:1
-		if cerr != nil {
-//line internal/core/gateway.xgo:165:1
-			lastErr = cerr
 //line internal/core/gateway.xgo:166:1
 			continue
 		}
 //line internal/core/gateway.xgo:168:1
-		client := r.Clients[name]
+		cand, cerr := r.modelFor(req, name, candidates)
 //line internal/core/gateway.xgo:169:1
-		accounts := r.accountOrder(p)
+		if cerr != nil {
 //line internal/core/gateway.xgo:170:1
-		if len(accounts) == 0 {
-//line internal/core/gateway.xgo:172:1
-			resp, err := chatVia(client, cand.Model, req, "")
+			lastErr = cerr
+//line internal/core/gateway.xgo:171:1
+			continue
+		}
 //line internal/core/gateway.xgo:173:1
-			if err == nil {
+		client := r.Clients[name]
 //line internal/core/gateway.xgo:174:1
-				attachRoute(resp, cand)
+		accounts := r.accountOrder(p)
 //line internal/core/gateway.xgo:175:1
+		if len(accounts) == 0 {
+//line internal/core/gateway.xgo:177:1
+			resp, err := chatVia(client, cand.Model, req, "")
+//line internal/core/gateway.xgo:178:1
+			if err == nil {
+//line internal/core/gateway.xgo:179:1
+				attachRoute(resp, cand)
+//line internal/core/gateway.xgo:180:1
 				return resp, nil
 			}
-//line internal/core/gateway.xgo:177:1
+//line internal/core/gateway.xgo:182:1
 			lastErr = err
-//line internal/core/gateway.xgo:178:1
+//line internal/core/gateway.xgo:183:1
 			continue
 		}
 		for
-//line internal/core/gateway.xgo:181:1
-		_, acc := range accounts {
-//line internal/core/gateway.xgo:182:1
-			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
-//line internal/core/gateway.xgo:183:1
-			if err == nil {
-//line internal/core/gateway.xgo:184:1
-				r.markAccountSuccess(name, acc)
-//line internal/core/gateway.xgo:185:1
-				attachRoute(resp, cand)
 //line internal/core/gateway.xgo:186:1
+		_, acc := range accounts {
+//line internal/core/gateway.xgo:187:1
+			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
+//line internal/core/gateway.xgo:188:1
+			if err == nil {
+//line internal/core/gateway.xgo:189:1
+				r.markAccountSuccess(name, acc)
+//line internal/core/gateway.xgo:190:1
+				attachRoute(resp, cand)
+//line internal/core/gateway.xgo:191:1
 				return resp, nil
 			}
-//line internal/core/gateway.xgo:188:1
+//line internal/core/gateway.xgo:193:1
 			r.markAccountFailure(name, acc)
-//line internal/core/gateway.xgo:189:1
+//line internal/core/gateway.xgo:194:1
 			lastErr = err
 		}
 	}
-//line internal/core/gateway.xgo:192:1
+//line internal/core/gateway.xgo:197:1
 	if lastErr == nil {
-//line internal/core/gateway.xgo:193:1
+//line internal/core/gateway.xgo:198:1
 		lastErr = errors.New("all providers failed")
 	}
-//line internal/core/gateway.xgo:195:1
+//line internal/core/gateway.xgo:200:1
 	return nil, lastErr
 }
-//line internal/core/gateway.xgo:206:1
+//line internal/core/gateway.xgo:211:1
 // guardContext hands context control back to the agent once the prompt gets close to the
 // selected model's window. Compaction is the AGENT's job (Claude Code / Codex / OpenCode / omp
 // all run their own auto-compact on a context_length_exceeded error); the gateway's job is to
 // raise that error at a predictable threshold instead of letting the upstream truncate history
 // or fail mid-turn. Disabled unless routing.context_guard_percent is set.
 func (r *ModelRegistry) guardContext(req *ChatRequest, candidates []RouteDecision) error {
-//line internal/core/gateway.xgo:212:1
+//line internal/core/gateway.xgo:217:1
 	pct := 0
-//line internal/core/gateway.xgo:213:1
+//line internal/core/gateway.xgo:218:1
 	if r.Routing.ContextGuardPercent != nil {
-//line internal/core/gateway.xgo:214:1
+//line internal/core/gateway.xgo:219:1
 		pct = *r.Routing.ContextGuardPercent
 	}
-//line internal/core/gateway.xgo:216:1
-	if pct <= 0 || pct > 100 || len(candidates) == 0 {
-//line internal/core/gateway.xgo:217:1
-		return nil
-	}
-//line internal/core/gateway.xgo:219:1
-	limit := candidates[0].MaxContext
-//line internal/core/gateway.xgo:220:1
-	if limit <= 0 {
 //line internal/core/gateway.xgo:221:1
+	if pct <= 0 || pct > 100 || len(candidates) == 0 {
+//line internal/core/gateway.xgo:222:1
 		return nil
 	}
-//line internal/core/gateway.xgo:223:1
-	est := estimateContextLength(req)
 //line internal/core/gateway.xgo:224:1
-	if est*100 < limit*pct {
+	limit := candidates[0].MaxContext
 //line internal/core/gateway.xgo:225:1
+	if limit <= 0 {
+//line internal/core/gateway.xgo:226:1
 		return nil
 	}
-//line internal/core/gateway.xgo:227:1
+//line internal/core/gateway.xgo:228:1
+	est := estimateContextLength(req)
+//line internal/core/gateway.xgo:229:1
+	if est*100 < limit*pct {
+//line internal/core/gateway.xgo:230:1
+		return nil
+	}
+//line internal/core/gateway.xgo:232:1
 	return &ContextOverflowError{Requested: est, Limit: limit, Percent: pct}
 }
-//line internal/core/gateway.xgo:239:1
+//line internal/core/gateway.xgo:244:1
 // modelFor returns the model this request uses for a provider: reuse the selected candidate first,
 // otherwise take the provider's top-ranked model (fallback providers may switch models).
 func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates []RouteDecision) (RouteDecision, error) {
 	for
-//line internal/core/gateway.xgo:242:1
+//line internal/core/gateway.xgo:247:1
 	_, c := range candidates {
-//line internal/core/gateway.xgo:243:1
+//line internal/core/gateway.xgo:248:1
 		if c.Provider == provider {
-//line internal/core/gateway.xgo:244:1
+//line internal/core/gateway.xgo:249:1
 			cand := c
-//line internal/core/gateway.xgo:245:1
+//line internal/core/gateway.xgo:250:1
 			return cand, nil
 		}
 	}
-//line internal/core/gateway.xgo:248:1
+//line internal/core/gateway.xgo:253:1
 	p, ok := r.Providers[provider]
-//line internal/core/gateway.xgo:249:1
+//line internal/core/gateway.xgo:254:1
 	if !ok || len(p.Models) == 0 {
-//line internal/core/gateway.xgo:250:1
+//line internal/core/gateway.xgo:255:1
 		return RouteDecision{}, errors.New("provider has no models: " + provider)
 	}
-//line internal/core/gateway.xgo:252:1
+//line internal/core/gateway.xgo:257:1
 	preference := r.Routing.Preference
-//line internal/core/gateway.xgo:253:1
+//line internal/core/gateway.xgo:258:1
 	if preference == "" {
-//line internal/core/gateway.xgo:254:1
+//line internal/core/gateway.xgo:259:1
 		preference = prefQuality
 	}
-//line internal/core/gateway.xgo:256:1
+//line internal/core/gateway.xgo:261:1
 	ranked := rankModels(p, estimateContextLength(req), preference)
-//line internal/core/gateway.xgo:257:1
+//line internal/core/gateway.xgo:262:1
 	if len(ranked) == 0 {
-//line internal/core/gateway.xgo:258:1
+//line internal/core/gateway.xgo:263:1
 		return RouteDecision{}, errors.New("provider has no suitable models: " + provider)
 	}
-//line internal/core/gateway.xgo:260:1
+//line internal/core/gateway.xgo:265:1
 	m := ranked[0]
-//line internal/core/gateway.xgo:261:1
+//line internal/core/gateway.xgo:266:1
 	return RouteDecision{Provider: p.Name, Model: m.Name, Display: m.Display, Quality: m.Quality, Cost: m.Cost, LatencyMs: m.LatencyMs, MaxContext: m.MaxContext}, nil
 }
 //line internal/core/router.xgo:21:1
@@ -1444,21 +1449,36 @@ func applyHeaders(req *http.Request, headers map[string]string) {
 	}
 }
 //line internal/core/client.xgo:391:1
-// ensureSessionHeader fills in a session header for upstream: opencode Go returns 400 without x-opencode-session.
-// keep an inbound session header (agent-native session) when present, otherwise the gateway generates one.
+// ensureSessionHeader makes sure the upstream gets a session id: opencode Go returns 400
+// (MissingSessionID) without x-opencode-session and cannot pin its prompt cache without it.
+// An agent-native conversation id is REUSED rather than replaced — a fresh random value per
+// request would force a cold prefix cache every turn (measured: 0 cached tokens vs 96%).
 func ensureSessionHeader(req *http.Request) {
-//line internal/core/client.xgo:394:1
-	if req.Header.Get("X-Opencode-Session") != "" || req.Header.Get("X-Claude-Code-Session-Id") != "" || req.Header.Get("X-Claude-Session-Id") != "" {
+//line internal/core/client.xgo:396:1
+	if req.Header.Get("X-Opencode-Session") != "" {
 //line internal/core/client.xgo:397:1
 		return
 	}
+	for
 //line internal/core/client.xgo:399:1
-	b := make([]byte, 16)
+	_, h := range []string{"X-Claude-Code-Session-Id", "X-Claude-Session-Id", "Session-Id"} {
 //line internal/core/client.xgo:400:1
-	if
+		if
 //line internal/core/client.xgo:400:1
-	_, err := rand.Read(b); err == nil {
+		v := req.Header.Get(h); v != "" {
 //line internal/core/client.xgo:401:1
+			req.Header.Set("X-Opencode-Session", v)
+//line internal/core/client.xgo:402:1
+			return
+		}
+	}
+//line internal/core/client.xgo:405:1
+	b := make([]byte, 16)
+//line internal/core/client.xgo:406:1
+	if
+//line internal/core/client.xgo:406:1
+	_, err := rand.Read(b); err == nil {
+//line internal/core/client.xgo:407:1
 		req.Header.Set("X-Opencode-Session", hex.EncodeToString(b))
 	}
 }
@@ -1546,40 +1566,40 @@ func CurrentRegistry() *ModelRegistry {
 }
 
 var registry *ModelRegistry
-//line internal/core/registry.xgo:96:1
+//line internal/core/registry.xgo:105:1
 func LoadRegistry(path string) (*ModelRegistry, error) {
-//line internal/core/registry.xgo:185:1
+//line internal/core/registry.xgo:194:1
 	MigrateLegacyConfig()
-//line internal/core/registry.xgo:98:1
+//line internal/core/registry.xgo:107:1
 	data, err := os.ReadFile(path)
-//line internal/core/registry.xgo:99:1
+//line internal/core/registry.xgo:108:1
 	if err != nil {
-//line internal/core/registry.xgo:100:1
+//line internal/core/registry.xgo:109:1
 		return nil, err
 	}
-//line internal/core/registry.xgo:102:1
+//line internal/core/registry.xgo:111:1
 	var cfg configFile
-//line internal/core/registry.xgo:103:1
+//line internal/core/registry.xgo:112:1
 	if
-//line internal/core/registry.xgo:103:1
+//line internal/core/registry.xgo:112:1
 	err := json.Unmarshal(data, &cfg); err != nil {
-//line internal/core/registry.xgo:104:1
+//line internal/core/registry.xgo:113:1
 		return nil, err
 	}
-//line internal/core/registry.xgo:106:1
+//line internal/core/registry.xgo:115:1
 	reg := &ModelRegistry{PlatformKey: cfg.APIKey, Language: cfg.Language, Providers: make(map[string]*ProviderConfig, len(cfg.Providers)), Clients: make(map[string]ProviderClient), Routing: cfg.Routing, configPath: path, rr: map[string]*uint64{}, rrRouting: new(uint64), cooldown: map[string]map[string]time.Time{}}
 	for
-//line internal/core/registry.xgo:117:1
+//line internal/core/registry.xgo:126:1
 	_, p := range cfg.Providers {
-//line internal/core/registry.xgo:118:1
+//line internal/core/registry.xgo:127:1
 		reg.Providers[p.Name] = &p
-//line internal/core/registry.xgo:119:1
+//line internal/core/registry.xgo:128:1
 		reg.Clients[p.Name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
 	}
-//line internal/core/registry.xgo:121:1
+//line internal/core/registry.xgo:130:1
 	return reg, nil
 }
-//line internal/core/registry.xgo:148:1
+//line internal/core/registry.xgo:157:1
 // MigrateLegacyConfig brings older config layouts to ~/.xylem/config.json.
 // Candidates, in order:
 //  1. ~/.xylem/config.jsonl (short-lived JSONL experiment) - converted back to JSON
@@ -1588,96 +1608,96 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 // Only applies to the default path and only when the target is absent; returns
 // the target path ("" if nothing migrated). The source file is kept.
 func MigrateLegacyConfig() string {
-//line internal/core/registry.xgo:156:1
+//line internal/core/registry.xgo:165:1
 	dst := DefaultRegistryPath()
-//line internal/core/registry.xgo:157:1
+//line internal/core/registry.xgo:166:1
 	if
-//line internal/core/registry.xgo:157:1
+//line internal/core/registry.xgo:166:1
 	_, err := os.Stat(dst); err == nil {
-//line internal/core/registry.xgo:158:1
+//line internal/core/registry.xgo:167:1
 		return ""
 	}
-//line internal/core/registry.xgo:160:1
+//line internal/core/registry.xgo:169:1
 	if
-//line internal/core/registry.xgo:160:1
+//line internal/core/registry.xgo:169:1
 	data, err := os.ReadFile(filepath.Join(ConfigDir(), "config.jsonl")); err == nil {
-//line internal/core/registry.xgo:161:1
-		cf, perr := parseConfigJSONL(data)
-//line internal/core/registry.xgo:162:1
-		if perr == nil {
-//line internal/core/registry.xgo:163:1
-			if
-//line internal/core/registry.xgo:163:1
-			out, merr := marshalConfig(cf); merr == nil {
-//line internal/core/registry.xgo:164:1
-				if
-//line internal/core/registry.xgo:164:1
-				err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-//line internal/core/registry.xgo:165:1
-					return ""
-				}
-//line internal/core/registry.xgo:167:1
-				if
-//line internal/core/registry.xgo:167:1
-				err := os.WriteFile(dst, out, 0o600); err != nil {
-//line internal/core/registry.xgo:168:1
-					return ""
-				}
 //line internal/core/registry.xgo:170:1
+		cf, perr := parseConfigJSONL(data)
+//line internal/core/registry.xgo:171:1
+		if perr == nil {
+//line internal/core/registry.xgo:172:1
+			if
+//line internal/core/registry.xgo:172:1
+			out, merr := marshalConfig(cf); merr == nil {
+//line internal/core/registry.xgo:173:1
+				if
+//line internal/core/registry.xgo:173:1
+				err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+//line internal/core/registry.xgo:174:1
+					return ""
+				}
+//line internal/core/registry.xgo:176:1
+				if
+//line internal/core/registry.xgo:176:1
+				err := os.WriteFile(dst, out, 0o600); err != nil {
+//line internal/core/registry.xgo:177:1
+					return ""
+				}
+//line internal/core/registry.xgo:179:1
 				return dst
 			}
 		}
 	}
-//line internal/core/registry.xgo:174:1
-	legacy := "config.json"
-//line internal/core/registry.xgo:175:1
-	data, err := os.ReadFile(legacy)
-//line internal/core/registry.xgo:176:1
-	if err != nil {
-//line internal/core/registry.xgo:177:1
-		return ""
-	}
-//line internal/core/registry.xgo:179:1
-	if
-//line internal/core/registry.xgo:179:1
-	err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-//line internal/core/registry.xgo:180:1
-		return ""
-	}
-//line internal/core/registry.xgo:182:1
-	if
-//line internal/core/registry.xgo:182:1
-	err := os.WriteFile(dst, data, 0o600); err != nil {
 //line internal/core/registry.xgo:183:1
+	legacy := "config.json"
+//line internal/core/registry.xgo:184:1
+	data, err := os.ReadFile(legacy)
+//line internal/core/registry.xgo:185:1
+	if err != nil {
+//line internal/core/registry.xgo:186:1
 		return ""
 	}
-//line internal/core/registry.xgo:185:1
+//line internal/core/registry.xgo:188:1
+	if
+//line internal/core/registry.xgo:188:1
+	err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+//line internal/core/registry.xgo:189:1
+		return ""
+	}
+//line internal/core/registry.xgo:191:1
+	if
+//line internal/core/registry.xgo:191:1
+	err := os.WriteFile(dst, data, 0o600); err != nil {
+//line internal/core/registry.xgo:192:1
+		return ""
+	}
+//line internal/core/registry.xgo:194:1
 	return dst
 }
-//line internal/core/registry.xgo:132:1
+//line internal/core/registry.xgo:141:1
 // DefaultRegistryPath precedence: AI_GATEWAY_CONFIG > ~/.xylem/config.json.
 func DefaultRegistryPath() string {
-//line internal/core/registry.xgo:134:1
+//line internal/core/registry.xgo:143:1
 	if
-//line internal/core/registry.xgo:134:1
+//line internal/core/registry.xgo:143:1
 	p := os.Getenv("AI_GATEWAY_CONFIG"); p != "" {
-//line internal/core/registry.xgo:135:1
+//line internal/core/registry.xgo:144:1
 		return p
 	}
-//line internal/core/registry.xgo:129:1
+//line internal/core/registry.xgo:138:1
 	return filepath.Join(ConfigDir(), "config.json")
 }
-//line internal/core/registry.xgo:124:1
+//line internal/core/registry.xgo:133:1
 // ConfigDir returns the config directory (default ~/.xylem, holds platform/provider keys, mode 0700).
 func ConfigDir() string {
-//line internal/core/registry.xgo:126:1
+//line internal/core/registry.xgo:135:1
 	if
-//line internal/core/registry.xgo:126:1
+//line internal/core/registry.xgo:135:1
 	home, err := os.UserHomeDir(); err == nil && home != "" {
-//line internal/core/registry.xgo:127:1
+//line internal/core/registry.xgo:136:1
 		return filepath.Join(home, ".xylem")
 	}
-//line internal/core/registry.xgo:129:1
+//line internal/core/registry.xgo:138:1
 	return "."
 }
 //line internal/core/config_jsonl.xgo:97:1
@@ -2025,9 +2045,9 @@ func AddProvider(p ProviderConfig) error {
 //line internal/core/config_api.xgo:249:1
 	return reg.fileSave(cf)
 }
-//line internal/core/gateway.xgo:320:1
+//line internal/core/gateway.xgo:325:1
 func (e *BadRequestError) Error() string {
-//line internal/core/gateway.xgo:320:1
+//line internal/core/gateway.xgo:325:1
 	return e.Message
 }
 //line internal/core/config_api.xgo:252:1
@@ -2068,9 +2088,9 @@ func DeleteProvider(name string) error {
 //line internal/core/config_api.xgo:271:1
 	return reg.fileSave(cf)
 }
-//line internal/core/gateway.xgo:340:1
+//line internal/core/gateway.xgo:345:1
 func (e *NotFoundError) Error() string {
-//line internal/core/gateway.xgo:340:1
+//line internal/core/gateway.xgo:345:1
 	return e.Message
 }
 //line internal/core/config_api.xgo:279:1
@@ -2251,59 +2271,59 @@ func ListModels() ([]ModelView, error) {
 				continue
 			}
 //line internal/core/gateway.xgo:53:1
-			views = append(views, ModelView{Provider: name, Name: m.Name, Display: m.Display, Quality: m.Quality, Cost: m.Cost, LatencyMs: m.LatencyMs, MaxContext: m.MaxContext})
+			views = append(views, ModelView{Provider: name, Name: m.Name, Display: m.Display, Quality: m.Quality, Cost: m.Cost, LatencyMs: m.LatencyMs, MaxContext: m.MaxContext, ID: m.Name, Object: "model", ContextWindow: m.MaxContext, MaxOutputTokens: m.MaxOutputTokens})
 		}
 	}
-//line internal/core/gateway.xgo:64:1
+//line internal/core/gateway.xgo:68:1
 	sort.Slice(views, func(i int, j int) bool {
-//line internal/core/gateway.xgo:65:1
+//line internal/core/gateway.xgo:69:1
 		if views[i].Provider != views[j].Provider {
-//line internal/core/gateway.xgo:66:1
+//line internal/core/gateway.xgo:70:1
 			return views[i].Provider < views[j].Provider
 		}
-//line internal/core/gateway.xgo:68:1
+//line internal/core/gateway.xgo:72:1
 		return views[i].Name < views[j].Name
 	})
-//line internal/core/gateway.xgo:70:1
+//line internal/core/gateway.xgo:74:1
 	return views, nil
 }
-//line internal/core/registry.xgo:41:1
+//line internal/core/registry.xgo:44:1
 // isEnabled evaluates an optional enabled flag (nil = enabled).
 func isEnabled(flag *bool) bool {
-//line internal/core/registry.xgo:43:1
+//line internal/core/registry.xgo:46:1
 	return flag == nil || *flag
 }
-//line internal/core/gateway.xgo:73:1
+//line internal/core/gateway.xgo:77:1
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {
-//line internal/core/gateway.xgo:74:1
+//line internal/core/gateway.xgo:78:1
 	start := time.Now()
-//line internal/core/gateway.xgo:75:1
+//line internal/core/gateway.xgo:79:1
 	resp, err := HandleChatInner(req)
 //line internal/core/stats.xgo:167:1
 	RecordRequest(req, resp, err, time.Since(start))
-//line internal/core/gateway.xgo:77:1
+//line internal/core/gateway.xgo:81:1
 	return resp, err
 }
-//line internal/core/gateway.xgo:118:1
+//line internal/core/gateway.xgo:123:1
 func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
-//line internal/core/gateway.xgo:119:1
+//line internal/core/gateway.xgo:124:1
 	reg := CurrentRegistry()
-//line internal/core/gateway.xgo:120:1
+//line internal/core/gateway.xgo:125:1
 	if reg == nil {
-//line internal/core/gateway.xgo:121:1
+//line internal/core/gateway.xgo:126:1
 		return nil, errors.New("model registry is not configured")
 	}
-//line internal/core/gateway.xgo:123:1
+//line internal/core/gateway.xgo:128:1
 	if req == nil || len(req.Messages) == 0 {
-//line internal/core/gateway.xgo:124:1
+//line internal/core/gateway.xgo:129:1
 		return nil, &BadRequestError{Message: "messages is required"}
 	}
-//line internal/core/gateway.xgo:115:1
+//line internal/core/gateway.xgo:120:1
 	injectSessionAffinity(req)
-//line internal/core/gateway.xgo:127:1
+//line internal/core/gateway.xgo:132:1
 	return reg.HandleWithFallback(req)
 }
-//line internal/core/gateway.xgo:80:1
+//line internal/core/gateway.xgo:84:1
 // injectSessionAffinity gives clients that send no session header a STABLE per-conversation
 // one. Upstream relays (opencode Go) pin a session to one backend and keep its prefix cache
 // warm only when the header repeats across turns; a fresh random value per request forces a
@@ -2314,48 +2334,48 @@ func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
 // metadata, so the key would rotate every turn and defeat the cache. Collisions between two
 // conversations that open with the same text are harmless (they only share a backend pin).
 func injectSessionAffinity(req *ChatRequest) {
-//line internal/core/gateway.xgo:90:1
+//line internal/core/gateway.xgo:94:1
 	if req == nil {
-//line internal/core/gateway.xgo:91:1
+//line internal/core/gateway.xgo:95:1
 		return
 	}
-//line internal/core/gateway.xgo:93:1
+//line internal/core/gateway.xgo:97:1
 	if req.Headers == nil {
-//line internal/core/gateway.xgo:94:1
+//line internal/core/gateway.xgo:98:1
 		req.Headers = map[string]string{}
 	}
-//line internal/core/gateway.xgo:96:1
-	if req.Headers["X-Opencode-Session"] != "" || req.Headers["X-Claude-Code-Session-Id"] != "" || req.Headers["X-Claude-Session-Id"] != "" {
-//line internal/core/gateway.xgo:99:1
+//line internal/core/gateway.xgo:100:1
+	if req.Headers["X-Opencode-Session"] != "" || req.Headers["X-Claude-Code-Session-Id"] != "" || req.Headers["X-Claude-Session-Id"] != "" || req.Headers["Session-Id"] != "" {
+//line internal/core/gateway.xgo:104:1
 		return
 	}
-//line internal/core/gateway.xgo:101:1
+//line internal/core/gateway.xgo:106:1
 	h := sha256.New()
-//line internal/core/gateway.xgo:102:1
+//line internal/core/gateway.xgo:107:1
 	h.Write([]byte(req.Client))
 	for
-//line internal/core/gateway.xgo:103:1
+//line internal/core/gateway.xgo:108:1
 	_, m := range req.Messages {
-//line internal/core/gateway.xgo:104:1
+//line internal/core/gateway.xgo:109:1
 		if m.Role != "user" {
-//line internal/core/gateway.xgo:105:1
+//line internal/core/gateway.xgo:110:1
 			continue
 		}
-//line internal/core/gateway.xgo:107:1
+//line internal/core/gateway.xgo:112:1
 		content := m.Content
-//line internal/core/gateway.xgo:108:1
+//line internal/core/gateway.xgo:113:1
 		if len(content) > 4000 {
-//line internal/core/gateway.xgo:109:1
+//line internal/core/gateway.xgo:114:1
 			content = content[:4000]
 		}
-//line internal/core/gateway.xgo:111:1
+//line internal/core/gateway.xgo:116:1
 		h.Write([]byte{0})
-//line internal/core/gateway.xgo:112:1
+//line internal/core/gateway.xgo:117:1
 		h.Write([]byte(content))
-//line internal/core/gateway.xgo:113:1
+//line internal/core/gateway.xgo:118:1
 		break
 	}
-//line internal/core/gateway.xgo:115:1
+//line internal/core/gateway.xgo:120:1
 	req.Headers["X-Opencode-Session"] = "xylem-" + hex.EncodeToString(h.Sum(nil))[:16]
 }
 //line internal/core/stats.xgo:170:1
@@ -2513,17 +2533,17 @@ func loadStats() {
 		_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 	}
 }
-//line internal/core/registry.xgo:140:1
+//line internal/core/registry.xgo:149:1
 // StatsPath returns the JSONL file used for persisted request statistics.
 func StatsPath() string {
-//line internal/core/registry.xgo:142:1
+//line internal/core/registry.xgo:151:1
 	if
-//line internal/core/registry.xgo:142:1
+//line internal/core/registry.xgo:151:1
 	p := os.Getenv("XYLEM_STATS"); p != "" {
-//line internal/core/registry.xgo:143:1
+//line internal/core/registry.xgo:152:1
 		return p
 	}
-//line internal/core/registry.xgo:145:1
+//line internal/core/registry.xgo:154:1
 	return filepath.Join(ConfigDir(), "stats.jsonl")
 }
 
@@ -2614,229 +2634,229 @@ func appendStat(l RequestLog) {
 //line internal/core/stats.xgo:167:1
 	_, _ = statsOut.Write(append(data, '\n'))
 }
-//line internal/core/gateway.xgo:198:1
+//line internal/core/gateway.xgo:203:1
 // chatVia prefers a client that supports tools pass-through, falling back to plain Chat.
 func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
-//line internal/core/gateway.xgo:200:1
+//line internal/core/gateway.xgo:205:1
 	if
-//line internal/core/gateway.xgo:200:1
+//line internal/core/gateway.xgo:205:1
 	tc, ok := client.(ToolChatClient); ok {
-//line internal/core/gateway.xgo:201:1
+//line internal/core/gateway.xgo:206:1
 		return tc.ChatWithTools(context.Background(), model, req, apiKey)
 	}
-//line internal/core/gateway.xgo:203:1
+//line internal/core/gateway.xgo:208:1
 	return client.Chat(context.Background(), model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, apiKey)
 }
-//line internal/core/gateway.xgo:230:1
+//line internal/core/gateway.xgo:235:1
 // attachRoute attaches the provider/model actually hit to the response, for stats and debugging.
 func attachRoute(resp *ChatResponse, cand RouteDecision) {
-//line internal/core/gateway.xgo:232:1
+//line internal/core/gateway.xgo:237:1
 	if resp == nil {
-//line internal/core/gateway.xgo:233:1
+//line internal/core/gateway.xgo:238:1
 		return
 	}
-//line internal/core/gateway.xgo:235:1
+//line internal/core/gateway.xgo:240:1
 	c := cand
-//line internal/core/gateway.xgo:236:1
+//line internal/core/gateway.xgo:241:1
 	resp.Route = &c
 }
-//line internal/core/gateway.xgo:277:1
+//line internal/core/gateway.xgo:282:1
 // ErrorBody builds a unified error response body (reused by the protocol layer to avoid cross-package composite literals).
 func ErrorBody(code string, message string) map[string]interface{} {
-//line internal/core/gateway.xgo:279:1
+//line internal/core/gateway.xgo:284:1
 	return map[string]interface{}{"error": GatewayError{Code: code, Message: message}}
 }
-//line internal/core/gateway.xgo:282:1
+//line internal/core/gateway.xgo:287:1
 func ErrorResponse(err error) map[string]interface{} {
-//line internal/core/gateway.xgo:283:1
+//line internal/core/gateway.xgo:288:1
 	code := "gateway_error"
-//line internal/core/gateway.xgo:284:1
+//line internal/core/gateway.xgo:289:1
 	var nf *NotFoundError
-//line internal/core/gateway.xgo:285:1
+//line internal/core/gateway.xgo:290:1
 	if errors.As(err, &nf) {
-//line internal/core/gateway.xgo:286:1
+//line internal/core/gateway.xgo:291:1
 		code = "not_found"
 	}
-//line internal/core/gateway.xgo:288:1
+//line internal/core/gateway.xgo:293:1
 	// ContextOverflowError uses the code every coding agent looks for (Claude Code, Codex,
 	// OpenCode, omp all match context_length_exceeded) so it compacts instead of dying.
 	var ce *ContextOverflowError
-//line internal/core/gateway.xgo:291:1
+//line internal/core/gateway.xgo:296:1
 	if errors.As(err, &ce) {
-//line internal/core/gateway.xgo:292:1
+//line internal/core/gateway.xgo:297:1
 		code = "context_length_exceeded"
 	}
-//line internal/core/gateway.xgo:294:1
+//line internal/core/gateway.xgo:299:1
 	var br *BadRequestError
-//line internal/core/gateway.xgo:295:1
+//line internal/core/gateway.xgo:300:1
 	if errors.As(err, &br) {
-//line internal/core/gateway.xgo:296:1
+//line internal/core/gateway.xgo:301:1
 		code = "bad_request"
 	}
-//line internal/core/gateway.xgo:298:1
+//line internal/core/gateway.xgo:303:1
 	return map[string]interface{}{"error": GatewayError{Code: code, Message: err.Error()}}
 }
-//line internal/core/gateway.xgo:301:1
+//line internal/core/gateway.xgo:306:1
 func ErrStatus(err error) int {
-//line internal/core/gateway.xgo:302:1
+//line internal/core/gateway.xgo:307:1
 	var nf *NotFoundError
-//line internal/core/gateway.xgo:303:1
+//line internal/core/gateway.xgo:308:1
 	if errors.As(err, &nf) {
-//line internal/core/gateway.xgo:304:1
+//line internal/core/gateway.xgo:309:1
 		return http.StatusNotFound
 	}
-//line internal/core/gateway.xgo:306:1
-	var ce *ContextOverflowError
-//line internal/core/gateway.xgo:307:1
-	if errors.As(err, &ce) {
-//line internal/core/gateway.xgo:308:1
-		return http.StatusBadRequest
-	}
-//line internal/core/gateway.xgo:310:1
-	var br *BadRequestError
 //line internal/core/gateway.xgo:311:1
-	if errors.As(err, &br) {
+	var ce *ContextOverflowError
 //line internal/core/gateway.xgo:312:1
+	if errors.As(err, &ce) {
+//line internal/core/gateway.xgo:313:1
 		return http.StatusBadRequest
 	}
-//line internal/core/gateway.xgo:314:1
+//line internal/core/gateway.xgo:315:1
+	var br *BadRequestError
+//line internal/core/gateway.xgo:316:1
+	if errors.As(err, &br) {
+//line internal/core/gateway.xgo:317:1
+		return http.StatusBadRequest
+	}
+//line internal/core/gateway.xgo:319:1
 	return http.StatusInternalServerError
 }
-//line internal/core/gateway.xgo:332:1
+//line internal/core/gateway.xgo:337:1
 func (e *ContextOverflowError) Error() string {
-//line internal/core/gateway.xgo:333:1
+//line internal/core/gateway.xgo:338:1
 	return fmt.Sprintf("prompt is too long: %d tokens > %d maximum (gateway context guard at %d%%)", e.Requested, e.Limit, e.Percent)
 }
-//line internal/core/gateway.xgo:342:1
+//line internal/core/gateway.xgo:347:1
 func BadRequest(err error) map[string]interface{} {
-//line internal/core/gateway.xgo:343:1
+//line internal/core/gateway.xgo:348:1
 	return map[string]interface{}{"error": GatewayError{Code: "bad_request", Message: err.Error()}}
 }
-//line internal/core/gateway.xgo:346:1
+//line internal/core/gateway.xgo:351:1
 // Unauthorized returns an OpenAI-style 401 response body.
 func Unauthorized() map[string]interface{} {
-//line internal/core/gateway.xgo:348:1
+//line internal/core/gateway.xgo:353:1
 	return map[string]interface{}{"error": GatewayError{Code: "unauthorized", Message: "invalid api key"}}
 }
-//line internal/core/gateway.xgo:351:1
+//line internal/core/gateway.xgo:356:1
 func DecodeBody(r *http.Request, v interface{}) error {
-//line internal/core/gateway.xgo:352:1
+//line internal/core/gateway.xgo:357:1
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
-//line internal/core/gateway.xgo:353:1
+//line internal/core/gateway.xgo:358:1
 	if err != nil {
-//line internal/core/gateway.xgo:354:1
+//line internal/core/gateway.xgo:359:1
 		return err
 	}
-//line internal/core/gateway.xgo:356:1
+//line internal/core/gateway.xgo:361:1
 	return json.Unmarshal(body, v)
 }
 // authHeaders is the whitelist of inbound headers that may be passed through to upstream providers.
 // includes auth headers and agent session headers (opencode Go needs x-opencode-session for routing/cache optimization).
-var authHeaders = []string{"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta", "X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id"}
-//line internal/core/gateway.xgo:366:1
+var authHeaders = []string{"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta", "X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id", "Session-Id"}
+//line internal/core/gateway.xgo:375:1
 // ExtractAuthHeaders extracts auth/version headers from the inbound request for upstream pass-through.
 // whitelist approach: pass only headers agent clients need, never sensitive irrelevant ones like Cookie.
 func ExtractAuthHeaders(r *http.Request) map[string]string {
-//line internal/core/gateway.xgo:369:1
-	if r == nil {
-//line internal/core/gateway.xgo:370:1
-		return nil
-	}
-//line internal/core/gateway.xgo:372:1
-	out := map[string]string{}
-	for
-//line internal/core/gateway.xgo:373:1
-	_, h := range authHeaders {
-//line internal/core/gateway.xgo:374:1
-		if
-//line internal/core/gateway.xgo:374:1
-		v := r.Header.Get(h); v != "" {
-//line internal/core/gateway.xgo:375:1
-			out[h] = v
-		}
-	}
 //line internal/core/gateway.xgo:378:1
-	if len(out) == 0 {
+	if r == nil {
 //line internal/core/gateway.xgo:379:1
 		return nil
 	}
 //line internal/core/gateway.xgo:381:1
+	out := map[string]string{}
+	for
+//line internal/core/gateway.xgo:382:1
+	_, h := range authHeaders {
+//line internal/core/gateway.xgo:383:1
+		if
+//line internal/core/gateway.xgo:383:1
+		v := r.Header.Get(h); v != "" {
+//line internal/core/gateway.xgo:384:1
+			out[h] = v
+		}
+	}
+//line internal/core/gateway.xgo:387:1
+	if len(out) == 0 {
+//line internal/core/gateway.xgo:388:1
+		return nil
+	}
+//line internal/core/gateway.xgo:390:1
 	return out
 }
-//line internal/core/gateway.xgo:384:1
+//line internal/core/gateway.xgo:393:1
 // Authorize checks whether the client request carries the correct platform key.
 // no auth when no platform key is configured (for local dev); once configured it accepts
 // either Authorization: Bearer <key> or X-Api-Key: <key> (two forms).
 func Authorize(r *http.Request) bool {
-//line internal/core/gateway.xgo:388:1
+//line internal/core/gateway.xgo:397:1
 	reg := CurrentRegistry()
-//line internal/core/gateway.xgo:389:1
+//line internal/core/gateway.xgo:398:1
 	key := reg.PlatformKey
-//line internal/core/gateway.xgo:390:1
+//line internal/core/gateway.xgo:399:1
 	if key == "" {
-//line internal/core/gateway.xgo:391:1
+//line internal/core/gateway.xgo:400:1
 		return true
 	}
-//line internal/core/gateway.xgo:393:1
+//line internal/core/gateway.xgo:402:1
 	if r == nil {
-//line internal/core/gateway.xgo:394:1
+//line internal/core/gateway.xgo:403:1
 		return false
 	}
-//line internal/core/gateway.xgo:396:1
+//line internal/core/gateway.xgo:405:1
 	if
-//line internal/core/gateway.xgo:396:1
+//line internal/core/gateway.xgo:405:1
 	v := r.Header.Get("X-Api-Key"); v != "" && v == key {
-//line internal/core/gateway.xgo:397:1
+//line internal/core/gateway.xgo:406:1
 		return true
 	}
-//line internal/core/gateway.xgo:399:1
+//line internal/core/gateway.xgo:408:1
 	if
-//line internal/core/gateway.xgo:399:1
+//line internal/core/gateway.xgo:408:1
 	v := r.Header.Get("Authorization"); v != "" {
-//line internal/core/gateway.xgo:400:1
+//line internal/core/gateway.xgo:409:1
 		if v == "Bearer "+key || v == key {
-//line internal/core/gateway.xgo:401:1
+//line internal/core/gateway.xgo:410:1
 			return true
 		}
 	}
-//line internal/core/gateway.xgo:404:1
+//line internal/core/gateway.xgo:413:1
 	return false
 }
-//line internal/core/registry.xgo:46:1
+//line internal/core/registry.xgo:49:1
 // boolPtr returns a bool pointer (used when writing config).
 func boolPtr(v bool) *bool {
-//line internal/core/registry.xgo:47:1
+//line internal/core/registry.xgo:50:1
 	return &v
 }
-//line internal/core/registry.xgo:188:1
+//line internal/core/registry.xgo:197:1
 // SetLanguage rewrites the config with the given language, keeping everything else.
 func SetLanguage(path string, lang string) error {
-//line internal/core/registry.xgo:190:1
-	data, err := os.ReadFile(path)
-//line internal/core/registry.xgo:191:1
-	if err != nil {
-//line internal/core/registry.xgo:192:1
-		return err
-	}
-//line internal/core/registry.xgo:194:1
-	var cf configFile
-//line internal/core/registry.xgo:195:1
-	if
-//line internal/core/registry.xgo:195:1
-	err := json.Unmarshal(data, &cf); err != nil {
-//line internal/core/registry.xgo:196:1
-		return err
-	}
-//line internal/core/registry.xgo:198:1
-	cf.Language = lang
 //line internal/core/registry.xgo:199:1
-	out, err := marshalConfig(cf)
+	data, err := os.ReadFile(path)
 //line internal/core/registry.xgo:200:1
 	if err != nil {
 //line internal/core/registry.xgo:201:1
 		return err
 	}
 //line internal/core/registry.xgo:203:1
+	var cf configFile
+//line internal/core/registry.xgo:204:1
+	if
+//line internal/core/registry.xgo:204:1
+	err := json.Unmarshal(data, &cf); err != nil {
+//line internal/core/registry.xgo:205:1
+		return err
+	}
+//line internal/core/registry.xgo:207:1
+	cf.Language = lang
+//line internal/core/registry.xgo:208:1
+	out, err := marshalConfig(cf)
+//line internal/core/registry.xgo:209:1
+	if err != nil {
+//line internal/core/registry.xgo:210:1
+		return err
+	}
+//line internal/core/registry.xgo:212:1
 	return writeConfigAtomic(path, out)
 }
 //line internal/core/router.xgo:144:1

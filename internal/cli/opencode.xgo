@@ -143,9 +143,21 @@ func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 	if opts.APIKey != "" {
 		settings["apiKey"] = opts.APIKey
 	}
-	models := map[string]any{"xylem-v1": map[string]any{"name": "xylem-v1"}}
+	// limit.context sizes OpenCode's own auto-compact window; without it the gateway model id
+	// falls back to a guessed window and compaction fires at the wrong point.
+	modelEntry := func(name string) map[string]any {
+		e := map[string]any{"name": name}
+		if opts.MaxContext > 0 {
+			e["limit"] = map[string]any{
+				"context": opts.MaxContext,
+				"output":  compactLimit(opts.MaxContext) / 2,
+			}
+		}
+		return e
+	}
+	models := map[string]any{"xylem-v1": modelEntry("xylem-v1")}
 	if alias != "xylem-v1" {
-		models[alias] = map[string]any{"name": alias}
+		models[alias] = modelEntry(alias)
 	}
 	providers["xylem"] = map[string]any{
 		"name":     "Xylem",

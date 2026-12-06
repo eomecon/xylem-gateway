@@ -388,13 +388,19 @@ func applyHeaders(req *http.Request, headers map[string]string) {
 	}
 }
 
-// ensureSessionHeader fills in a session header for upstream: opencode Go returns 400 without x-opencode-session.
-// keep an inbound session header (agent-native session) when present, otherwise the gateway generates one.
+// ensureSessionHeader makes sure the upstream gets a session id: opencode Go returns 400
+// (MissingSessionID) without x-opencode-session and cannot pin its prompt cache without it.
+// An agent-native conversation id is REUSED rather than replaced — a fresh random value per
+// request would force a cold prefix cache every turn (measured: 0 cached tokens vs 96%).
 func ensureSessionHeader(req *http.Request) {
-	if req.Header.Get("X-Opencode-Session") != "" ||
-		req.Header.Get("X-Claude-Code-Session-Id") != "" ||
-		req.Header.Get("X-Claude-Session-Id") != "" {
+	if req.Header.Get("X-Opencode-Session") != "" {
 		return
+	}
+	for _, h := range []string{"X-Claude-Code-Session-Id", "X-Claude-Session-Id", "Session-Id"} {
+		if v := req.Header.Get(h); v != "" {
+			req.Header.Set("X-Opencode-Session", v)
+			return
+		}
 	}
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err == nil {

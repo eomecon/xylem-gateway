@@ -35,7 +35,10 @@ type ModelConfig struct {
 	Cost       float64 `json:"cost"`
 	LatencyMs  int     `json:"latency_ms"`
 	MaxContext int     `json:"max_context"`
-	Enabled    *bool   `json:"enabled,omitempty"` // nil = enabled
+	// MaxOutputTokens is the model's output cap. Exposed on /v1/models so an agent can size its
+	// own context budget; it does not influence routing.
+	MaxOutputTokens int   `json:"max_output_tokens,omitempty"`
+	Enabled         *bool `json:"enabled,omitempty"` // nil = enabled
 }
 
 // isEnabled evaluates an optional enabled flag (nil = enabled).
@@ -75,6 +78,12 @@ type ModelView struct {
 	Cost       float64 `json:"cost"`
 	LatencyMs  int     `json:"latency_ms"`
 	MaxContext int     `json:"max_context"`
+	// Standard OpenAI /models fields, so agents that read a model catalog can size their own
+	// context window and auto-compact threshold from the gateway instead of guessing.
+	ID              string `json:"id"`
+	Object          string `json:"object"`
+	ContextWindow   int    `json:"context_window"`
+	MaxOutputTokens int    `json:"max_output_tokens"`
 }
 
 type ModelRegistry struct {

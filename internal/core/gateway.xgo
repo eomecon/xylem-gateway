@@ -51,13 +51,17 @@ func ListModels() ([]ModelView, error) {
 				continue
 			}
 			views = append(views, ModelView{
-				Provider:   name,
-				Name:       m.Name,
-				Display:    m.Display,
-				Quality:    m.Quality,
-				Cost:       m.Cost,
-				LatencyMs:  m.LatencyMs,
-				MaxContext: m.MaxContext,
+				Provider:        name,
+				Name:            m.Name,
+				Display:         m.Display,
+				Quality:         m.Quality,
+				Cost:            m.Cost,
+				LatencyMs:       m.LatencyMs,
+				MaxContext:      m.MaxContext,
+				ID:              m.Name,
+				Object:          "model",
+				ContextWindow:   m.MaxContext,
+				MaxOutputTokens: m.MaxOutputTokens,
 			})
 		}
 	}
@@ -95,7 +99,8 @@ func injectSessionAffinity(req *ChatRequest) {
 	}
 	if req.Headers["X-Opencode-Session"] != "" ||
 		req.Headers["X-Claude-Code-Session-Id"] != "" ||
-		req.Headers["X-Claude-Session-Id"] != "" {
+		req.Headers["X-Claude-Session-Id"] != "" ||
+		req.Headers["Session-Id"] != "" {
 		return // the agent's own session id wins: it is more precise than our heuristic
 	}
 	h := sha256.New()
@@ -360,7 +365,11 @@ func DecodeBody(r *http.Request, v any) error {
 // includes auth headers and agent session headers (opencode Go needs x-opencode-session for routing/cache optimization).
 var authHeaders = []string{
 	"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta",
-	"X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id",
+	// Agent-native conversation ids, in the header each one actually sends (verified live):
+	// OpenCode / omp -> X-Opencode-Session, Claude Code -> X-Claude-Code-Session-Id,
+	// Codex CLI -> Session-Id. All three are stable for a whole conversation, so the upstream
+	// can pin that conversation to one backend and keep its prompt prefix cache warm.
+	"X-Opencode-Session", "X-Claude-Code-Session-Id", "X-Claude-Session-Id", "Session-Id",
 }
 
 // ExtractAuthHeaders extracts auth/version headers from the inbound request for upstream pass-through.

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -306,6 +307,17 @@ func removeSection(lines []string, section string) ([]string, bool) {
 	return out, found
 }
 
+// compactLimit is the token count at which the agent should start compacting, for a given
+// context window. It sits at 80% of the window: high enough not to compact eagerly, low enough
+// that the compaction call itself still fits, and BELOW the gateway context guard default so
+// the agent acts on its own instead of receiving a context_length_exceeded refusal.
+func compactLimit(maxContext int) int {
+	if maxContext <= 0 {
+		return 0
+	}
+	return maxContext * 80 / 100
+}
+
 func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	path := codexConfigPath()
 	var lines []string
@@ -317,6 +329,18 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 
 	lines = setTopLevel(lines, "model_provider", "xylem")
 	lines = setTopLevel(lines, "model", alias)
+
+	// Codex sizes its own context window and auto-compact trigger. Without these it falls back
+	// to built-in model metadata (which a custom gateway model id never matches), so it cannot
+	// plan compaction. Write both from the gateway's real window, and put the compact trigger
+	// below the gateway's context guard so the AGENT compacts before the gateway ever refuses.
+	if opts.MaxContext > 0 {
+		lines = setTopLevel(lines, "model_context_window", strconv.Itoa(opts.MaxContext))
+		lines = setTopLevel(lines, "model_auto_compact_token_limit", strconv.Itoa(compactLimit(opts.MaxContext)))
+		changes = append(changes,
+			"model_context_window = "+strconv.Itoa(opts.MaxContext),
+			"model_auto_compact_token_limit = "+strconv.Itoa(compactLimit(opts.MaxContext)))
+	}
 
 	base := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
 	lines, had := removeSection(lines, "model_providers.xylem")

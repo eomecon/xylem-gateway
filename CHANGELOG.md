@@ -24,6 +24,16 @@
   三个入口都按各自协议封装错误：OpenAI / Responses 用 `code`，Anthropic 用 `invalid_request_error`
 - `xylem setup --agent hermes` 现在写入 `providers.xylem.session_affinity_header`，让 Hermes 用自己更精确的
   会话 id（此前只能由网关按首条 user 消息推导）
+- `xylem setup` 把网关的真实窗口写进每个 Agent：Claude `CLAUDE_CODE_MAX_CONTEXT_TOKENS`、
+  Codex `model_context_window` + `model_auto_compact_token_limit`、OpenCode `limit.context`、
+  omp `contextWindow`；压缩阈值统一取窗口的 80%，让 Agent 在网关守卫之前自己压缩
+- `/v1/models` 增加 OpenAI 风格字段 `id` / `object` / `context_window` / `max_output_tokens`，
+  模型新增 `max_output_tokens` 配置项，Agent 读模型目录即可得到真实窗口
+
+### 修复
+- 会话头透传补上 Codex 的 `Session-Id`：三家 Agent 的原生会话头（`X-Opencode-Session`、
+  `X-Claude-Code-Session-Id`、`Session-Id`）都会转成上游需要的 `x-opencode-session`，
+  不再退化成随机值
 
 
 ## [0.5.0] - 2026-12-06

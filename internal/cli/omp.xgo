@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/eomecon/xylem-gateway/internal/i18n"
@@ -88,7 +89,14 @@ func ompCurrent() (model, base string) {
 
 // ompProviderBlock is the models.yml block for the xylem provider
 // (4-space key indent, 8-space children).
-func ompProviderBlock(alias, baseURL, apiKey string) []string {
+func ompProviderBlock(alias, baseURL, apiKey string, maxContext int) []string {
+	if maxContext <= 0 {
+		maxContext = 128000
+	}
+	// Output budget is half the window, which is how the console's xylem entry was sized before
+	// the window came from the gateway; keep it proportional so a bigger window gets a bigger
+	// output cap instead of the old fixed 64k.
+	maxTokens := maxContext / 2
 	block := []string{
 		"    xylem:",
 		"        api: openai-completions",
@@ -101,8 +109,8 @@ func ompProviderBlock(alias, baseURL, apiKey string) []string {
 		"        models:",
 		"            - id: "+alias,
 		"              name: "+alias,
-		"              contextWindow: 128000",
-		"              maxTokens: 64000",
+		"              contextWindow: "+strconv.Itoa(maxContext),
+		"              maxTokens: "+strconv.Itoa(maxTokens),
 		"              reasoning: false",
 		"              input:",
 		"                - text",
@@ -213,7 +221,7 @@ func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 
 	modelsRaw, _ := os.ReadFile(modelsPath)
-	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey)
+	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey, opts.MaxContext)
 
 	cfgRaw, _ := os.ReadFile(configPath)
 	cfgLines, oldRole := setDefaultRoleText(string(cfgRaw), "xylem/"+alias)
@@ -257,12 +265,12 @@ func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 }
 
 // replaceWithBlock returns models.yml content with the xylem provider block set.
-func replaceWithBlock(raw, alias, baseURL, apiKey string) string {
+func replaceWithBlock(raw, alias, baseURL, apiKey string, maxContext int) string {
 	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
 	if strings.TrimSpace(raw) == "" {
 		lines = nil
 	}
-	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey))
+	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey, maxContext))
 	return strings.Join(out, "\n") + "\n"
 }
 
