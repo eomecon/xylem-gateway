@@ -440,16 +440,16 @@
         </div>
 
         <div class="card">
-          <div class="card-title">一键检测（需网关已启动）</div>
-          <div class="card-desc">复制下面命令在终端执行，脚本会自动检测网关、列出可用模型并输出接入指引。</div>
+          <div class="card-title">一键接入（需网关已启动）</div>
+          <div class="card-desc">复制下面命令在终端执行：自动检测网关与 claude CLI，并把 <span class="mono">~/.claude/settings.json</span> 的 ANTHROPIC_BASE_URL 指向网关（已有配置会提示确认替换）。</div>
           <div class="code-block" id="curlDetect"></div>
-          <div class="card-desc">也可先下载脚本再执行，支持 <span class="mono">--verify</span> 与 <span class="mono">--add-provider</span>：</div>
+          <div class="card-desc">也可先下载脚本再执行，支持 <span class="mono">--verify</span>、<span class="mono">--add-provider</span>、<span class="mono">--yes</span>：</div>
           <div class="code-block" id="curlScriptLocal"></div>
         </div>
 
         <div class="card">
           <div class="card-title">Claude Code 接入</div>
-          <div class="card-desc">设置环境变量（或写入 <span class="mono">~/.claude/settings.json</span> 的 env 字段），API Key 会由网关透传给上游厂商。</div>
+          <div class="card-desc">脚本会写入 <span class="mono">~/.claude/settings.json</span> 的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：</div>
           <div class="code-block"><span class="prompt">$</span> export ANTHROPIC_BASE_URL="<span id="envBase"></span>"
 <span class="prompt">$</span> export ANTHROPIC_AUTH_TOKEN="&lt;你的 API Key&gt;"
 <span class="prompt">$</span> claude</div>

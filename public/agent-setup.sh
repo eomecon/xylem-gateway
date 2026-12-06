@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Xylem Gateway — AI Agent 快速检测与接入脚本
+# Xylem Gateway — AI Agent 快速接入脚本
 # 支持: Linux / macOS (bash 3.2+)
 #
-# 一键检测 (先确认网关已启动):
-#   curl -s http://127.0.0.1:10178/ui/agent-setup.sh | bash -s claude
+# 一键接入 (先确认网关已启动):
+#   curl -s http://127.0.0.1:10178/ui/agent-setup.sh | GATEWAY_URL=http://127.0.0.1:10178 bash -s claude
 #
-# 本地执行:
-#   ./agent-setup.sh claude                 # 检测网关 + 输出接入指引
-#   ./agent-setup.sh claude --verify        # 实测 /v1/messages 连通性
-#   ./agent-setup.sh claude --add-provider  # 通过 curl 向网关添加 anthropic 厂商
+# 行为: 检测网关 → 检测 claude CLI → 修改 ~/.claude/settings.json 的
+#       env.ANTHROPIC_BASE_URL 指向网关 (已有不同配置时提示 y/N 确认替换)
 #
-# 环境变量: GATEWAY_URL (默认 http://127.0.0.1:10178)
+# 选项:
+#   --gateway <url>   网关地址 (默认 $GATEWAY_URL 或自动探测)
+#   --yes, -y         已有配置时直接替换，不再询问
+#   --verify          用 settings/env 中的 key 实测 /v1/messages 连通
+#   --add-provider    通过 curl 向网关添加一个 anthropic 厂商
 # ============================================================================
 
 set -u
@@ -29,6 +31,7 @@ GATEWAY_URL="${GATEWAY_URL:-http://127.0.0.1:10178}"
 AGENT="${1:-}"
 ADD_PROVIDER=0
 VERIFY=0
+YES=0
 shift 2>/dev/null || true
 
 usage() {
@@ -40,8 +43,9 @@ agent:
 
 选项:
   --gateway <url>   网关地址 (默认 \$GATEWAY_URL 或 http://127.0.0.1:10178)
+  --yes, -y         已有配置时直接替换，不询问
+  --verify          用 settings/env 中的 key 实测 /v1/messages 连通
   --add-provider    通过 curl 向网关添加一个 anthropic 厂商
-  --verify          用 ANTHROPIC_AUTH_TOKEN 实测 /v1/messages 连通
   -h, --help        显示帮助
 EOF
 }
@@ -50,8 +54,8 @@ EOF
 
 c_green=""; c_yellow=""; c_red=""; c_dim=""; c_bold=""; c_reset=""
 if [ -t 1 ]; then
-  c_green="\033[32m"; c_yellow="\033[33m"; c_red="\033[31m"
-  c_dim="\033[2m"; c_bold="\033[1m"; c_reset="\033[0m"
+  c_green=$'\033[32m'; c_yellow=$'\033[33m'; c_red=$'\033[31m'
+  c_dim=$'\033[2m'; c_bold=$'\033[1m'; c_reset=$'\033[0m'
 fi
 
 say()  { printf "${c_bold}==>${c_reset} %s\n" "$*"; }
@@ -68,13 +72,14 @@ http_post() {
 }
 
 tty_read() {
-  # 支持 stdin 管道执行时仍可交互 (从 /dev/tty 读)
+  # 交互读取; 无 /dev/tty (CI/管道) 时返回空串
   local prompt="$1" var="$2"
   printf "%s" "$prompt"
   if [ -r /dev/tty ]; then
-    read -r -p "" "$var" < /dev/tty
+    read -r "$var" < /dev/tty
   else
-    read -r "$var"
+    printf "\n"
+    eval "$var=''"
   fi
 }
 
@@ -97,7 +102,7 @@ list_models() {
   local out
   out=$(http_get "$GATEWAY_URL/v1/models") || { fail "无法读取模型列表"; return 1; }
   echo "$out" | sed 's/},/},\n/g' | grep -o '"name":"[^"]*"' | sed 's/"name":"//;s/"$//' \
-    | sed "s/^/    ${c_dim}·${c_reset} /"
+    | while IFS= read -r m; do printf "    %s·%s %s\n" "$c_dim" "$c_reset" "$m"; done
 }
 
 anthropic_provider_count() {
@@ -106,26 +111,68 @@ anthropic_provider_count() {
   echo "$cfg" | grep -o '"api_type":"anthropic"' | wc -l | tr -d ' '
 }
 
-# ---------- claude ----------
+# ---------- claude settings 读写 ----------
 
-setup_claude() {
-  say "Claude Code 接入指引（网关地址: ${GATEWAY_URL}）"
+claude_settings_path() {
+  echo "${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
+}
+
+have_python() { command -v python3 >/dev/null 2>&1; }
+
+read_setting() {  # $1 = env 键名
+  python3 - "$(claude_settings_path)" "$1" <<'PY'
+import json, sys
+p, k = sys.argv[1], sys.argv[2]
+try:
+    with open(p) as f:
+        d = json.load(f)
+    print(d.get("env", {}).get(k, ""))
+except Exception:
+    print("")
+PY
+}
+
+write_setting() {  # $1 = base_url, $2 = token (空=保留现有)
+  python3 - "$(claude_settings_path)" "$1" "${2:-}" <<'PY'
+import json, os, sys
+p, base, tok = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "")
+data = {}
+if os.path.exists(p):
+    try:
+        with open(p) as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+if not isinstance(data, dict):
+    data = {}
+env = data.get("env", {})
+if not isinstance(env, dict):
+    env = {}
+data["env"] = env
+env["ANTHROPIC_BASE_URL"] = base
+if tok:
+    env["ANTHROPIC_AUTH_TOKEN"] = tok
+d = os.path.dirname(p)
+if d:
+    os.makedirs(d, exist_ok=True)
+with open(p, "w") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
+}
+
+confirm_replace() {  # $1 = 提示语
+  local ans=""
+  tty_read "$1 [y/N]: " ans
+  case "$ans" in
+    y|Y|yes|YES) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+print_manual_guide() {
   echo
-  local n
-  n=$(anthropic_provider_count 2>/dev/null || echo 0)
-  if [ "$n" -gt 0 ]; then
-    ok "网关已配置 ${n} 个 anthropic 厂商"
-  else
-    warn "网关还没有 anthropic 厂商，可运行: ./agent-setup.sh claude --add-provider"
-  fi
-  echo
-  echo "在 shell 中设置环境变量后启动 claude:"
-  echo
-  echo "    export ANTHROPIC_BASE_URL=\"$GATEWAY_URL\""
-  echo "    export ANTHROPIC_AUTH_TOKEN=\"<你的 API Key>\""   # 透传到上游厂商
-  echo "    # 某些版本也用: export ANTHROPIC_API_KEY=\"<你的 API Key>\""
-  echo
-  echo "或写入 ~/.claude/settings.json (推荐):"
+  echo "手动在 ~/.claude/settings.json 添加:"
   echo "    {"
   echo "      \"env\": {"
   echo "        \"ANTHROPIC_BASE_URL\": \"$GATEWAY_URL\","
@@ -133,8 +180,76 @@ setup_claude() {
   echo "      }"
   echo "    }"
   echo
-  echo "模型名可通过上面『当前可用模型』获取; 在 claude 内用 /model 切换。"
+  echo "或设置环境变量:"
+  echo "    export ANTHROPIC_BASE_URL=\"$GATEWAY_URL\""
+  echo "    export ANTHROPIC_AUTH_TOKEN=\"<你的 API Key>\""
+}
+
+# ---------- claude ----------
+
+setup_claude() {
+  say "Claude Code 接入（网关地址: ${GATEWAY_URL}）"
+
+  # 1. claude CLI 是否已安装
+  if command -v claude >/dev/null 2>&1; then
+    ok "已检测到 claude CLI: $(claude --version 2>/dev/null | head -1 || echo '版本未知')"
+  else
+    warn "未检测到 claude CLI（配置仍会写入，安装后即可使用）"
+    echo "    安装: npm install -g @anthropic-ai/claude-code"
+  fi
+
+  # 2. 网关上是否有 anthropic 厂商（信息性提示）
+  local n
+  n=$(anthropic_provider_count 2>/dev/null || echo 0)
+  if [ "$n" -gt 0 ]; then
+    ok "网关已配置 ${n} 个 anthropic 厂商"
+  else
+    warn "网关还没有 anthropic 厂商（可运行 --add-provider 或到控制台添加）"
+  fi
+
+  # 3. 无 python3 时只能输出手动指引
+  if ! have_python; then
+    warn "未找到 python3，无法自动写入配置文件，请手动添加:"
+    print_manual_guide
+    return 0
+  fi
+
+  local settings cur_base
+  settings=$(claude_settings_path)
+  cur_base=$(read_setting ANTHROPIC_BASE_URL)
+
+  # 4. 已指向当前网关: 不变更
+  if [ "$cur_base" = "$GATEWAY_URL" ]; then
+    ok "${settings} 已指向当前网关，无需修改"
+    if [ "$VERIFY" -eq 1 ]; then verify_claude; fi
+    return 0
+  fi
+
+  # 5. 已有其它配置: 提示并要求 y 确认替换
+  if [ -n "$cur_base" ] && [ "$YES" -eq 0 ]; then
+    warn "检测到现有配置: ANTHROPIC_BASE_URL=${cur_base}"
+    echo "    目标配置: ANTHROPIC_BASE_URL=${GATEWAY_URL}"
+    if ! confirm_replace "是否替换原有配置？"; then
+      warn "已保留原有配置，未做任何修改"
+      return 0
+    fi
+  fi
+
+  # 6. 写入 (token: 环境变量优先, 否则保留 settings 中已有值)
+  local tok="${ANTHROPIC_AUTH_TOKEN:-}"
+  if ! write_setting "$GATEWAY_URL" "$tok"; then
+    fail "写入 ${settings} 失败"
+    return 1
+  fi
+  ok "已写入 ${settings}"
+  echo "    ANTHROPIC_BASE_URL = ${GATEWAY_URL}"
+
+  if [ -z "$tok" ] && [ -z "$(read_setting ANTHROPIC_AUTH_TOKEN)" ]; then
+    warn "未配置 ANTHROPIC_AUTH_TOKEN: 在 settings.json 的 env 中补充（网关会透传给上游厂商）"
+  fi
+  echo "    模型: 见上方『当前可用模型』，claude 内用 /model 切换；新开终端后生效"
   echo
+
   if [ "$VERIFY" -eq 1 ]; then
     verify_claude
   fi
@@ -142,8 +257,11 @@ setup_claude() {
 
 verify_claude() {
   local key="${ANTHROPIC_AUTH_TOKEN:-${ANTHROPIC_API_KEY:-}}"
+  if [ -z "$key" ] && have_python; then
+    key=$(read_setting ANTHROPIC_AUTH_TOKEN)
+  fi
   if [ -z "$key" ]; then
-    fail "--verify 需要环境变量 ANTHROPIC_AUTH_TOKEN 或 ANTHROPIC_API_KEY"
+    fail "--verify 需要 ANTHROPIC_AUTH_TOKEN/ANTHROPIC_API_KEY 环境变量，或 settings.json 中的配置"
     return 1
   fi
   say "实测 /v1/messages 连通性"
@@ -197,9 +315,10 @@ case "$AGENT" in
   claude)
     while [ $# -gt 0 ]; do
       case "$1" in
-        --gateway) GATEWAY_URL="$2"; shift 2 ;;
+        --gateway) GATEWAY_URL="${2:-}"; shift 2 ;;
         --add-provider) ADD_PROVIDER=1; shift ;;
         --verify) VERIFY=1; shift ;;
+        --yes|-y) YES=1; shift ;;
         *) warn "未知选项: $1"; shift ;;
       esac
     done
