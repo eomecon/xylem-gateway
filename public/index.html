@@ -521,6 +521,16 @@
     </div>
     <div class="drawer-body">
       <div class="field">
+        <label>预设</label>
+        <select id="pPreset">
+          <option value="">自定义</option>
+          <option value="openai">OpenAI · https://api.openai.com/v1</option>
+          <option value="anthropic">Anthropic · https://api.anthropic.com/v1</option>
+          <option value="opencode">OpenCode · https://opencode.ai/zen/go/v1</option>
+        </select>
+        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">选择内置厂商自动填充，也可手动填写自定义地址。</div>
+      </div>
+      <div class="field">
         <label>厂商名称 <span class="req">*</span></label>
         <input id="pName" placeholder="例如 openai-gpt">
       </div>
@@ -775,8 +785,23 @@ async function checkHealth() {
 
 /* ---------- 操作 ---------- */
 /* ---------- 新增厂商（抽屉） ---------- */
+const PRESETS = {
+  openai:    { name: "openai",    api_type: "openai",    base_url: "https://api.openai.com/v1" },
+  anthropic: { name: "anthropic", api_type: "anthropic", base_url: "https://api.anthropic.com/v1" },
+  opencode:  { name: "opencode",  api_type: "openai",    base_url: "https://opencode.ai/zen/go/v1" },
+};
+
+function applyPreset() {
+  const p = PRESETS[$("pPreset").value];
+  if (!p) return; // 自定义：保留当前输入
+  $("pName").value = p.name;
+  $("pType").value = p.api_type;
+  $("pBase").value = p.base_url;
+}
+
 function openDrawer() {
   $("providerFormError").classList.remove("show");
+  $("pPreset").value = "";
   $("drawerBackdrop").classList.add("show");
   $("pName").focus();
 }
@@ -911,6 +936,7 @@ $("btnToggleKey").onclick = () => {
   $("btnToggleKey").textContent = show ? "隐藏" : "显示";
 };
 $("drawerBackdrop").onclick = e => { if (e.target === $("drawerBackdrop")) closeDrawer(); };
+$("pPreset").onchange = applyPreset;
 $("btnSave").onclick = saveConfig;
 $("btnCancelModel").onclick = () => $("modalBackdrop").classList.remove("show");
 $("btnConfirmModel").onclick = confirmAddModel;
