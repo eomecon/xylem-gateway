@@ -6,7 +6,7 @@ import (
 )
 
 func TestStatsRecordAndSnapshot(t *testing.T) {
-	ResetStats()
+	resetStatsForTest()
 	req := &ChatRequest{Model: "xylem-v1", Source: "anthropic"}
 	resp := &ChatResponse{
 		Model: "m1",
@@ -14,7 +14,7 @@ func TestStatsRecordAndSnapshot(t *testing.T) {
 		Route: &RouteDecision{Provider: "p", Model: "m1"},
 	}
 	RecordRequest(req, resp, nil, 42*time.Millisecond)
-	RecordRequest(req, nil, &BadRequestError{"boom"}, 3*time.Millisecond)
+	RecordRequest(req, nil, &BadRequestError{Message: "boom"}, 3*time.Millisecond)
 	RecordRejected("openai", "curl", "", "invalid api key")
 
 	s := GetStats()
@@ -44,11 +44,11 @@ func TestStatsRecordAndSnapshot(t *testing.T) {
 	if ok.TokensIn != 10 || ok.TokensOut != 5 {
 		t.Fatalf("tokens not recorded: %+v", ok)
 	}
-	ResetStats()
+	resetStatsForTest()
 }
 
 func TestStatsRingBufferCaps(t *testing.T) {
-	ResetStats()
+	resetStatsForTest()
 	for i := 0; i < maxRecentLogs+25; i++ {
 		RecordRejected("openai", "curl", "", "x")
 	}
@@ -59,5 +59,5 @@ func TestStatsRingBufferCaps(t *testing.T) {
 	if s.Total != int64(maxRecentLogs+25) {
 		t.Fatalf("total should keep counting: %d", s.Total)
 	}
-	ResetStats()
+	resetStatsForTest()
 }

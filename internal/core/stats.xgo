@@ -287,38 +287,3 @@ func GetStats() StatsSnapshot {
 		Recent:     recent,
 	}
 }
-
-// ResetStats clears the stats (used by the console).
-func ResetStats() {
-	statsMu.Lock()
-	defer statsMu.Unlock()
-	statsTotal, statsOK, statsErr = 0, 0, 0
-	statsSource = map[string]int64{}
-	statsClient = map[string]int64{}
-	statsProv = map[string]int64{}
-	statsModel = map[string]int64{}
-	statsRecent = nil
-	_ = truncateStatsFile()
-	// Allow the next record to reopen the file after it has been truncated.
-	statsFileMu.Lock()
-	if statsOut != nil {
-		_ = statsOut.Close()
-		statsOut = nil
-	}
-	statsFileMu.Unlock()
-}
-
-// truncateStatsFile clears the persisted JSONL file.
-func truncateStatsFile() error {
-	statsFileMu.Lock()
-	defer statsFileMu.Unlock()
-	path := StatsPath()
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	return f.Close()
-}
-
-// statsOnceZero returns a fresh Once (used by tests to re-run initialization).
-func statsOnceZero() sync.Once { return sync.Once{} }
