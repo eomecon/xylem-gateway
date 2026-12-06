@@ -69,6 +69,15 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 		// 避免厂商被替换后路由整体不可用。
 		candidates = r.collectCandidates(req, ctxLen, nil, modelFilter)
 	}
+	if len(candidates) == 0 && providerFilter == "" && modelFilter != "" {
+		// 别名降级：agent 侧常常发送网关不认识的模型名（例如 Claude Code 里
+		// ANTHROPIC_MODEL=xylem-v1 这类自定义 ID），此时按智能选型处理，
+		// 而不是直接 400。显式写 provider:model 时仍然严格。
+		candidates = r.collectCandidates(req, ctxLen, order, "")
+		if len(candidates) == 0 {
+			candidates = r.collectCandidates(req, ctxLen, nil, "")
+		}
+	}
 	if len(candidates) == 0 {
 		if req.Model != "" && req.Model != "auto" {
 			return nil, &BadRequestError{"requested model is not available: " + req.Model}

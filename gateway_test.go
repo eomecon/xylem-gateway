@@ -372,8 +372,11 @@ func TestSelectHonorsRequestedModel(t *testing.T) {
 	if len(cands) != 1 || cands[0].Model != "gpt-4o-mini" {
 		t.Fatalf("want only gpt-4o-mini, got %+v", cands)
 	}
-	if _, err := reg.Select(&ChatRequest{Model: "no-such-model", Messages: []Message{{Role: "user", Content: "hi"}}}, 500); err == nil {
-		t.Fatal("want error for unknown requested model, got nil")
+	// 未知模型名按智能选型处理（见 TestUnknownModelAliasFallsBackToAuto）
+	if cands, err := reg.Select(&ChatRequest{Model: "no-such-model", Messages: []Message{{Role: "user", Content: "hi"}}}, 500); err != nil {
+		t.Fatalf("unknown model should fall back to auto, got %v", err)
+	} else if len(cands) == 0 {
+		t.Fatal("unknown model fallback returned no candidates")
 	}
 }
 
@@ -979,6 +982,33 @@ func TestDisabledProviderAndModelSkipped(t *testing.T) {
 	InitRegistry(reg2)
 	if _, err := reg2.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100); err == nil {
 		t.Fatal("want error when everything is disabled")
+	}
+}
+
+// 未知模型名（agent 侧自定义别名，如 xylem-v1）应降级为智能选型，而不是 400；
+// 但显式 provider:model 指向停用/不存在的模型仍然报错。
+func TestUnknownModelAliasFallsBackToAuto(t *testing.T) {
+	cfg := `{"providers":[
+	  {"name":"p","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,
+	   "models":[{"name":"m1","display":"M1","quality":0.9,"cost":0.1,"latency_ms":100,"max_context":8000}]}
+	],"routing":{"preference_order":["p"],"fallback_chain":["p"]}}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+
+	cands, err := reg.Select(&ChatRequest{Model: "xylem-v1", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatalf("unknown alias should fall back to auto, got %v", err)
+	}
+	if len(cands) != 1 || cands[0].Model != "m1" {
+		t.Fatalf("want m1 via fallback, got %+v", cands)
+	}
+
+	// provider:model 显式指到不存在的模型 → 仍报错
+	if _, err := reg.Select(&ChatRequest{Model: "p:nope", Messages: []Message{{Role: "user", Content: "hi"}}}, 100); err == nil {
+		t.Fatal("want error for unknown pinned model")
 	}
 }
 

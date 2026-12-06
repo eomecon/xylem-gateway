@@ -146,10 +146,12 @@ except Exception:
 PY
 }
 
-write_setting() {  # $1 = base_url, $2 = token (空=保留现有)
-  python3 - "$(claude_settings_path)" "$1" "${2:-}" <<'PY'
+write_setting() {  # $1 = base_url, $2 = token (空=保留现有), $3 = 上下文窗口 tokens
+  python3 - "$(claude_settings_path)" "$1" "${2:-}" "${3:-}" <<'PY'
 import json, os, sys
-p, base, tok = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "")
+p, base = sys.argv[1], sys.argv[2]
+tok = sys.argv[3] if len(sys.argv) > 3 else ""
+ctx = sys.argv[4] if len(sys.argv) > 4 else ""
 data = {}
 if os.path.exists(p):
     try:
@@ -164,6 +166,16 @@ if not isinstance(env, dict):
     env = {}
 data["env"] = env
 env["ANTHROPIC_BASE_URL"] = base
+# 用 Claude Code 认识的模型 ID 会话，实际发给网关的是自定义别名 xylem-v1，
+# 这样既没有 "doesn't recognize the model" 警告，也保留网关智能选型。
+env["ANTHROPIC_MODEL"] = "claude-sonnet-4-6"
+if ctx.isdigit() and int(ctx) > 0:
+    env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = ctx
+ov = data.get("modelOverrides", {})
+if not isinstance(ov, dict):
+    ov = {}
+ov["claude-sonnet-4-6"] = "xylem-v1"
+data["modelOverrides"] = ov
 if env.get("ANTHROPIC_API_KEY") == "":
     del env["ANTHROPIC_API_KEY"]  # 空的 API_KEY 会让 claude 误判为未登录
 if tok:
@@ -175,6 +187,20 @@ with open(p, "w") as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
     f.write("\n")
 PY
+}
+
+gateway_max_context() {  # 取网关启用模型的最大上下文，失败时退回 128000
+  local out ctx
+  out=$(http_get "$GATEWAY_URL/v1/models") || { echo 128000; return 0; }
+  ctx=$(printf '%s' "$out" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    d = []
+vals = [int(m.get("max_context") or 0) for m in d if isinstance(m, dict)] if isinstance(d, list) else []
+print(max(vals) if vals else 0)' 2>/dev/null)
+  if [ -n "$ctx" ] && [ "$ctx" -gt 0 ] 2>/dev/null; then echo "$ctx"; else echo 128000; fi
 }
 
 confirm_replace() {  # $1 = 提示语
@@ -192,9 +218,14 @@ print_manual_guide() {
   echo "    {"
   echo "      \"env\": {"
   echo "        \"ANTHROPIC_BASE_URL\": \"$GATEWAY_URL\","
-  echo "        \"ANTHROPIC_AUTH_TOKEN\": \"<你的 API Key>\""
-  echo "      }"
+  echo "        \"ANTHROPIC_AUTH_TOKEN\": \"<你的 API Key>\","
+  echo "        \"ANTHROPIC_MODEL\": \"claude-sonnet-4-6\","
+  echo "        \"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"128000\""
+  echo "      },"
+  echo "      \"modelOverrides\": { \"claude-sonnet-4-6\": \"xylem-v1\" }"
   echo "    }"
+  echo "    # ANTHROPIC_MODEL 必须是 claude 认识的 ID（避免 unrecognized_model 警告），"
+  echo "    # modelOverrides 把它改写成 xylem-v1 发给网关；网关对未知模型名走智能选型。"
   echo
   echo "或设置环境变量:"
   echo "    export ANTHROPIC_BASE_URL=\"$GATEWAY_URL\""
@@ -247,7 +278,7 @@ setup_claude() {
         tty_read_secret "    平台 Key: " cur_token
       fi
       if [ -n "$cur_token" ]; then
-        if write_setting "$GATEWAY_URL" "$cur_token"; then
+        if write_setting "$GATEWAY_URL" "$cur_token" "$(gateway_max_context)"; then
           ok "已写入 ANTHROPIC_AUTH_TOKEN"
         else
           fail "写入 API Key 失败"
@@ -284,7 +315,7 @@ setup_claude() {
   fi
 
   # 7. 写入
-  if ! write_setting "$GATEWAY_URL" "$tok"; then
+  if ! write_setting "$GATEWAY_URL" "$tok" "$(gateway_max_context)"; then
     fail "写入 ${settings} 失败"
     return 1
   fi

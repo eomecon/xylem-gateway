@@ -496,7 +496,10 @@
           <div class="card-desc">脚本会写入 <span class="mono">~/.claude/settings.json</span> 的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：</div>
           <div class="code-block"><span class="prompt">$</span> export ANTHROPIC_BASE_URL="<span id="envBase"></span>"
 <span class="prompt">$</span> export ANTHROPIC_AUTH_TOKEN="&lt;你的 API Key&gt;"
-<span class="prompt">$</span> claude</div>
+<span class="prompt">$</span> export ANTHROPIC_MODEL="claude-sonnet-4-6"   <span class="muted"># 需是 claude 认识的 ID</span>
+<span class="prompt">$</span> export CLAUDE_CODE_MAX_CONTEXT_TOKENS=128000
+<span class="prompt">$</span> claude
+<span class="muted"># settings.json 里再加 "modelOverrides": { "claude-sonnet-4-6": "xylem-v1" }，网关对未知模型名走智能选型</span></div>
           <div class="kv"><span class="k">协议端点</span><span class="v mono">POST /v1/messages（Anthropic 格式）</span></div>
           <div class="kv"><span class="k">鉴权透传</span><span class="v">Authorization / x-api-key / anthropic-version 白名单透传上游</span></div>
           <div class="kv"><span class="k">模型切换</span><span class="v">claude 内 /model 选择下方可用模型</span></div>
