@@ -49,25 +49,25 @@ internal/protocol/    协议层：Anthropic / Responses ↔ 内部 Chat
 internal/httpapi/     HTTP 适配层：一路由一个 net/http handler
 internal/install/     分发层：安装脚本模板（assets/install.sh）+ 二进制下载
 internal/web/         控制台静态资源（public/ 经 go:embed 打包）
-cmd/xylem/            CLI（bubbletea TUI）
+internal/cli/         命令实现（cobra 子命令 + bubbletea TUI）
+app/commands.xgo      cobra 子命令树与 main()
 ```
 
 规则：
 - 实现代码写 `.xgo`；`.go` 只允许 `xgo_autogen.go`（生成物）和 `*_test.go`
 - 领域逻辑不要塞进 `.yap`；`.yap` 只做「调用一个 handler」
-- 各层依赖方向：`httpapi → protocol/core/install/web`，禁止反向依赖
+- 各层依赖方向：`app(commands) → internal/cli`，`httpapi → protocol/core/install/web`，禁止反向依赖
 
 ## 构建 / 运行 / 测试
 
 ```bash
 unset GOROOT                       # 本机 gvm 会设置旧 GOROOT，必须清掉
 
-xgo build -o ai-gateway ./app      # 网关（必须带 -o，app 是目录名）
-xgo build -o xylem ./cmd/xylem     # CLI
+xgo build -o xylem ./app           # 单二进制：网关 + CLI（必须带 -o，app 是目录名）
 go build ./... && go test ./...    # 编译 + 单测（含生成物）
 go vet ./...
 
-./ai-gateway                       # 监听 :10178，控制台 /ui/
+./xylem serve                      # 启动网关，监听 :10178，控制台 /ui/
 ./xylem                            # TUI：选 Agent → 选模型 → 写入配置
 ./xylem status                     # 网关状态 / 可用模型 / 各 Agent 当前配置
 ```

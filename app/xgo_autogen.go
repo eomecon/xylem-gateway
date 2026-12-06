@@ -3,8 +3,12 @@
 package main
 
 import (
+	"ai-gateway/internal/cli"
 	"ai-gateway/internal/httpapi"
+	"fmt"
+	"github.com/goplus/cobra"
 	"github.com/goplus/yap"
+	"os"
 )
 
 const _ = true
@@ -76,10 +80,8 @@ type put_api_config struct {
 	yap.Handler
 	*AppV2
 }
-//line app/main.yap:1
+
 func (this *AppV2) MainEntry() {
-//line app/main.yap:1:1
-	this.Run(":10178")
 }
 func (this *AppV2) Main() {
 	_xgo_obj0 := &delete_api_models_provider_name{AppV2: this}
@@ -100,83 +102,93 @@ func (this *AppV2) Main() {
 	_xgo_obj15 := &put_api_config{AppV2: this}
 	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15)
 }
-//line app/delete_api_models_#provider_#name.yap:5
-func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/delete_api_models_#provider_#name.yap:5:1
-	httpapi.DeleteModel(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("provider"), this.Context.Param("name"))
+//line app/commands.xgo:12:1
+// newRootCmd 组装 xylem 的子命令树。
+// 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
+//
+//	xylem            打开 TUI（选择 Agent 与模型）
+//	xylem serve      启动网关
+//	xylem status     查看网关与各 Agent 状态
+//	xylem setup      非交互写入 Agent 配置
+func newRootCmd() *cobra.Command {
+//line app/commands.xgo:20:1
+	root := &cobra.Command{Use: "xylem", Short: "Xylem Gateway：AI 路由网关 + Agent 接入工具", Long: `Xylem Gateway 单二进制工具。
+
+  网关:  xylem serve [--addr :10178]
+  接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]
+  查看:  xylem status / xylem agents
+  交互:  xylem（无参数时打开 TUI）`, SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:31:1
+		return cli.RunTUI()
+	}}
+//line app/commands.xgo:35:1
+	var addr string
+//line app/commands.xgo:36:1
+	serve := &cobra.Command{Use: "serve", Short: "启动网关（默认监听 :10178）", RunE: func(cmd *cobra.Command, args []string) error {
+//line app/serve_gen.xgo:30:1
+		return serveApp(addr)
+	}}
+//line app/commands.xgo:43:1
+	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
+//line app/commands.xgo:44:1
+	root.AddCommand(serve)
+//line app/commands.xgo:46:1
+	setup := &cobra.Command{Use: "setup", Short: "写入 Agent 配置（Claude Code / Codex CLI）", DisableFlagParsing: true, RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:51:1
+		if
+//line app/commands.xgo:51:1
+		code := cli.RunSetup(args); code != 0 {
+//line app/commands.xgo:52:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:54:1
+		return nil
+	}}
+//line app/commands.xgo:57:1
+	root.AddCommand(setup)
+//line app/commands.xgo:59:1
+	root.AddCommand(&cobra.Command{Use: "status", Short: "查看网关状态、可用模型与各 Agent 当前配置", RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:63:1
+		if
+//line app/commands.xgo:63:1
+		code := cli.RunStatus(); code != 0 {
+//line app/commands.xgo:64:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:66:1
+		return nil
+	}})
+//line app/commands.xgo:70:1
+	root.AddCommand(&cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: "列出支持的 Agent 与安装检测结果", RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:75:1
+		if
+//line app/commands.xgo:75:1
+		code := cli.RunAgents(); code != 0 {
+//line app/commands.xgo:76:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:78:1
+		return nil
+	}})
+//line app/commands.xgo:82:1
+	root.AddCommand(&cobra.Command{Use: "version", Short: "打印版本号", Run: func(cmd *cobra.Command, args []string) {
+//line app/commands.xgo:86:1
+		fmt.Println("xylem " + cli.Version())
+	}})
+//line app/commands.xgo:90:1
+	return root
 }
-func (this *delete_api_models_provider_name) Classfname() string {
-	return "delete_api_models_#provider_#name"
-}
-func (this *delete_api_models_provider_name) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/delete_api_providers_#name.yap:5
-func (this *delete_api_providers_name) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/delete_api_providers_#name.yap:5:1
-	httpapi.DeleteProvider(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
-}
-func (this *delete_api_providers_name) Classfname() string {
-	return "delete_api_providers_#name"
-}
-func (this *delete_api_providers_name) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/get_api_config.yap:5
-func (this *get_api_config) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/get_api_config.yap:5:1
-	httpapi.GetConfig(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *get_api_config) Classfname() string {
-	return "get_api_config"
-}
-func (this *get_api_config) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/get_api_providers.yap:5
-func (this *get_api_providers) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/get_api_providers.yap:5:1
-	httpapi.ListProviders(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *get_api_providers) Classfname() string {
-	return "get_api_providers"
-}
-func (this *get_api_providers) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/get_api_stats.yap:5
-func (this *get_api_stats) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/get_api_stats.yap:5:1
-	httpapi.Stats(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *get_api_stats) Classfname() string {
-	return "get_api_stats"
-}
-func (this *get_api_stats) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/get_download_xylem.yap:5
-func (this *get_download_xylem) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/get_download_xylem.yap:5:1
-	httpapi.DownloadCLI(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *get_download_xylem) Classfname() string {
-	return "get_download_xylem"
-}
-func (this *get_download_xylem) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
+//line app/serve_gen.xgo:8:1
+// serveApp 启动 yap 应用（handler 列表由 routes/routes.json 生成）
+func serveApp(addr string) error {
+//line app/serve_gen.xgo:10:1
+	app := &AppV2{}
+//line app/serve_gen.xgo:11:1
+	yap.XGot_AppV2_Main(app, &get_health{}, &get_v1_models{}, &post_v1_chat_completions{}, &post_v1_messages{}, &post_v1_responses{}, &get_api_config{}, &put_api_config{}, &get_api_providers{}, &post_api_providers{}, &delete_api_providers_name{}, &post_api_models{}, &delete_api_models_provider_name{}, &get_api_stats{}, &get_install{}, &get_download_xylem{}, &handle_ui_{})
+//line app/serve_gen.xgo:29:1
+	app.Run(addr)
+//line app/serve_gen.xgo:30:1
+	return nil
 }
 //line app/get_health.yap:5
 func (this *get_health) Main(_xgo_arg0 *yap.Context) {
@@ -185,23 +197,13 @@ func (this *get_health) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Health(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_health) Classfname() string {
+//line app/serve_gen.xgo:11:1
 	return "get_health"
 }
 func (this *get_health) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/get_install.yap:5
-func (this *get_install) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/get_install.yap:5:1
-	httpapi.InstallScript(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *get_install) Classfname() string {
-	return "get_install"
-}
-func (this *get_install) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
 //line app/get_v1_models.yap:5
@@ -211,49 +213,13 @@ func (this *get_v1_models) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ListModels(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_v1_models) Classfname() string {
+//line app/serve_gen.xgo:11:1
 	return "get_v1_models"
 }
 func (this *get_v1_models) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/handle_ui_.yap:5
-func (this *handle_ui_) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/handle_ui_.yap:5:1
-	httpapi.ServeUI(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *handle_ui_) Classfname() string {
-	return "handle_ui_"
-}
-func (this *handle_ui_) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/post_api_models.yap:5
-func (this *post_api_models) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/post_api_models.yap:5:1
-	httpapi.AddModel(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *post_api_models) Classfname() string {
-	return "post_api_models"
-}
-func (this *post_api_models) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
-	return &_xgo_ret
-}
-//line app/post_api_providers.yap:5
-func (this *post_api_providers) Main(_xgo_arg0 *yap.Context) {
-	this.Handler.Main(_xgo_arg0)
-//line app/post_api_providers.yap:5:1
-	httpapi.AddProvider(this.Context.ResponseWriter, this.Context.Request)
-}
-func (this *post_api_providers) Classfname() string {
-	return "post_api_providers"
-}
-func (this *post_api_providers) Classclone() yap.HandlerProto {
-	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
 //line app/post_v1_chat_completions.yap:5
@@ -263,10 +229,13 @@ func (this *post_v1_chat_completions) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ChatCompletions(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_chat_completions) Classfname() string {
+//line app/serve_gen.xgo:11:1
 	return "post_v1_chat_completions"
 }
 func (this *post_v1_chat_completions) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
 //line app/post_v1_messages.yap:5
@@ -276,10 +245,13 @@ func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Messages(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_messages) Classfname() string {
+//line app/serve_gen.xgo:11:1
 	return "post_v1_messages"
 }
 func (this *post_v1_messages) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
 //line app/post_v1_responses.yap:5
@@ -289,10 +261,29 @@ func (this *post_v1_responses) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Responses(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_responses) Classfname() string {
+//line app/serve_gen.xgo:11:1
 	return "post_v1_responses"
 }
 func (this *post_v1_responses) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/get_api_config.yap:5
+func (this *get_api_config) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/get_api_config.yap:5:1
+	httpapi.GetConfig(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_api_config) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "get_api_config"
+}
+func (this *get_api_config) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
 //line app/put_api_config.yap:5
@@ -302,12 +293,166 @@ func (this *put_api_config) Main(_xgo_arg0 *yap.Context) {
 	httpapi.SaveConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *put_api_config) Classfname() string {
+//line app/serve_gen.xgo:11:1
 	return "put_api_config"
 }
 func (this *put_api_config) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
 	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
+//line app/get_api_providers.yap:5
+func (this *get_api_providers) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/get_api_providers.yap:5:1
+	httpapi.ListProviders(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_api_providers) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "get_api_providers"
+}
+func (this *get_api_providers) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/post_api_providers.yap:5
+func (this *post_api_providers) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/post_api_providers.yap:5:1
+	httpapi.AddProvider(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *post_api_providers) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "post_api_providers"
+}
+func (this *post_api_providers) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/delete_api_providers_#name.yap:5
+func (this *delete_api_providers_name) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/delete_api_providers_#name.yap:5:1
+	httpapi.DeleteProvider(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
+}
+func (this *delete_api_providers_name) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "delete_api_providers_#name"
+}
+func (this *delete_api_providers_name) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/post_api_models.yap:5
+func (this *post_api_models) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/post_api_models.yap:5:1
+	httpapi.AddModel(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *post_api_models) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "post_api_models"
+}
+func (this *post_api_models) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/delete_api_models_#provider_#name.yap:5
+func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/delete_api_models_#provider_#name.yap:5:1
+	httpapi.DeleteModel(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("provider"), this.Context.Param("name"))
+}
+func (this *delete_api_models_provider_name) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "delete_api_models_#provider_#name"
+}
+func (this *delete_api_models_provider_name) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/get_api_stats.yap:5
+func (this *get_api_stats) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/get_api_stats.yap:5:1
+	httpapi.Stats(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_api_stats) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "get_api_stats"
+}
+func (this *get_api_stats) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/get_install.yap:5
+func (this *get_install) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/get_install.yap:5:1
+	httpapi.InstallScript(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_install) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "get_install"
+}
+func (this *get_install) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/get_download_xylem.yap:5
+func (this *get_download_xylem) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/get_download_xylem.yap:5:1
+	httpapi.DownloadCLI(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_download_xylem) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "get_download_xylem"
+}
+func (this *get_download_xylem) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/handle_ui_.yap:5
+func (this *handle_ui_) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/handle_ui_.yap:5:1
+	httpapi.ServeUI(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *handle_ui_) Classfname() string {
+//line app/serve_gen.xgo:11:1
+	return "handle_ui_"
+}
+func (this *handle_ui_) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:11:1
+	_xgo_ret := *this
+//line app/serve_gen.xgo:11:1
+	return &_xgo_ret
+}
+//line app/commands.xgo:93:1
 func main() {
-	new(AppV2).Main()
+//line app/commands.xgo:94:1
+	if
+//line app/commands.xgo:94:1
+	err := newRootCmd().Execute(); err != nil {
+//line app/commands.xgo:95:1
+		os.Exit(1)
+	}
 }

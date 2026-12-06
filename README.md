@@ -1,6 +1,7 @@
 # Xylem Gateway
 
-自托管的 AI 路由网关。用一个本地端点统一承接 Claude Code、Codex CLI 等 Agent 的请求，
+自托管的 AI 路由网关。**单个二进制 `xylem`** 同时承担网关与 Agent 接入 CLI：
+用一个本地端点统一承接 Claude Code、Codex CLI 等 Agent 的请求，
 再按策略路由到真实上游厂商；平台 key 与厂商 key 都留在网关上，客户端永远拿不到上游凭据。
 
 - **三套协议入口**：OpenAI Chat Completions、Anthropic Messages、OpenAI Responses（供 Codex CLI）
@@ -31,7 +32,8 @@
 | 领域层 | `internal/core` | 厂商注册表、选型算法、上游客户端、统计、配置读写 |
 | 分发层 | `internal/install` | 安装脚本与 CLI 二进制下载 |
 | 控制台 | `internal/web` | 静态资源（`go:embed` 打包进二进制） |
-| CLI | `cmd/xylem` | bubbletea TUI：选择 Agent 与模型并写入配置 |
+| 命令 | `internal/cli` | 子命令实现（cobra）：setup / status / agents / TUI |
+| 入口 | `app/commands.xgo` | cobra 子命令树 + `serve` 启动网关 |
 
 ## 快速开始
 
@@ -39,8 +41,9 @@
 
 ```bash
 unset GOROOT                     # 若本机 gvm 设置了旧 GOROOT
-xgo build -o ai-gateway ./app
-./ai-gateway                     # 控制台 http://127.0.0.1:10178/ui/
+xgo build -o xylem ./app         # 产物同时是网关与 CLI
+./xylem serve                    # 控制台 http://127.0.0.1:10178/ui/
+./xylem serve --addr :8080       # 自定义监听地址
 ```
 
 首次启动前准备配置（网关不会自动创建，缺少时启动报错）：
@@ -50,7 +53,7 @@ mkdir -p ~/.xylem && cp config.example.json ~/.xylem/config.json
 chmod 600 ~/.xylem/config.json
 ```
 
-**2. 安装 CLI**
+**2. 安装 xylem**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash
@@ -137,6 +140,7 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 ## CLI 参考
 
 ```
+xylem serve [--addr :10178]              启动网关（默认 :10178）
 xylem                                    TUI：选 Agent → 选模型 → 预览并写入
 xylem status                             网关状态、可用模型、各 Agent 当前配置
 xylem agents                             支持的 Agent 与检测结果
@@ -170,7 +174,7 @@ go vet ./...
 ## 发布
 
 打 `v*` tag 触发 `.github/workflows/release.yml`，交叉编译 darwin/linux × amd64/arm64，
-产出 `xylem_<os>_<arch>.tar.gz`、`ai-gateway_<os>_<arch>.tar.gz` 与 `checksums.txt` 并创建 Release。
+产出 `xylem_<os>_<arch>.tar.gz` 与 `checksums.txt` 并创建 Release（v0.2.0 起网关与 CLI 合并为一个二进制，不再单独发布 `ai-gateway`）。
 
 ```bash
 # 1) 整理 CHANGELOG.md 的 [Unreleased]
@@ -200,7 +204,7 @@ npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor
 
 ## 已知约束
 
-- **XGo 工具链**：本机若装有 gvm，需 `unset GOROOT`；`xgo build ./app` 必须带 `-o`（`app` 是目录名）
+- **XGo 工具链**：本机若装有 gvm，需 `unset GOROOT`；`xgo build ./app` 必须带 `-o xylem`（`app` 是目录名）
 - **Codex app-server 缓存**：改完 `~/.codex/config.toml` 若 TUI 报 `model provider ... is no longer configured`，
   执行 `pkill -f 'codex app-server'` 后重开
 - **Claude Code 模型名**：`ANTHROPIC_MODEL` 必须是它认识的 ID（用 `claude-sonnet-4-6`），

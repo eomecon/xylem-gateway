@@ -1,0 +1,97 @@
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"ai-gateway/internal/cli"
+
+	"github.com/goplus/cobra"
+)
+
+// newRootCmd 组装 xylem 的子命令树。
+// 一个二进制同时承担「网关」与「Agent 接入 CLI」两种角色：
+//
+//	xylem            打开 TUI（选择 Agent 与模型）
+//	xylem serve      启动网关
+//	xylem status     查看网关与各 Agent 状态
+//	xylem setup      非交互写入 Agent 配置
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:   "xylem",
+		Short: "Xylem Gateway：AI 路由网关 + Agent 接入工具",
+		Long: `Xylem Gateway 单二进制工具。
+
+  网关:  xylem serve [--addr :10178]
+  接入:  xylem setup --agent claude|codex [--model auto] [--dry-run] [--yes]
+  查看:  xylem status / xylem agents
+  交互:  xylem（无参数时打开 TUI）`,
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cli.RunTUI()
+		},
+	}
+
+	var addr string
+	serve := &cobra.Command{
+		Use:   "serve",
+		Short: "启动网关（默认监听 :10178）",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return serveApp(addr)
+		},
+	}
+	serve.Flags().StringVar(&addr, "addr", ":10178", "监听地址，如 :10178 或 127.0.0.1:8080")
+	root.AddCommand(serve)
+
+	setup := &cobra.Command{
+		Use:                "setup",
+		Short:              "写入 Agent 配置（Claude Code / Codex CLI）",
+		DisableFlagParsing: true, // 参数交给 cli.RunSetup 统一解析
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code := cli.RunSetup(args); code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		},
+	}
+	root.AddCommand(setup)
+
+	root.AddCommand(&cobra.Command{
+		Use:   "status",
+		Short: "查看网关状态、可用模型与各 Agent 当前配置",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code := cli.RunStatus(); code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		},
+	})
+
+	root.AddCommand(&cobra.Command{
+		Use:     "agents",
+		Aliases: []string{"list"},
+		Short:   "列出支持的 Agent 与安装检测结果",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code := cli.RunAgents(); code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		},
+	})
+
+	root.AddCommand(&cobra.Command{
+		Use:   "version",
+		Short: "打印版本号",
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Println("xylem " + cli.Version())
+		},
+	})
+
+	return root
+}
+
+func main() {
+	if err := newRootCmd().Execute(); err != nil {
+		os.Exit(1)
+	}
+}

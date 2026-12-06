@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Xylem CLI 安装脚本（由网关生成）
+# Xylem 安装脚本（由网关生成）—— 单二进制：网关 + Agent 接入 CLI
 set -euo pipefail
 
 GATEWAY="${XYLEM_GATEWAY_URL:-{{GATEWAY}}}"
@@ -49,6 +49,7 @@ esac
 say ""
 say "安装完成，这样打开："
 say ""
+say "    xylem serve      # 启动网关（默认 :10178）"
 say "    xylem            # 交互式界面：选择 Agent 与模型，写入配置"
 say "    xylem status     # 查看网关状态、可用模型、各 Agent 当前配置"
 say "    xylem setup --agent codex --model auto   # 非交互写入"

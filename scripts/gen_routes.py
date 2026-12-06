@@ -34,6 +34,29 @@ def render(route):
     )
 
 
+def render_serve(routes):
+    handlers = []
+    for route in routes:
+        name = route["file"].removesuffix(".yap").replace("#", "")
+        handlers.append("&" + name + "{}")
+    lines = [
+        HEADER,
+        "",
+        "package main",
+        "",
+        'import "github.com/goplus/yap"',
+        "",
+        "// serveApp 启动 yap 应用（handler 列表由 routes/routes.json 生成）",
+        "func serveApp(addr string) error {",
+        "\tapp := &AppV2{}",
+        "\tyap.XGot_AppV2_Main(app,",
+    ]
+    for h in handlers:
+        lines.append("\t\t" + h + ",")
+    lines += ["\t)", "\tapp.Run(addr)", "\treturn nil", "}", ""]
+    return "\n".join(lines)
+
+
 def main():
     check = "--check" in sys.argv
     manifest = json.loads(MANIFEST.read_text())
@@ -63,6 +86,16 @@ def main():
         else:
             path.unlink()
             written.append("-" + path.name)
+
+    serve_path = APP / "serve_gen.xgo"
+    serve_content = render_serve(routes)
+    if serve_path.exists() and serve_path.read_text() == serve_content:
+        pass
+    elif check:
+        stale.append("serve_gen.xgo")
+    else:
+        serve_path.write_text(serve_content)
+        written.append("serve_gen.xgo")
 
     if check:
         if stale:

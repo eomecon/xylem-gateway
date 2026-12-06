@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"fmt"
@@ -347,7 +347,7 @@ func (m *tui) View() string {
 	return stBox.Render(b.String()) + "\n"
 }
 
-func runTUI() error {
+func RunTUI() error {
 	key, keyFrom := ResolveAPIKey()
 	gw := NewGateway(DefaultGatewayURL(), key)
 	p := tea.NewProgram(newTUI(gw, key, keyFrom), tea.WithAltScreen())

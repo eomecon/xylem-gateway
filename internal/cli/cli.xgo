@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"flag"
@@ -8,57 +8,13 @@ import (
 	"strings"
 )
 
-// cliVersion 由构建时 -ldflags "-X main.cliVersion=..." 注入
-var cliVersion = "0.1.0"
+// Version 由构建时 -ldflags "-X main.cliVersion=..." 注入
+var version = "0.1.0"
 
-func main() {
-	args := os.Args[1:]
-	if len(args) == 0 {
-		if err := runTUI(); err != nil {
-			fmt.Fprintln(os.Stderr, "错误: "+err.Error())
-			os.Exit(1)
-		}
-		return
-	}
-	switch args[0] {
-	case "setup":
-		os.Exit(runSetup(args[1:]))
-	case "status":
-		os.Exit(runStatus())
-	case "agents", "list":
-		os.Exit(runAgents())
-	case "help", "-h", "--help":
-		usage()
-	case "version", "-v", "--version":
-		fmt.Println("xylem " + cliVersion)
-	default:
-		fmt.Fprintf(os.Stderr, "未知命令: %s\n\n", args[0])
-		usage()
-		os.Exit(2)
-	}
-}
+// Version 返回注入的版本号。
+func Version() string { return version }
 
-func usage() {
-	fmt.Print(`xylem — Xylem Gateway 命令行
-
-用法:
-  xylem                              打开 TUI（选择 agent 与模型，写入配置）
-  xylem agents                       列出支持的 agent 与检测状态
-  xylem status                       查看网关状态、可用模型、各 agent 当前配置
-  xylem setup --agent codex --model auto [--yes] [--dry-run]
-  xylem version
-
-参数:
-  --agent     claude | codex（多个用逗号分隔）
-  --model     auto 或具体模型名（如 coding-ali/qwen3.7-plus）
-  --gateway   网关地址（默认 http://127.0.0.1:10178）
-  --key       平台 key（默认读 XYLEM_API_KEY 或 ~/.xylem/config.json）
-  --dry-run   只预览将写入的内容，不落盘
-  --yes       跳过确认
-`)
-}
-
-func runSetup(args []string) int {
+func RunSetup(args []string) int {
 	fs := flag.NewFlagSet("setup", flag.ExitOnError)
 	agent := fs.String("agent", "", "claude | codex")
 	modelName := fs.String("model", "auto", "auto 或具体模型名")
@@ -69,7 +25,7 @@ func runSetup(args []string) int {
 	_ = fs.Parse(args)
 
 	if strings.TrimSpace(*agent) == "" {
-		if err := runTUI(); err != nil {
+		if err := RunTUI(); err != nil {
 			fmt.Fprintln(os.Stderr, "错误: "+err.Error())
 			return 1
 		}
@@ -163,7 +119,7 @@ func runSetup(args []string) int {
 	return exit
 }
 
-func runStatus() int {
+func RunStatus() int {
 	key, keyFrom := ResolveAPIKey()
 	gw := NewGateway(DefaultGatewayURL(), key)
 	fmt.Printf("网关: %s\n", gw.BaseURL)
@@ -228,7 +184,7 @@ func staleAppServerWarning() string {
 	return ""
 }
 
-func runAgents() int {
+func RunAgents() int {
 	for _, a := range Agents() {
 		ver, installed := a.Detect()
 		mark := "✗ 未安装"

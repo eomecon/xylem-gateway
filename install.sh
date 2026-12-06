@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Xylem CLI 安装脚本（GitHub Releases）
+# Xylem 安装脚本（GitHub Releases）—— 单二进制：网关 + Agent 接入 CLI
 #   curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash
 #
 # 可选环境变量:
@@ -35,7 +35,7 @@ else
   URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET}"
 fi
 
-say "==> 安装 xylem（${OS}/${ARCH}, ${VERSION}）"
+say "==> 安装 xylem（${OS}/${ARCH}, ${VERSION}）—— 网关 + CLI"
 say "    $URL"
 
 tmpdir="$(mktemp -d)"
@@ -69,6 +69,7 @@ esac
 say ""
 say "安装完成，这样打开："
 say ""
+say "    xylem serve      # 启动网关（默认 :10178）"
 say "    xylem            # 交互式界面：选择 Agent 与模型，写入配置"
 say "    xylem status     # 查看网关状态、可用模型、各 Agent 当前配置"
 say "    xylem setup --agent codex --model auto   # 非交互写入"

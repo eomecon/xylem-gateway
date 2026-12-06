@@ -19,12 +19,11 @@ jobs:
         run: python3 scripts/gen_routes.py --check
       - name: Regenerate xgo output
         run: |
-          for pkg in ./internal/core ./internal/protocol ./internal/httpapi ./internal/install ./internal/web; do
+          for pkg in ./internal/core ./internal/protocol ./internal/httpapi ./internal/install ./internal/web ./internal/cli; do
             xgo build "$pkg"
           done
           # 两个 main 包显式指定输出，避免与同名目录冲突
-          xgo build -o /tmp/xylem-ci ./cmd/xylem
-          xgo build -o /tmp/ai-gateway-ci ./app
+          xgo build -o /tmp/xylem-ci ./app
       - name: Generated code must be in sync
         run: git diff --exit-code
       - name: Build

@@ -34,13 +34,11 @@ jobs:
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME#v}"
           case "$GITHUB_REF_TYPE" in tag) ;; *) VERSION="0.0.0-dev" ;; esac
-          go build -trimpath -ldflags "-s -w -X main.cliVersion=${VERSION}" -o dist/xylem ./cmd/xylem
-          go build -trimpath -ldflags "-s -w" -o dist/ai-gateway ./app
+          go build -trimpath -ldflags "-s -w -X ai-gateway/internal/cli.version=${VERSION}" -o dist/xylem ./app
       - name: Package
         run: |
           cd dist
           tar -czf "xylem_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" xylem
-          tar -czf "ai-gateway_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" ai-gateway
       - uses: actions/upload-artifact@v4
         with:
           name: xylem-${{ matrix.goos }}-${{ matrix.goarch }}
