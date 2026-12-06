@@ -9,13 +9,6 @@
 
 ## [Unreleased]
 
-### 修复
-- 长会话被误判为超出上下文：路由估算按字符数直接对比模型的 token 上限（128k 模型在约 13 万字符时就 400
-  `requested model is not available`）。改为按约 4 字符/token 估算，并在过滤后为空时退化为不限制上下文重试
-- 上游前缀缓存长期冷启动：网关给没有自带 session 头的客户端（Hermes / Codex / curl / SDK）每次请求随机生成
-  `x-opencode-session`，而上游按该头固定后端并复用 prompt 缓存，随机值等于每次都从冷缓存开始。改为按会话
-  （客户端 + 首条 user 消息）派生出稳定 key，agent 自带的 session 头仍然优先
-
 ### 新增
 - 智能选型新增 `routing.preference: "intent"`：规则引擎按「是否带工具 / 代码关键词 / 长文本」把请求分成
   chat / code / reasoning / long（不到 1ms），再按意图划质量带、带内挑最便宜的（做法同 Azure Model Router
@@ -41,6 +34,11 @@
   说明原值与实际值（做法与 LiteLLM 一致，但夹取不再静默）
 
 ### 修复
+- 长会话被误判为超出上下文：路由估算按字符数直接对比模型的 token 上限（128k 模型在约 13 万字符时就 400
+  `requested model is not available`）。改为按约 4 字符/token 估算，并在过滤后为空时退化为不限制上下文重试
+- 上游前缀缓存长期冷启动：网关给没有自带 session 头的客户端（Hermes / Codex / curl / SDK）每次请求随机生成
+  `x-opencode-session`，而上游按该头固定后端并复用 prompt 缓存，随机值等于每次都从冷缓存开始。改为按会话
+  （客户端 + 首条 user 消息）派生出稳定 key，agent 自带的 session 头仍然优先
 - 网关不再给未设置 `max_tokens` 的请求补默认值。此前统一补 4096，把 Hermes 的上下文压缩摘要
   截断成 `finish_reason=length`，摘要不完整导致压缩中止、会话被重置。
   LiteLLM / OpenRouter / one-api 都是原样透传

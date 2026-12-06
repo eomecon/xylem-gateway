@@ -10,15 +10,6 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- Long sessions were treated as over-context: routing compared character counts against a model's token limit
-  (a 128k model returned 400 `requested model is not available` at ~130k characters). It now estimates ~4 chars/token
-  and retries without the context filter when filtering leaves no candidate
-- Upstream prompt cache was always cold: for clients that send no session header (Hermes / Codex / curl / SDK) the
-  gateway generated a random `x-opencode-session` per request, while the upstream pins a session to a backend and
-  reuses its prefix cache by that header — a random value means every request starts from a cold cache. It now derives
-  a stable per-conversation key (client + first user message); an agent-supplied session header still wins
-
 ### Added
 - Smart selection gained `routing.preference: "intent"`: a rule engine tags each request as
   chat / code / reasoning / long (tool calls, code keywords, long input, under 1ms), then ranks
@@ -50,6 +41,13 @@ versions follow [SemVer](https://semver.org/).
   `X-Xylem-Max-Tokens-Clamped` response header (LiteLLM clamps too, but silently)
 
 ### Fixed
+- Long sessions were treated as over-context: routing compared character counts against a model's token limit
+  (a 128k model returned 400 `requested model is not available` at ~130k characters). It now estimates ~4 chars/token
+  and retries without the context filter when filtering leaves no candidate
+- Upstream prompt cache was always cold: for clients that send no session header (Hermes / Codex / curl / SDK) the
+  gateway generated a random `x-opencode-session` per request, while the upstream pins a session to a backend and
+  reuses its prefix cache by that header — a random value means every request starts from a cold cache. It now derives
+  a stable per-conversation key (client + first user message); an agent-supplied session header still wins
 - The gateway no longer substitutes a default `max_tokens`. It used to force 4096, which cut Hermes' context
   compression summary at `finish_reason=length`; the incomplete summary aborted compaction and the session was
   reset. LiteLLM, OpenRouter and one-api all forward "unset" untouched
