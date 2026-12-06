@@ -6,10 +6,11 @@ type Message struct {
 }
 
 type ChatRequest struct {
-	Model       string    `json:"model"`
-	Messages    []Message `json:"messages"`
-	MaxTokens   int       `json:"max_tokens"`
-	Temperature float64   `json:"temperature"`
+	Model       string            `json:"model"`
+	Messages    []Message         `json:"messages"`
+	MaxTokens   int               `json:"max_tokens"`
+	Temperature float64           `json:"temperature"`
+	Headers     map[string]string `json:"-"` // 入站请求透传头（Auth 等），内部使用
 }
 
 type Usage struct {
@@ -19,14 +20,14 @@ type Usage struct {
 }
 
 type ChatChoice struct {
-	Index        int         `json:"index"`
-	Message      Message     `json:"message"`
-	FinishReason string      `json:"finish_reason"`
+	Index        int     `json:"index"`
+	Message      Message `json:"message"`
+	FinishReason string  `json:"finish_reason"`
 }
 
 type ChatResponse struct {
-	ID      string        `json:"id"`
-	Model   string        `json:"model"`
-	Choices []ChatChoice  `json:"choices"`
-	Usage   Usage         `json:"usage"`
+	ID      string       `json:"id"`
+	Model   string       `json:"model"`
+	Choices []ChatChoice `json:"choices"`
+	Usage   Usage        `json:"usage"`
 }

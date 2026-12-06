@@ -287,15 +287,17 @@ func (this *post_v1_chat_completions) Main(_xgo_arg0 *yap.Context) {
 		return
 	}
 //line post_v1_chat_completions.yap:6:1
-	resp, err := HandleChat(req)
+	req.Headers = extractAuthHeaders(this.Context.Request)
 //line post_v1_chat_completions.yap:7:1
-	if err != nil {
+	resp, err := HandleChat(req)
 //line post_v1_chat_completions.yap:8:1
-		this.Context.JSON(errStatus(err), ErrorResponse(err))
+	if err != nil {
 //line post_v1_chat_completions.yap:9:1
+		this.Context.JSON(errStatus(err), ErrorResponse(err))
+//line post_v1_chat_completions.yap:10:1
 		return
 	}
-//line post_v1_chat_completions.yap:11:1
+//line post_v1_chat_completions.yap:12:1
 	this.Context.JSON(200, resp)
 }
 func (this *post_v1_chat_completions) Classfname() string {
@@ -329,15 +331,17 @@ func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
 		return
 	}
 //line post_v1_messages.yap:11:1
-	resp, err := HandleChat(chat)
+	chat.Headers = extractAuthHeaders(this.Context.Request)
 //line post_v1_messages.yap:12:1
-	if err != nil {
+	resp, err := HandleChat(chat)
 //line post_v1_messages.yap:13:1
-		this.Context.JSON(errStatus(err), anthropicError(err))
+	if err != nil {
 //line post_v1_messages.yap:14:1
+		this.Context.JSON(errStatus(err), anthropicError(err))
+//line post_v1_messages.yap:15:1
 		return
 	}
-//line post_v1_messages.yap:16:1
+//line post_v1_messages.yap:17:1
 	this.Context.JSON(200, toAnthropicResponse(resp))
 }
 func (this *post_v1_messages) Classfname() string {

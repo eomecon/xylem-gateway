@@ -553,3 +553,60 @@ func TestV1MessagesEndToEndViaOpenAI(t *testing.T) {
 		t.Fatalf("bad usage: %+v", usage)
 	}
 }
+
+func TestAuthHeadersForwardedToUpstream(t *testing.T) {
+	var gotAuth, gotKey, gotVersion string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		gotKey = r.Header.Get("X-Api-Key")
+		gotVersion = r.Header.Get("Anthropic-Version")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id": "chatcmpl-1", "model": "gpt-4o",
+			"choices": []map[string]any{
+				{"index": 0, "message": map[string]any{"role": "assistant", "content": "hi"}, "finish_reason": "stop"},
+			},
+			"usage": map[string]any{"prompt_tokens": 1, "completion_tokens": 1},
+		})
+	}))
+	defer srv.Close()
+
+	reg, err := LoadRegistry(writeConfig(t, buildConfig(srv.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+
+	_, err = HandleChat(&ChatRequest{
+		Model:    "gpt-4o",
+		Messages: []Message{{Role: "user", Content: "hi"}},
+		Headers: map[string]string{
+			"Authorization":     "Bearer sk-test",
+			"X-Api-Key":         "ant-test",
+			"Anthropic-Version": "2023-06-01",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotAuth != "Bearer sk-test" || gotKey != "ant-test" || gotVersion != "2023-06-01" {
+		t.Fatalf("auth headers not forwarded: auth=%q key=%q version=%q", gotAuth, gotKey, gotVersion)
+	}
+}
+
+func TestExtractAuthHeadersWhitelist(t *testing.T) {
+	r := httptest.NewRequest("POST", "/v1/messages", nil)
+	r.Header.Set("Authorization", "Bearer x")
+	r.Header.Set("X-Api-Key", "k")
+	r.Header.Set("Cookie", "session=secret")
+	got := extractAuthHeaders(r)
+	if got["Authorization"] != "Bearer x" || got["X-Api-Key"] != "k" {
+		t.Fatalf("want whitelisted headers, got %+v", got)
+	}
+	if _, ok := got["Cookie"]; ok {
+		t.Fatal("cookie must not be forwarded")
+	}
+	if extractAuthHeaders(httptest.NewRequest("POST", "/", nil)) != nil {
+		t.Fatal("want nil when no auth headers present")
+	}
+}

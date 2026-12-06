@@ -12,7 +12,7 @@ import (
 )
 
 type ProviderClient interface {
-	Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64) (*ChatResponse, error)
+	Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers ...map[string]string) (*ChatResponse, error)
 }
 
 type UpstreamError struct {
@@ -61,7 +61,7 @@ func NewOpenAIChatClient(baseURL string, timeoutMs int) *OpenAIChatClient {
 	}
 }
 
-func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64) (*ChatResponse, error) {
+func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers ...map[string]string) (*ChatResponse, error) {
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
@@ -83,6 +83,7 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	applyHeaders(req, headers)
 	req = req.WithContext(ctx)
 	resp, err := c.Client.Do(req)
 	if err != nil {
@@ -151,7 +152,7 @@ type ContentBlock struct {
 	Text string `json:"text"`
 }
 
-func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64) (*ChatResponse, error) {
+func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers ...map[string]string) (*ChatResponse, error) {
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
@@ -174,6 +175,7 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	applyHeaders(req, headers)
 	req = req.WithContext(ctx)
 	resp, err := c.Client.Do(req)
 	if err != nil {
@@ -240,4 +242,13 @@ func upstreamError(resp *http.Response) error {
 		msg = http.StatusText(resp.StatusCode)
 	}
 	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg}
+}
+
+// applyHeaders 把调用方透传的请求头应用到出站请求（白名单已在 extractAuthHeaders 过滤）。
+func applyHeaders(req *http.Request, headers []map[string]string) {
+	for _, h := range headers {
+		for k, v := range h {
+			req.Header.Set(k, v)
+		}
+	}
 }

@@ -8,6 +8,7 @@ if err != nil {
 	this.Context.JSON(errStatus(err), anthropicError(err))
 	return
 }
+chat.Headers = extractAuthHeaders(this.Context.Request)
 resp, err := HandleChat(chat)
 if err != nil {
 	this.Context.JSON(errStatus(err), anthropicError(err))

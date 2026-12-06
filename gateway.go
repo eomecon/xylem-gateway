@@ -80,7 +80,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	}
 	first := candidates[0]
 	client := r.Clients[first.Provider]
-	resp, err := client.Chat(context.Background(), first.Model, req.Messages, req.MaxTokens, req.Temperature)
+	resp, err := client.Chat(context.Background(), first.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers)
 	if err == nil {
 		return resp, nil
 	}
@@ -95,7 +95,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			continue
 		}
 		client := r.Clients[name]
-		resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature)
+		resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers)
 		if err == nil {
 			return resp, nil
 		}
@@ -181,4 +181,25 @@ func decodeBody(r *http.Request, v any) error {
 		return err
 	}
 	return json.Unmarshal(body, v)
+}
+
+// authHeaders 是从入站请求提取的、可透传给上游厂商的请求头白名单。
+var authHeaders = []string{"Authorization", "X-Api-Key", "Anthropic-Version", "Anthropic-Beta"}
+
+// extractAuthHeaders 从入站请求提取鉴权/版本头，供透传给上游。
+// 白名单方式：只透传 agent 客户端需要的头，不透传 Cookie 等敏感无关头。
+func extractAuthHeaders(r *http.Request) map[string]string {
+	if r == nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, h := range authHeaders {
+		if v := r.Header.Get(h); v != "" {
+			out[h] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
