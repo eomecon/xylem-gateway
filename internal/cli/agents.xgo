@@ -36,6 +36,8 @@ type Agent struct {
 	Name     string
 	Desc     string
 	Detect   func() (version string, installed bool)
+	Latest   func() string                     // upstream latest version, "" when unknown
+	Install  func() (*exec.Cmd, string)        // command, or a hint when the platform has no CLI installer
 	Current  func() (model, base string)
 	Apply    func(ApplyOptions) (*ApplyResult, error)
 	ConfigAt func() string
@@ -395,19 +397,25 @@ func Agents() []Agent {
 	return []Agent{
 		{
 			ID: "claude", Name: "Claude Code", Desc: i18n.T("agents.claude.desc"),
-			Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath,
+			Detect: claudeDetect, Latest: latestFromNPM("@anthropic-ai/claude-code"),
+			Install: shellInstall("https://claude.ai/install.sh", "bash"),
+			Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath,
 		},
 		{
 			ID: "codex", Name: "Codex CLI", Desc: i18n.T("agents.codex.desc"),
-			Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath,
+			Detect: codexDetect, Latest: latestFromNPM("@openai/codex"), Install: codexInstall,
+			Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath,
 		},
 		{
 			ID: "opencode", Name: "OpenCode", Desc: i18n.T("agents.opencode.desc"),
-			Detect: opencodeDetect, Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath,
+			Detect: opencodeDetect, Latest: latestFromGitHub("anomalyco/opencode"), Install: opencodeInstall,
+			Current: opencodeCurrent, Apply: opencodeApply, ConfigAt: opencodeConfigPath,
 		},
 		{
 			ID: "omp", Name: "omp", Desc: i18n.T("agents.omp.desc"),
-			Detect: ompDetect, Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath,
+			Detect: ompDetect, Latest: latestFromGitHub("can1357/oh-my-pi"),
+			Install: shellInstall("https://omp.sh/install", "sh"),
+			Current: ompCurrent, Apply: ompApply, ConfigAt: ompModelsPath,
 		},
 	}
 }

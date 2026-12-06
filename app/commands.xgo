@@ -86,17 +86,27 @@ func newRootCmd() *cobra.Command {
 		},
 	})
 
-	root.AddCommand(&cobra.Command{
-		Use:     "agents",
-		Aliases: []string{"list"},
-		Short:   i18n.T("cmd.agents.short"),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if code := cli.RunAgents(); code != 0 {
-				os.Exit(code)
-			}
-			return nil
-		},
-	})
+	{
+		var installID string
+		var dryRun bool
+		agentsCmd := &cobra.Command{
+			Use:     "agents",
+			Aliases: []string{"list"},
+			Short:   i18n.T("cmd.agents.short"),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				if installID != "" {
+					os.Exit(cli.RunAgentInstall(installID, dryRun))
+				}
+				if code := cli.RunAgents(); code != 0 {
+					os.Exit(code)
+				}
+				return nil
+			},
+		}
+		agentsCmd.Flags().StringVar(&installID, "install", "", "agent id to install or update")
+		agentsCmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the install command without running it")
+		root.AddCommand(agentsCmd)
+	}
 
 	root.AddCommand(&cobra.Command{
 		Use:   "lang [zh|en]",

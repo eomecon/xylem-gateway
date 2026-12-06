@@ -10,6 +10,13 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- TUI agent list shows install state (`✗ not installed` / `↑ vX.Y.Z available`); Enter installs or updates in place, then continues
+- `xylem agents` reports the same state (compares against npm registry / GitHub Releases)
+- `xylem agents --install <id>` installs or updates without prompting; `--dry-run` prints the command only
+- Install scripts for all four agents (Claude Code / Codex / OpenCode / omp; PowerShell on Windows, OpenCode points to the desktop app)
+
+
 ### Changed
 - TUI upgraded to Bubble Tea v2 (`charm.land/bubbletea/v2` v2.2.0) and Lip Gloss v2 (`charm.land/lipgloss/v2` v2.1.1):
   `View()` returns `tea.View` (AltScreen is declarative), keys use `tea.KeyPressMsg`, text input reads `msg.Text`

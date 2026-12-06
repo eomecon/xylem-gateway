@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -33,13 +34,25 @@ const (
 	stModel
 	stConfirm
 	stApplying
+	stInstalling
 	stDone
 	stFailed
 )
 
 type loadedMsg struct {
-	models []ModelInfo
-	err    error
+	models   []ModelInfo
+	statuses []AgentStatus
+	err      error
+}
+
+type installDoneMsg struct {
+	index int
+	err   error
+}
+
+// installHintMsg carries a "no CLI installer here" message (opencode on Windows).
+type installHintMsg struct {
+	hint string
 }
 
 type appliedMsg struct {
@@ -53,9 +66,14 @@ type tui struct {
 	keyFrom string
 	keyBuf  string
 
-	agents []Agent
-	models []ModelInfo
-	maxCtx int
+	agents   []Agent
+	statuses []AgentStatus
+	models   []ModelInfo
+	maxCtx   int
+
+	installName  string
+	installErr   error
+	installHint  string
 
 	aIdx int
 	mIdx int
@@ -77,8 +95,35 @@ func loadCmd(gw *Gateway) tea.Cmd {
 			return loadedMsg{err: err}
 		}
 		models, err := gw.Models()
-		return loadedMsg{models: models, err: err}
+		return loadedMsg{models: models, statuses: agentStatuses(), err: err}
 	}
+}
+
+// agentStatuses probes every agent once per load; upstream lookups run in
+// parallel so a slow registry does not stall the list.
+func agentStatuses() []AgentStatus {
+	agents := Agents()
+	out := make([]AgentStatus, len(agents))
+	var wg sync.WaitGroup
+	for i, a := range agents {
+		wg.Add(1)
+		go func(i int, a Agent) {
+			defer wg.Done()
+			out[i] = a.Status()
+		}(i, a)
+	}
+	wg.Wait()
+	return out
+}
+
+func installCmd(index int, a Agent) tea.Cmd {
+	cmd, hint := a.InstallCommand()
+	if cmd == nil {
+		return func() tea.Msg { return installHintMsg{hint: hint} }
+	}
+	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+		return installDoneMsg{index: index, err: err}
+	})
 }
 
 func applyCmd(a Agent, opts ApplyOptions) tea.Cmd {
@@ -89,6 +134,13 @@ func applyCmd(a Agent, opts ApplyOptions) tea.Cmd {
 }
 
 func (m *tui) Init() tea.Cmd { return loadCmd(m.gw) }
+
+func (m *tui) statusAt(i int) AgentStatus {
+	if i < len(m.statuses) {
+		return m.statuses[i]
+	}
+	return AgentStatus{}
+}
 
 func (m *tui) alias() string {
 	if m.mIdx == 0 {
@@ -117,10 +169,28 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.models = msg.models
+		m.statuses = msg.statuses
 		m.maxCtx = m.gw.MaxContext(msg.models)
 		m.st = stAgent
 		m.err = nil
 		return m, nil
+
+	case installHintMsg:
+		m.installErr = nil
+		m.installHint = msg.hint
+		m.st = stAgent
+		return m, nil
+
+	case installDoneMsg:
+		if msg.err != nil {
+			m.installErr = msg.err
+			m.st = stAgent
+			return m, nil
+		}
+		m.installErr = nil
+		m.installHint = ""
+		m.st = stLoading
+		return m, loadCmd(m.gw)
 
 	case appliedMsg:
 		if msg.err != nil {
@@ -181,8 +251,21 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.aIdx++
 				}
 			case "enter", "right", "l":
+				if m.aIdx < len(m.statuses) {
+					st := m.statuses[m.aIdx]
+					if !st.Installed || st.Outdated {
+						m.installName = m.agents[m.aIdx].Name
+						m.installErr = nil
+						m.installHint = ""
+						m.st = stInstalling
+						return m, installCmd(m.aIdx, m.agents[m.aIdx])
+					}
+				}
 				m.st = stModel
 			}
+			return m, nil
+
+		case stInstalling:
 			return m, nil
 
 		case stModel:
@@ -266,10 +349,15 @@ func (m *tui) View() tea.View {
 	case stAgent:
 		b.WriteString(stSel.Render(i18n.T("tui.step_agent")) + "\n\n")
 		for i, a := range m.agents {
-			ver, installed := a.Detect()
-			state := stOK.Render("✓ " + strings.TrimSpace(ver))
-			if !installed {
-				state = stBad.Render(i18n.T("agents.mark_missing"))
+			st := m.statusAt(i)
+			state := stBad.Render(i18n.T("agents.mark_missing")) + "  " + stSel.Render(i18n.T("tui.press_install"))
+			if st.Outdated {
+				state = stWarn.Render(i18n.Tf("tui.update_available", st.Latest)) + "  " + stSel.Render(i18n.T("tui.update_hint"))
+			} else if st.Installed {
+				state = stOK.Render("✓ " + st.Version)
+				if st.Version == "" {
+					state = stOK.Render(i18n.T("agents.mark_installed_bare"))
+				}
 			}
 			curModel, _ := a.Current()
 			cur := ""
@@ -282,6 +370,11 @@ func (m *tui) View() tea.View {
 			} else {
 				b.WriteString("  " + stDim.Render(row) + "\n")
 			}
+		}
+		if m.installErr != nil {
+			b.WriteString("\n" + stBad.Render(i18n.Tf("tui.install_failed", m.installErr)))
+		} else if m.installHint != "" {
+			b.WriteString("\n" + stWarn.Render(m.installHint))
 		}
 		b.WriteString("\n" + stDim.Render(i18n.T("tui.nav_agent")))
 
@@ -326,6 +419,10 @@ func (m *tui) View() tea.View {
 
 	case stApplying:
 		b.WriteString(stDim.Render(i18n.T("tui.writing")))
+
+	case stInstalling:
+		b.WriteString(stSel.Render(i18n.Tf("tui.installing", m.installName)) + "\n\n")
+		b.WriteString(stDim.Render(i18n.T("tui.installing_hint")))
 
 	case stDone:
 		b.WriteString(stOK.Render(i18n.T("tui.done")) + "\n\n")

@@ -38,6 +38,26 @@ xylem upgrade                            直接更新到最新版本（不提示
 两者写入前都会备份为 `*.bak-<时间戳>`。写入 Codex 配置后，若检测到 app-server 早于配置修改时间，
 会先 SIGTERM 让其重启（否则 TUI 读到的是旧 provider 列表）。
 
+## Agent 安装与更新
+
+`xylem agents` 会同时比较本机版本与上游最新版本（Claude Code / Codex 查 npm registry，
+OpenCode / omp 查 GitHub Releases）：
+
+```
+claude   Claude Code  ✓ 2.1.337
+opencode OpenCode     ↑ 可更新 → 2.4.5
+```
+
+- TUI 中在 Agent 列表按 `Enter`：未安装或可更新时先执行安装脚本，完成后自动回到列表并继续选模型
+- 无提示安装：`xylem agents --install opencode`；加 `--dry-run` 只打印将执行的命令
+
+| Agent | Linux / macOS / WSL | Windows |
+|---|---|---|
+| Claude Code | `curl -fsSL https://claude.ai/install.sh \| bash` | `irm https://claude.ai/install.ps1 \| iex` |
+| Codex CLI | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 \| iex"` |
+| OpenCode | `curl -fsSL https://opencode.ai/v2/install \| bash` | 桌面版：`https://opencode.ai/docs/#desktop` |
+| omp | `curl -fsSL https://omp.sh/install \| sh` | `irm https://omp.sh/install.ps1 \| iex` |
+
 ## 更新
 
 ```bash

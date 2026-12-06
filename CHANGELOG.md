@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### 新增
+- TUI Agent 列表显示安装状态：`✗ 未安装` / `↑ vX.Y.Z 可更新`，按 Enter 直接安装或更新，完成后自动继续
+- `xylem agents` 输出同样的状态（对比 npm registry / GitHub Releases 的最新版本）
+- `xylem agents --install <id>` 无提示安装/更新，`--dry-run` 只打印命令
+- 四个 Agent 的安装脚本：Claude Code / Codex / OpenCode / omp（Windows 走 PowerShell，OpenCode Windows 提示桌面版）
+
+
 ### 变更
 - TUI 升级到 Bubble Tea v2（`charm.land/bubbletea/v2` v2.2.0）与 Lip Gloss v2（`charm.land/lipgloss/v2` v2.1.1）：
   `View()` 返回 `tea.View`（AltScreen 改为声明式）、按键改用 `tea.KeyPressMsg`、文本输入取 `msg.Text`

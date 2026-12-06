@@ -281,17 +281,27 @@ func staleAppServerWarning() string {
 }
 
 func RunAgents() int {
+	needsInstall := false
 	for _, a := range Agents() {
-		ver, installed := a.Detect()
+		st := a.Status()
 		mark := i18n.T("agents.mark_missing")
-		if installed {
-			mark = i18n.Tf("agents.mark_installed", ver)
-			if strings.TrimSpace(ver) == "" {
+		switch {
+		case st.Outdated:
+			mark = i18n.Tf("agents.mark_outdated", st.Latest)
+			needsInstall = true
+		case st.Installed:
+			mark = i18n.Tf("agents.mark_installed", st.Version)
+			if st.Version == "" {
 				mark = i18n.T("agents.mark_installed_bare")
 			}
+		default:
+			needsInstall = true
 		}
 		fmt.Printf(i18n.T("agents.row")+"\n", a.ID, a.Name, mark, a.Desc)
 		fmt.Printf(i18n.T("agents.config")+"\n", a.ConfigAt())
+	}
+	if needsInstall {
+		fmt.Println("\n" + i18n.T("agents.install_hint"))
 	}
 	return 0
 }

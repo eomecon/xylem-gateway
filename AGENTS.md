@@ -99,6 +99,39 @@ compiles stale code. Packages: `./internal/core ./internal/protocol ./internal/h
 Verified behavior: yap **only registers `.yap` files in the package directory** — subdirectories, symlinks
 and a `yap/` folder do not work. That is why the whole app lives in the `app/` package.
 
+## Adding an agent
+
+Every agent entry in `internal/cli/agents.xgo` must declare **both** how to configure it and how to
+install/update it. An entry without an install method is incomplete and must not be merged.
+
+Required fields on `Agent`:
+
+| Field | Purpose |
+|---|---|
+| `ConfigAt` / `Current` / `Apply` | config file path, current model/base, writer (idempotent, `.bak` backup, `DryRun`) |
+| `Detect` | installed version, used for the `✓` badge and version comparison |
+| `Latest` | upstream latest version: npm registry (`registry.npmjs.org/<pkg>/latest` → `version`) or GitHub releases (`api.github.com/repos/<o>/<r>/releases/latest` → `tag_name`) |
+| `Install` | per-OS install command, see below |
+
+Install commands (Unix: `sh -c "curl -fsSL <url> | bash|sh"`, Windows: `powershell -Command "irm <url>.ps1 | iex"`):
+
+| Agent | Linux / macOS / WSL | Windows |
+|---|---|---|
+| Claude Code | `curl -fsSL https://claude.ai/install.sh \| bash` | `irm https://claude.ai/install.ps1 \| iex` |
+| Codex CLI | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 \| iex"` |
+| OpenCode | `curl -fsSL https://opencode.ai/v2/install \| bash` | no CLI installer — show `https://opencode.ai/docs/#desktop` (desktop app) |
+| omp | `curl -fsSL https://omp.sh/install \| sh` | `irm https://omp.sh/install.ps1 \| iex` |
+
+TUI behavior that must keep working:
+
+- agent list shows `✗ 未安装` or `↑ vX.Y.Z 可更新` next to the installed version
+- `Enter` on a missing/outdated agent runs the install command (`tea.ExecProcess`, terminal released to
+  the installer), then re-detects and continues to model selection; failures stay on the list with the error
+- `xylem agents` prints the same status; `xylem agents --install <id> [--dry-run]` runs it headless
+
+Verification: `xylem agents` badges match reality, and a pty run shows the badge and install hint
+(`scripts/pty_probe.py --cmd ./xylem --args tui`).
+
 ## Config and data
 
 - Config: `~/.xylem/config.json` (dir 0700 / file 0600); `AI_GATEWAY_CONFIG` overrides the path
@@ -118,6 +151,7 @@ curl -s -o /dev/null -w "%{http_code}\n" localhost:10178/ui/
 
 When touching agent integration, also verify:
 
+- Agent install/update: `xylem agents` shows `✗ 未安装` / `↑ vX.Y.Z 可更新`; `xylem agents --install <id> --dry-run` prints the command without running it
 - Claude Code: `claude -p "reply with exactly: ok"`
 - Codex CLI: `codex exec "reply with exactly: ok"` (goes through `/v1/responses`)
 - `GET /api/stats` shows the calls, with `client` recognized as Claude Code / Codex CLI
