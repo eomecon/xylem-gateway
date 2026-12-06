@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Xylem Gateway">
+  <defs>
+    <linearGradient id="accent" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b39bff"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17181d"/>
+      <stop offset="1" stop-color="#0a0b0d"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#plate)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#2a2b33" stroke-width="1.5"/>
+  <g stroke="url(#accent)" stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M19 17 L29.5 27.5"/>
+    <path d="M45 17 L34.5 27.5"/>
+    <path d="M19 47 L29.5 36.5"/>
+    <path d="M45 47 L34.5 36.5"/>
+  </g>
+  <circle cx="32" cy="32" r="5.5" fill="#f8fafc"/>
+</svg>
