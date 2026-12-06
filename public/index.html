@@ -751,7 +751,7 @@ function renderProviders() {
       rows = models.map(m => `
         <tr class="${m.enabled === false ? "row-disabled" : ""}">
           <td><span class="m-name">${escapeHtml(m.name)}</span></td>
-          <td>${escapeHtml(m.display || '<span class="muted">–</span>')}</td>
+          <td>${escapeHtml(m.display || m.name)}</td>
           <td>
             <span class="quality-bar">
               <span class="quality-track"><span class="quality-fill" style="width:${Math.min(100, Math.max(0, Number(m.quality) * 100 || 0))}%"></span></span>
