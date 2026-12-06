@@ -7,6 +7,7 @@
 
 [![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
+[![agents](https://img.shields.io/badge/agents-4-2f81f7)](docs/guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](LICENSE)
 
@@ -16,6 +17,8 @@
 ## 能力
 
 - **三套协议入口**：OpenAI Chat Completions、Anthropic Messages、OpenAI Responses（Codex CLI 使用）
+- **Agent 状态检测与一键安装**：`xylem agents` 对比本机版本与上游（npm registry / GitHub Releases），
+  标出未安装与可更新；TUI 里按 Enter 执行官方安装脚本，完成后自动回到列表并继续配置
 - **三种寻址方式**：`auto` 智能选型、指定模型名、`provider:model` 锁定厂商
 - **可观测**：统计每次请求是否到达、命中哪个模型、来自哪个客户端、耗时多少
 - **可运维**：Web 控制台管理厂商 / 模型 / 路由，厂商与模型均可单独启停

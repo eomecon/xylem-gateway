@@ -7,6 +7,7 @@
 
 [![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
+[![agents](https://img.shields.io/badge/agents-4-2f81f7)](../guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](../../go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](../../LICENSE)
 
@@ -17,6 +18,7 @@ know one address and vendor keys never leave your machine.
 ## Features
 
 - **Three protocol entrypoints**: OpenAI Chat Completions, Anthropic Messages, OpenAI Responses (used by Codex CLI)
+- **Agent status and one-key install**: `xylem agents` compares local versions with upstream (npm registry / GitHub Releases) and flags missing or outdated installs; press Enter in the TUI to run the official installer, then continue setup
 - **Three ways to address a model**: `auto` selection, a concrete model name, or `provider:model` to pin a vendor
 - **Observable**: records whether each request arrived, which model it hit, which client sent it, and how long it took
 - **Operable**: a web console for vendors, models and routing; both vendors and models can be disabled individually
