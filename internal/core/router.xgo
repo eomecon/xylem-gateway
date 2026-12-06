@@ -79,6 +79,20 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 		}
 	}
 	if len(candidates) == 0 {
+		// The context filter can empty the list (long prompt, small max_context).
+		// Retry unconstrained: let the upstream decide instead of failing the turn.
+		candidates = r.collectCandidates(req, 0, order, modelFilter)
+		if len(candidates) == 0 && providerFilter == "" {
+			candidates = r.collectCandidates(req, 0, nil, modelFilter)
+		}
+		if len(candidates) == 0 && providerFilter == "" && modelFilter != "" {
+			candidates = r.collectCandidates(req, 0, order, "")
+			if len(candidates) == 0 {
+				candidates = r.collectCandidates(req, 0, nil, "")
+			}
+		}
+	}
+	if len(candidates) == 0 {
 		if req.Model != "" && req.Model != "auto" {
 			return nil, &BadRequestError{Message: "requested model is not available: " + req.Model}
 		}
@@ -187,10 +201,14 @@ func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig 
 	return models
 }
 
+// estimateContextLength converts prompt characters to a rough token count
+// (~4 chars per token) so it is comparable with a model's max_context, which is
+// expressed in tokens. Comparing raw characters made 128k-token models reject
+// prompts that were only ~30k tokens but 130k characters long.
 func estimateContextLength(req *ChatRequest) int {
 	total := 0
 	for _, m := range req.Messages {
 		total += len(m.Role) + len(m.Content)
 	}
-	return total
+	return (total + 3) / 4
 }

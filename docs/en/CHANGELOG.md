@@ -10,6 +10,12 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Long sessions were treated as over-context: routing compared character counts against a model's token limit
+  (a 128k model returned 400 `requested model is not available` at ~130k characters). It now estimates ~4 chars/token
+  and retries without the context filter when filtering leaves no candidate
+
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

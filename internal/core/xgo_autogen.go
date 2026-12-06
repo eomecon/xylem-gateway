@@ -813,68 +813,88 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	}
 //line internal/core/router.xgo:81:1
 	if len(candidates) == 0 {
-//line internal/core/router.xgo:82:1
+//line internal/core/router.xgo:84:1
+		candidates = r.collectCandidates(req, 0, order, modelFilter)
+//line internal/core/router.xgo:85:1
+		if len(candidates) == 0 && providerFilter == "" {
+//line internal/core/router.xgo:86:1
+			candidates = r.collectCandidates(req, 0, nil, modelFilter)
+		}
+//line internal/core/router.xgo:88:1
+		if len(candidates) == 0 && providerFilter == "" && modelFilter != "" {
+//line internal/core/router.xgo:89:1
+			candidates = r.collectCandidates(req, 0, order, "")
+//line internal/core/router.xgo:90:1
+			if len(candidates) == 0 {
+//line internal/core/router.xgo:91:1
+				candidates = r.collectCandidates(req, 0, nil, "")
+			}
+		}
+	}
+//line internal/core/router.xgo:95:1
+	if len(candidates) == 0 {
+//line internal/core/router.xgo:96:1
 		if req.Model != "" && req.Model != "auto" {
-//line internal/core/router.xgo:83:1
+//line internal/core/router.xgo:97:1
 			return nil, &BadRequestError{Message: "requested model is not available: " + req.Model}
 		}
-//line internal/core/router.xgo:85:1
+//line internal/core/router.xgo:99:1
 		return nil, errors.New("no available models configured")
 	}
-//line internal/core/router.xgo:87:1
+//line internal/core/router.xgo:101:1
 	return candidates, nil
 }
-//line internal/core/router.xgo:90:1
+//line internal/core/router.xgo:104:1
 // collectCandidates gathers route candidates in order; an empty order sorts providers by name.
 // A non-empty modelFilter keeps only that model name. The caller must hold the read lock.
 func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []string, modelFilter string) []RouteDecision {
-//line internal/core/router.xgo:93:1
+//line internal/core/router.xgo:107:1
 	if len(order) == 0 {
-//line internal/core/router.xgo:94:1
+//line internal/core/router.xgo:108:1
 		names := make([]string, 0, len(r.Providers))
 		for
-//line internal/core/router.xgo:95:1
+//line internal/core/router.xgo:109:1
 		name := range r.Providers {
-//line internal/core/router.xgo:96:1
+//line internal/core/router.xgo:110:1
 			names = append(names, name)
 		}
-//line internal/core/router.xgo:98:1
+//line internal/core/router.xgo:112:1
 		sort.Strings(names)
-//line internal/core/router.xgo:99:1
+//line internal/core/router.xgo:113:1
 		order = names
 	}
-//line internal/core/router.xgo:101:1
+//line internal/core/router.xgo:115:1
 	preference := r.Routing.Preference
-//line internal/core/router.xgo:102:1
+//line internal/core/router.xgo:116:1
 	if preference == "" {
-//line internal/core/router.xgo:103:1
+//line internal/core/router.xgo:117:1
 		preference = prefQuality
 	}
-//line internal/core/router.xgo:105:1
+//line internal/core/router.xgo:119:1
 	candidates := []RouteDecision{}
 	for
-//line internal/core/router.xgo:106:1
+//line internal/core/router.xgo:120:1
 	_, name := range order {
-//line internal/core/router.xgo:107:1
+//line internal/core/router.xgo:121:1
 		p, ok := r.Providers[name]
-//line internal/core/router.xgo:108:1
+//line internal/core/router.xgo:122:1
 		if !ok || !isEnabled(p.Enabled) {
-//line internal/core/router.xgo:109:1
+//line internal/core/router.xgo:123:1
 			continue
 		}
 		for
-//line internal/core/router.xgo:111:1
+//line internal/core/router.xgo:125:1
 		_, m := range rankModels(p, ctxLen, preference) {
-//line internal/core/router.xgo:112:1
+//line internal/core/router.xgo:126:1
 			if modelFilter != "" && m.Name != modelFilter {
-//line internal/core/router.xgo:113:1
+//line internal/core/router.xgo:127:1
 				continue
 			}
-//line internal/core/router.xgo:115:1
+//line internal/core/router.xgo:129:1
 			candidates = append(candidates, RouteDecision{Provider: p.Name, Model: m.Name, Display: m.Display, Quality: m.Quality, Cost: m.Cost, LatencyMs: m.LatencyMs})
 		}
 	}
-//line internal/core/router.xgo:125:1
+//line internal/core/router.xgo:139:1
 	return candidates
 }
 //line internal/core/chat_types.xgo:17:1
@@ -2665,123 +2685,127 @@ func SetLanguage(path string, lang string) error {
 //line internal/core/registry.xgo:200:1
 	return writeConfigAtomic(path, out)
 }
-//line internal/core/router.xgo:128:1
+//line internal/core/router.xgo:142:1
 // rankModels ranks usable models by smart-selection preference (dropping disabled and over-context models).
 func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig {
-//line internal/core/router.xgo:130:1
+//line internal/core/router.xgo:144:1
 	var models []ModelConfig
 	for
-//line internal/core/router.xgo:131:1
+//line internal/core/router.xgo:145:1
 	_, m := range p.Models {
-//line internal/core/router.xgo:132:1
+//line internal/core/router.xgo:146:1
 		if !isEnabled(m.Enabled) {
-//line internal/core/router.xgo:133:1
+//line internal/core/router.xgo:147:1
 			continue
 		}
-//line internal/core/router.xgo:135:1
+//line internal/core/router.xgo:149:1
 		if m.MaxContext > 0 && m.MaxContext < ctxLen {
-//line internal/core/router.xgo:136:1
+//line internal/core/router.xgo:150:1
 			continue
 		}
-//line internal/core/router.xgo:138:1
+//line internal/core/router.xgo:152:1
 		models = append(models, m)
 	}
-//line internal/core/router.xgo:140:1
+//line internal/core/router.xgo:154:1
 	if len(models) < 2 {
-//line internal/core/router.xgo:141:1
+//line internal/core/router.xgo:155:1
 		return models
 	}
-//line internal/core/router.xgo:143:1
+//line internal/core/router.xgo:157:1
 	switch preference {
-//line internal/core/router.xgo:144:1
+//line internal/core/router.xgo:158:1
 	case prefCost:
-//line internal/core/router.xgo:145:1
+//line internal/core/router.xgo:159:1
 		sort.SliceStable(models, func(i int, j int) bool {
-//line internal/core/router.xgo:146:1
+//line internal/core/router.xgo:160:1
 			if models[i].Cost != models[j].Cost {
-//line internal/core/router.xgo:147:1
+//line internal/core/router.xgo:161:1
 				return models[i].Cost < models[j].Cost
 			}
-//line internal/core/router.xgo:149:1
+//line internal/core/router.xgo:163:1
 			return models[i].Quality > models[j].Quality
 		})
-//line internal/core/router.xgo:151:1
+//line internal/core/router.xgo:165:1
 	case prefBalanced:
-//line internal/core/router.xgo:153:1
+//line internal/core/router.xgo:167:1
 		minQ, maxQ := models[0].Quality, models[0].Quality
-//line internal/core/router.xgo:154:1
+//line internal/core/router.xgo:168:1
 		minC, maxC := models[0].Cost, models[0].Cost
-//line internal/core/router.xgo:155:1
+//line internal/core/router.xgo:169:1
 		minL, maxL := float64(models[0].LatencyMs), float64(models[0].LatencyMs)
 		for
-//line internal/core/router.xgo:156:1
+//line internal/core/router.xgo:170:1
 		_, m := range models {
-//line internal/core/router.xgo:157:1
+//line internal/core/router.xgo:171:1
 			minQ = math.Min(minQ, m.Quality)
-//line internal/core/router.xgo:158:1
+//line internal/core/router.xgo:172:1
 			maxQ = math.Max(maxQ, m.Quality)
-//line internal/core/router.xgo:159:1
+//line internal/core/router.xgo:173:1
 			minC = math.Min(minC, m.Cost)
-//line internal/core/router.xgo:160:1
+//line internal/core/router.xgo:174:1
 			maxC = math.Max(maxC, m.Cost)
-//line internal/core/router.xgo:161:1
+//line internal/core/router.xgo:175:1
 			minL = math.Min(minL, float64(m.LatencyMs))
-//line internal/core/router.xgo:162:1
+//line internal/core/router.xgo:176:1
 			maxL = math.Max(maxL, float64(m.LatencyMs))
 		}
-//line internal/core/router.xgo:164:1
+//line internal/core/router.xgo:178:1
 		norm := func(v float64, lo float64, hi float64) float64 {
-//line internal/core/router.xgo:165:1
+//line internal/core/router.xgo:179:1
 			if hi == lo {
-//line internal/core/router.xgo:166:1
+//line internal/core/router.xgo:180:1
 				return 1
 			}
-//line internal/core/router.xgo:168:1
+//line internal/core/router.xgo:182:1
 			return (v - lo) / (hi - lo)
 		}
-//line internal/core/router.xgo:170:1
+//line internal/core/router.xgo:184:1
 		score := func(m ModelConfig) float64 {
-//line internal/core/router.xgo:171:1
+//line internal/core/router.xgo:185:1
 			return 0.5*norm(m.Quality, minQ, maxQ) + 0.3*(1-norm(m.Cost, minC, maxC)) + 0.2*(1-norm(float64(m.LatencyMs), minL, maxL))
 		}
-//line internal/core/router.xgo:175:1
+//line internal/core/router.xgo:189:1
 		sort.SliceStable(models, func(i int, j int) bool {
-//line internal/core/router.xgo:175:1
+//line internal/core/router.xgo:189:1
 			return score(models[i]) > score(models[j])
 		})
-//line internal/core/router.xgo:176:1
+//line internal/core/router.xgo:190:1
 	default:
-//line internal/core/router.xgo:177:1
+//line internal/core/router.xgo:191:1
 		sort.SliceStable(models, func(i int, j int) bool {
-//line internal/core/router.xgo:178:1
+//line internal/core/router.xgo:192:1
 			if models[i].Quality != models[j].Quality {
-//line internal/core/router.xgo:179:1
+//line internal/core/router.xgo:193:1
 				return models[i].Quality > models[j].Quality
 			}
-//line internal/core/router.xgo:181:1
+//line internal/core/router.xgo:195:1
 			if models[i].Cost != models[j].Cost {
-//line internal/core/router.xgo:182:1
+//line internal/core/router.xgo:196:1
 				return models[i].Cost < models[j].Cost
 			}
-//line internal/core/router.xgo:184:1
+//line internal/core/router.xgo:198:1
 			return models[i].LatencyMs < models[j].LatencyMs
 		})
 	}
-//line internal/core/router.xgo:187:1
+//line internal/core/router.xgo:201:1
 	return models
 }
-//line internal/core/router.xgo:190:1
+//line internal/core/router.xgo:204:1
+// estimateContextLength converts prompt characters to a rough token count
+// (~4 chars per token) so it is comparable with a model's max_context, which is
+// expressed in tokens. Comparing raw characters made 128k-token models reject
+// prompts that were only ~30k tokens but 130k characters long.
 func estimateContextLength(req *ChatRequest) int {
-//line internal/core/router.xgo:191:1
+//line internal/core/router.xgo:209:1
 	total := 0
 	for
-//line internal/core/router.xgo:192:1
+//line internal/core/router.xgo:210:1
 	_, m := range req.Messages {
-//line internal/core/router.xgo:193:1
+//line internal/core/router.xgo:211:1
 		total += len(m.Role) + len(m.Content)
 	}
-//line internal/core/router.xgo:195:1
-	return total
+//line internal/core/router.xgo:213:1
+	return (total + 3) / 4
 }
 //line internal/core/stats.xgo:202:1
 // RecordRejected records a request rejected by the gateway itself (auth failure, invalid body, etc.).
