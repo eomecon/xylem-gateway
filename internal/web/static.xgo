@@ -1,0 +1,23 @@
+package web
+
+import (
+	"io/fs"
+	"net/http"
+)
+
+// handler 是打包进二进制的控制台静态资源（internal/web/public）。
+// 访问路径为 /ui/，无需依赖运行目录。
+var handler = newHandler()
+
+func newHandler() http.Handler {
+	sub, err := fs.Sub(publicFS, "public")
+	if err != nil {
+		panic("web: embed public failed: " + err.Error())
+	}
+	return http.StripPrefix("/ui/", http.FileServer(http.FS(sub)))
+}
+
+// ServeUI 处理 /ui/ 下的静态资源请求。
+func ServeUI(w http.ResponseWriter, r *http.Request) {
+	handler.ServeHTTP(w, r)
+}

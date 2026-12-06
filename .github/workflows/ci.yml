@@ -19,7 +19,7 @@ jobs:
         run: python3 scripts/gen_routes.py --check
       - name: Regenerate xgo output
         run: |
-          for pkg in ./internal/core ./internal/protocol ./internal/httpapi ./internal/install; do
+          for pkg in ./internal/core ./internal/protocol ./internal/httpapi ./internal/install ./internal/web; do
             xgo build "$pkg"
           done
           # 两个 main 包显式指定输出，避免与同名目录冲突

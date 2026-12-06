@@ -45,6 +45,10 @@ type get_v1_models struct {
 	yap.Handler
 	*AppV2
 }
+type handle_ui_ struct {
+	yap.Handler
+	*AppV2
+}
 type AppV2 struct {
 	yap.AppV2
 }
@@ -75,8 +79,6 @@ type put_api_config struct {
 //line app/main.yap:1
 func (this *AppV2) MainEntry() {
 //line app/main.yap:1:1
-	this.Static__0("/ui", this.FS("public"))
-//line app/main.yap:3:1
 	this.Run(":10178")
 }
 func (this *AppV2) Main() {
@@ -89,13 +91,14 @@ func (this *AppV2) Main() {
 	_xgo_obj6 := &get_health{AppV2: this}
 	_xgo_obj7 := &get_install{AppV2: this}
 	_xgo_obj8 := &get_v1_models{AppV2: this}
-	_xgo_obj9 := &post_api_models{AppV2: this}
-	_xgo_obj10 := &post_api_providers{AppV2: this}
-	_xgo_obj11 := &post_v1_chat_completions{AppV2: this}
-	_xgo_obj12 := &post_v1_messages{AppV2: this}
-	_xgo_obj13 := &post_v1_responses{AppV2: this}
-	_xgo_obj14 := &put_api_config{AppV2: this}
-	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14)
+	_xgo_obj9 := &handle_ui_{AppV2: this}
+	_xgo_obj10 := &post_api_models{AppV2: this}
+	_xgo_obj11 := &post_api_providers{AppV2: this}
+	_xgo_obj12 := &post_v1_chat_completions{AppV2: this}
+	_xgo_obj13 := &post_v1_messages{AppV2: this}
+	_xgo_obj14 := &post_v1_responses{AppV2: this}
+	_xgo_obj15 := &put_api_config{AppV2: this}
+	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15)
 }
 //line app/delete_api_models_#provider_#name.yap:5
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
@@ -211,6 +214,19 @@ func (this *get_v1_models) Classfname() string {
 	return "get_v1_models"
 }
 func (this *get_v1_models) Classclone() yap.HandlerProto {
+	_xgo_ret := *this
+	return &_xgo_ret
+}
+//line app/handle_ui_.yap:5
+func (this *handle_ui_) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line app/handle_ui_.yap:5:1
+	httpapi.ServeUI(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *handle_ui_) Classfname() string {
+	return "handle_ui_"
+}
+func (this *handle_ui_) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }

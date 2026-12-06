@@ -8,6 +8,7 @@ import (
 	"ai-gateway/internal/core"
 	"ai-gateway/internal/install"
 	"ai-gateway/internal/protocol"
+	"ai-gateway/internal/web"
 )
 
 // JSON 统一 JSON 输出。
@@ -198,4 +199,9 @@ func InstallScript(w http.ResponseWriter, r *http.Request) {
 // DownloadCLI GET /download/xylem
 func DownloadCLI(w http.ResponseWriter, r *http.Request) {
 	install.HandleDownloadCLI(w, r)
+}
+
+// ServeUI GET /ui/* —— 控制台静态资源（已打包进二进制）
+func ServeUI(w http.ResponseWriter, r *http.Request) {
+	web.ServeUI(w, r)
 }
