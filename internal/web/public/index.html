@@ -522,15 +522,15 @@
         <div class="card">
           <div class="card-title">安装 xylem CLI（推荐）</div>
           <div class="card-desc" data-i18n-html="cli.note">一条命令把命令行工具装到 <span class="mono">~/.local/bin/xylem</span>，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。</div>
-          <div class="card-desc">从 GitHub Releases 安装（不需要网关在运行）：</div>
-          <div class="code-block" id="installGh">curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash</div>
-          <div class="card-desc">或从本网关直接分发（内网/离线可用）：</div>
+          <div class="card-desc">从 GitHub Releases 安装（macOS / Linux，无需网关在运行）：</div>
+          <div class="code-block" id="installGh">curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash</div>
+          <div class="card-desc">或从本网关直接分发（内网 / 离线可用）：</div>
           <div class="code-block" id="installCmd"></div>
-          <div class="card-desc">安装完成后这样打开：</div>
-          <div class="code-block"><span class="prompt">$</span> xylem            <span class="muted"># 交互式：选 Agent → 选模型 → 写入</span>
-<span class="prompt">$</span> xylem status     <span class="muted"># 网关状态 / 可用模型 / 各 Agent 当前配置</span>
-<span class="prompt">$</span> xylem setup --agent codex --model auto
-<span class="prompt">$</span> xylem setup --agent claude --model coding-ali/qwen3.7-plus --dry-run</div>
+          <div class="card-desc">可选参数：<span class="mono">XYLEM_VERSION=v0.2.0</span> 指定版本，<span class="mono">XYLEM_INSTALL_DIR=~/bin</span> 指定目录；默认装到 <span class="mono">~/.local/bin</span>。</div>
+          <div class="card-desc">安装完成后这样用：</div>
+          <div class="code-block"><span class="prompt">$</span> xylem version    <span class="muted"># 确认版本与 PATH 生效</span>
+<span class="prompt">$</span> xylem tui        <span class="muted"># 交互式：选 Agent → 选模型 → 写入配置</span>
+<span class="prompt">$</span> xylem status     <span class="muted"># 网关状态 / 可用模型 / 各 Agent 当前配置</span></div>
         </div>
 
         <div class="card">
@@ -774,6 +774,16 @@ const EN = {
   "Cursor / 其他 OpenAI 兼容客户端": "Cursor / other OpenAI-compatible clients",
   "安装 xylem CLI（推荐）": "Install the xylem CLI (recommended)",
   "从 GitHub Releases 安装（不需要网关在运行）：": "Install from GitHub Releases (no running gateway needed):",
+  "从 GitHub Releases 安装（macOS / Linux，无需网关在运行）：": "Install from GitHub Releases (macOS / Linux, no running gateway needed):",
+  "或从本网关直接分发（内网 / 离线可用）：": "Or serve it from this gateway (intranet / offline):",
+  "可选参数：": "Options: ",
+  " 指定版本，": " to pin a version, ",
+  " 指定目录；默认装到 ": " to change the directory; defaults to ",
+  "。": ".",
+  "安装完成后这样用：": "Then use it like this:",
+  "# 确认版本与 PATH 生效": "# check the version and PATH",
+  "# 交互式：选 Agent → 选模型 → 写入配置": "# interactive: pick agent → pick model → write config",
+  "# 网关状态 / 可用模型 / 各 Agent 当前配置": "# gateway status / models / current agent config",
   "或从本网关直接分发（内网/离线可用）：": "Or serve it from this gateway (intranet / offline):",
   "安装完成后这样打开：": "Then start with:",
   "# 交互式：选 Agent → 选模型 → 写入": "# interactive: pick agent → pick model → write config",
