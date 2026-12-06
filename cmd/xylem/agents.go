@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -349,7 +350,42 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	if err := writeAtomic(path, []byte(out), 0o600); err != nil {
 		return nil, err
 	}
+	if note := stopStaleAppServer(path); note != "" {
+		res.Changes = append(res.Changes, note)
+	}
 	return res, nil
+}
+
+// stopStaleAppServer 在写入配置后停掉早于配置修改的 codex app-server：
+// 常驻进程缓存旧 provider 列表，TUI 会报 "model provider is no longer configured"。
+func stopStaleAppServer(cfgPath string) string {
+	pidPath := filepath.Join(filepath.Dir(cfgPath), "app-server-daemon", "daemon.pid")
+	st, err := os.Stat(pidPath)
+	if err != nil {
+		return ""
+	}
+	cfg, err := os.Stat(cfgPath)
+	if err != nil || !cfg.ModTime().After(st.ModTime()) {
+		return ""
+	}
+	b, err := os.ReadFile(pidPath)
+	if err != nil {
+		return ""
+	}
+	var v struct {
+		PID int `json:"pid"`
+	}
+	if json.Unmarshal(b, &v) != nil || v.PID <= 0 {
+		return ""
+	}
+	p, err := os.FindProcess(v.PID)
+	if err != nil {
+		return ""
+	}
+	if err := p.Signal(syscall.SIGTERM); err != nil {
+		return ""
+	}
+	return fmt.Sprintf("已停掉旧 codex app-server (pid %d) 以便加载新配置", v.PID)
 }
 
 func Agents() []Agent {

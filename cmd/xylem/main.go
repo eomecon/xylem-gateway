@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -141,10 +142,16 @@ func runSetup(args []string) int {
 		}
 		opts2 := opts
 		opts2.DryRun = false
-		if _, err := a.Apply(opts2); err != nil {
+		res2, err := a.Apply(opts2)
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "    写入失败: %v\n", err)
 			exit = 1
 			continue
+		}
+		for _, c := range res2.Changes {
+			if !containsStr(res.Changes, c) {
+				fmt.Println("    " + c)
+			}
 		}
 		keyHint := keyFrom
 		if keyHint == "" {
@@ -193,8 +200,31 @@ func runStatus() int {
 		if curModel != "" || curBase != "" {
 			fmt.Printf("  model : %s\n  base  : %s\n", curModel, curBase)
 		}
+		if a.ID == "codex" {
+			if warn := staleAppServerWarning(); warn != "" {
+				fmt.Println("  " + warn)
+			}
+		}
 	}
 	return 0
+}
+
+// staleAppServerWarning 检测 codex 常驻 app-server 是否早于配置文件修改：
+// 旧进程会缓存旧 provider 列表，TUI 报 "model provider is no longer configured"。
+func staleAppServerWarning() string {
+	cfg, err := os.Stat(codexConfigPath())
+	if err != nil {
+		return ""
+	}
+	pidFile := filepath.Join(homeDir(), ".codex", "app-server-daemon", "daemon.pid")
+	st, err := os.Stat(pidFile)
+	if err != nil {
+		return ""
+	}
+	if cfg.ModTime().After(st.ModTime()) {
+		return "⚠ app-server 可能持有旧配置（早于 config.toml 修改）；如 TUI 报 provider 未配置，执行: pkill -f 'codex app-server'"
+	}
+	return ""
 }
 
 func runAgents() int {
@@ -211,4 +241,13 @@ func runAgents() int {
 		fmt.Printf("       config: %s\n", a.ConfigAt())
 	}
 	return 0
+}
+
+func containsStr(xs []string, want string) bool {
+	for _, x := range xs {
+		if x == want {
+			return true
+		}
+	}
+	return false
 }
