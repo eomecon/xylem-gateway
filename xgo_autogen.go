@@ -29,7 +29,15 @@ type get_api_stats struct {
 	yap.Handler
 	*AppV2
 }
+type get_download_xylem struct {
+	yap.Handler
+	*AppV2
+}
 type get_health struct {
+	yap.Handler
+	*AppV2
+}
+type get_install struct {
 	yap.Handler
 	*AppV2
 }
@@ -77,15 +85,17 @@ func (this *AppV2) Main() {
 	_xgo_obj2 := &get_api_config{AppV2: this}
 	_xgo_obj3 := &get_api_providers{AppV2: this}
 	_xgo_obj4 := &get_api_stats{AppV2: this}
-	_xgo_obj5 := &get_health{AppV2: this}
-	_xgo_obj6 := &get_v1_models{AppV2: this}
-	_xgo_obj7 := &post_api_models{AppV2: this}
-	_xgo_obj8 := &post_api_providers{AppV2: this}
-	_xgo_obj9 := &post_v1_chat_completions{AppV2: this}
-	_xgo_obj10 := &post_v1_messages{AppV2: this}
-	_xgo_obj11 := &post_v1_responses{AppV2: this}
-	_xgo_obj12 := &put_api_config{AppV2: this}
-	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12)
+	_xgo_obj5 := &get_download_xylem{AppV2: this}
+	_xgo_obj6 := &get_health{AppV2: this}
+	_xgo_obj7 := &get_install{AppV2: this}
+	_xgo_obj8 := &get_v1_models{AppV2: this}
+	_xgo_obj9 := &post_api_models{AppV2: this}
+	_xgo_obj10 := &post_api_providers{AppV2: this}
+	_xgo_obj11 := &post_v1_chat_completions{AppV2: this}
+	_xgo_obj12 := &post_v1_messages{AppV2: this}
+	_xgo_obj13 := &post_v1_responses{AppV2: this}
+	_xgo_obj14 := &put_api_config{AppV2: this}
+	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14)
 }
 //line delete_api_models_#provider_#name.yap:1
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
@@ -194,6 +204,19 @@ func (this *get_api_stats) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
+//line get_download_xylem.yap:1
+func (this *get_download_xylem) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line get_download_xylem.yap:1:1
+	HandleDownloadCLI(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_download_xylem) Classfname() string {
+	return "get_download_xylem"
+}
+func (this *get_download_xylem) Classclone() yap.HandlerProto {
+	_xgo_ret := *this
+	return &_xgo_ret
+}
 //line get_health.yap:1
 func (this *get_health) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
@@ -204,6 +227,19 @@ func (this *get_health) Classfname() string {
 	return "get_health"
 }
 func (this *get_health) Classclone() yap.HandlerProto {
+	_xgo_ret := *this
+	return &_xgo_ret
+}
+//line get_install.yap:1
+func (this *get_install) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line get_install.yap:1:1
+	HandleInstallScript(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *get_install) Classfname() string {
+	return "get_install"
+}
+func (this *get_install) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }

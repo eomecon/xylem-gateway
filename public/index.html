@@ -519,6 +519,17 @@
         </div>
 
         <div class="card">
+          <div class="card-title">安装 xylem CLI（推荐）</div>
+          <div class="card-desc">一条命令把命令行工具装到 <span class="mono">~/.local/bin/xylem</span>，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。</div>
+          <div class="code-block" id="installCmd"></div>
+          <div class="card-desc">安装完成后这样打开：</div>
+          <div class="code-block"><span class="prompt">$</span> xylem            <span class="muted"># 交互式：选 Agent → 选模型 → 写入</span>
+<span class="prompt">$</span> xylem status     <span class="muted"># 网关状态 / 可用模型 / 各 Agent 当前配置</span>
+<span class="prompt">$</span> xylem setup --agent codex --model auto
+<span class="prompt">$</span> xylem setup --agent claude --model coding-ali/qwen3.7-plus --dry-run</div>
+        </div>
+
+        <div class="card">
           <div class="card-title">平台密钥（客户端 → 网关鉴权）</div>
           <div class="card-desc">设置后，客户端（如 Claude Code）请求网关时必须携带该 key；网关再用各厂商已保存的 key 转发上游。客户端永远接触不到上游 key。留空表示不鉴权。</div>
           <div class="key-input" style="max-width:440px;">
@@ -531,23 +542,6 @@
             <button class="btn danger" id="btnClearPlatformKey">清除</button>
             <span id="platformKeyHint" class="muted" style="font-size:12px;"></span>
           </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">一键接入（需网关已启动）</div>
-          <div class="card-desc">复制下面命令在终端执行：自动检测网关与 claude CLI，并把 <span class="mono">~/.claude/settings.json</span> 的 ANTHROPIC_BASE_URL 指向网关（已有配置会提示确认替换）。</div>
-          <div class="code-block" id="curlDetect"></div>
-          <div class="card-desc">也可先下载脚本再执行，支持 <span class="mono">--verify</span>、<span class="mono">--add-provider</span>、<span class="mono">--yes</span>：</div>
-          <div class="code-block" id="curlScriptLocal"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">xylem CLI（推荐）</div>
-          <div class="card-desc">终端交互式工具：选择 agent 与模型后自动写入对应配置，支持 Claude Code 与 Codex CLI。</div>
-          <div class="code-block"><span class="prompt">$</span> ./xylem                      <span class="muted"># TUI：选 agent → 选模型 → 写入</span>
-<span class="prompt">$</span> ./xylem status               <span class="muted"># 网关状态 / 可用模型 / 各 agent 当前配置</span>
-<span class="prompt">$</span> ./xylem setup --agent codex --model auto
-<span class="prompt">$</span> ./xylem setup --agent claude --model coding-ali/qwen3.7-plus --dry-run</div>
         </div>
 
         <div class="card">
@@ -1205,8 +1199,7 @@ document.addEventListener("keydown", e => {
 
 function renderAgentView() {
   const origin = window.location.origin;
-  $("curlDetect").textContent = "curl -s " + origin + "/ui/agent-setup.sh | GATEWAY_URL=" + origin + " bash -s claude";
-  $("curlScriptLocal").textContent = "curl -sO " + origin + "/ui/agent-setup.sh && GATEWAY_URL=" + origin + " bash agent-setup.sh claude --verify";
+  $("installCmd").textContent = "curl -fsSL " + origin + "/install | bash";
   $("envBase").textContent = origin;
   // 平台密钥状态
   const hasPlatformKey = !!(config && config.api_key);
