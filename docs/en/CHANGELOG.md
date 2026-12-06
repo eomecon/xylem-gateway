@@ -10,47 +10,22 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
 ### Added
+- Agent install state and one-key install: the TUI shows `✗ not installed` / `↑ vX.Y.Z available` and Enter runs the official installer, then continues to model selection; `xylem agents` reports the same state and `xylem agents --install <id> [--dry-run]` does it headlessly
+- Hermes Agent support: `xylem setup --agent hermes` registers `providers.xylem` through `hermes config set` (with `extra_headers.User-Agent: hermes-agent`); the key lives in `$HERMES_HOME/.env`
+- Windows support: `xylem_windows_amd64/arm64.tar.gz` assets and `scripts/install.ps1` (installs to `%LOCALAPPDATA%\xylem\bin`, appends it to the user PATH); CI gained a Windows cross-compile job
+- `xylem version` offers an update when a newer release exists (Enter downloads and replaces the binary, previous one kept as `.bak-<timestamp>`); `xylem upgrade`, `--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK`
 - Console "Add provider" drawer: the "Get API key ↗" link follows the selected preset (OpenAI / Anthropic / OpenCode) and hides for custom providers
 
-
-### Added
-- Windows support: `xylem_windows_amd64/arm64.tar.gz` release assets and `scripts/install.ps1`
-  (installs to `%LOCALAPPDATA%\xylem\bin` and appends it to the user PATH); `xylem version` self-update now
-  moves the running binary aside before writing on Windows, and codex app-server shutdown uses `taskkill`
-- CI gained a Windows cross-compile job
-
+### Changed
+- TUI upgraded to Bubble Tea v2 (`charm.land/bubbletea/v2` v2.2.0) and Lip Gloss v2 (`charm.land/lipgloss/v2` v2.1.1): `View()` returns `tea.View`, keys arrive as `tea.KeyPressMsg`
+- Client detection now names Hermes Agent / OpenCode / omp (previously the UA's first word or OpenAI SDK)
+- Self-update moves the old binary aside before writing on Windows; codex app-server shutdown uses `taskkill`
 
 ### Fixed
-- Hermes Agent requests showed up as `OpenAI SDK` in stats: the setup now registers a named `providers.xylem`
-  with a `User-Agent: hermes-agent` header, so the gateway attributes them to Hermes Agent
-
-### Changed
-- Client detection also names Hermes Agent / OpenCode / omp (previously they fell back to the UA's first word or OpenAI SDK)
-
-
-### Added
-- Hermes Agent support: `xylem setup --agent hermes` runs `hermes config set` for `model.provider=custom`,
-  `base_url`, `default`, `api_mode`; the key lives in `$HERMES_HOME/.env` (`XYLEM_GATEWAY_KEY`) and is referenced from config
-- Hermes Agent appears in the TUI list with the same Enter-to-install flow (official install.sh / install.ps1)
-
-
-### Added
-- TUI agent list shows install state (`✗ not installed` / `↑ vX.Y.Z available`); Enter installs or updates in place, then continues
-- `xylem agents` reports the same state (compares against npm registry / GitHub Releases)
-- `xylem agents --install <id>` installs or updates without prompting; `--dry-run` prints the command only
-- Install scripts for all four agents (Claude Code / Codex / OpenCode / omp; PowerShell on Windows, OpenCode points to the desktop app)
-
-
-### Changed
-- TUI upgraded to Bubble Tea v2 (`charm.land/bubbletea/v2` v2.2.0) and Lip Gloss v2 (`charm.land/lipgloss/v2` v2.1.1):
-  `View()` returns `tea.View` (AltScreen is declarative), keys use `tea.KeyPressMsg`, text input reads `msg.Text`
-
-
-### Added
-- `xylem version` offers an update when a newer release exists: press Enter in a terminal to download and replace the current binary (previous one kept as `.bak-<timestamp>`)
-- `xylem upgrade` subcommand for prompt-free upgrades; `--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK` control the check
-
+- Hermes Agent requests showed up as `OpenAI SDK`; they now register a named `providers.xylem` provider with a UA override
 
 ## [0.4.0] - 2026-12-06
 

@@ -9,47 +9,27 @@
 
 ## [Unreleased]
 
-### 新增
-- 控制台新增厂商抽屉：「获取密钥 ↗」链接随预设切换（OpenAI / Anthropic / OpenCode），自定义时不显示
-
+## [0.5.0] - 2026-12-06
 
 ### 新增
+- Agent 安装状态与一键安装：TUI 列表显示 `✗ 未安装` / `↑ vX.Y.Z 可更新`，按 Enter 执行官方安装脚本，
+  完成后自动回到列表继续选模型；`xylem agents` 输出同样状态，`xylem agents --install <id> [--dry-run]` 供脚本调用
+- 接入 Hermes Agent：`xylem setup --agent hermes` 通过 `hermes config set` 注册 `providers.xylem`
+  （含 `extra_headers.User-Agent: hermes-agent`），key 存 `$HERMES_HOME/.env`
 - Windows 支持：发布 `xylem_windows_amd64/arm64.tar.gz`，新增 `scripts/install.ps1`
-  （装到 `%LOCALAPPDATA%\xylem\bin` 并写入用户 PATH）；`xylem version` 自更新在 Windows 上
-  改为「移走旧二进制再写入」，结束 codex app-server 改用 `taskkill`
-- CI 增加 Windows 交叉编译检查
-
-
-### 修复
-- Hermes Agent 请求在统计里显示为 `OpenAI SDK`：改为注册带 `User-Agent: hermes-agent` 头的
-  `providers.xylem` 命名 provider，网关按 UA 识别为 `Hermes Agent`
-
-### 变更
-- 客户端识别新增 Hermes Agent / OpenCode / omp（此前落到 UA 首词或 OpenAI SDK）
-
-
-### 新增
-- 接入 Hermes Agent：`xylem setup --agent hermes` 通过 `hermes config set` 写入 `model.provider=custom`、
-  `base_url`、`default`、`api_mode`，key 存 `$HERMES_HOME/.env`（`XYLEM_GATEWAY_KEY`）并由配置引用
-- Hermes Agent 进入 TUI 列表，未安装/可更新时同样支持 Enter 安装（官方 install.sh / install.ps1）
-
-
-### 新增
-- TUI Agent 列表显示安装状态：`✗ 未安装` / `↑ vX.Y.Z 可更新`，按 Enter 直接安装或更新，完成后自动继续
-- `xylem agents` 输出同样的状态（对比 npm registry / GitHub Releases 的最新版本）
-- `xylem agents --install <id>` 无提示安装/更新，`--dry-run` 只打印命令
-- 四个 Agent 的安装脚本：Claude Code / Codex / OpenCode / omp（Windows 走 PowerShell，OpenCode Windows 提示桌面版）
-
+  （装到 `%LOCALAPPDATA%\xylem\bin` 并写入用户 PATH）；CI 增加 Windows 交叉编译检查
+- `xylem version` 检测到新版本时提示：终端下按 Enter 直接更新（旧版本保留为 `.bak-时间戳`）；
+  新增 `xylem upgrade`、`--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK`
+- 控制台新增厂商抽屉：「获取密钥 ↗」链接随预设切换（OpenAI / Anthropic / OpenCode），自定义时不显示
 
 ### 变更
 - TUI 升级到 Bubble Tea v2（`charm.land/bubbletea/v2` v2.2.0）与 Lip Gloss v2（`charm.land/lipgloss/v2` v2.1.1）：
-  `View()` 返回 `tea.View`（AltScreen 改为声明式）、按键改用 `tea.KeyPressMsg`、文本输入取 `msg.Text`
+  `View()` 返回 `tea.View`、按键改用 `tea.KeyPressMsg`
+- 客户端识别新增 Hermes Agent / OpenCode / omp（此前落到 UA 首词或 OpenAI SDK）
+- 自更新在 Windows 上改为「移走旧二进制再写入」，结束 codex app-server 改用 `taskkill`
 
-
-### 新增
-- `xylem version` 检测到新版本时提示：终端下按 Enter 直接更新（下载对应平台包并覆盖当前二进制，旧版本保留为 `.bak-时间戳`）
-- `xylem upgrade` 子命令：无提示直接升级；`--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK` 控制检查
-
+### 修复
+- Hermes Agent 请求在统计里显示为 `OpenAI SDK`：改为注册带 UA 覆盖的 `providers.xylem` 命名 provider
 
 ## [0.4.0] - 2026-12-06
 
