@@ -34,7 +34,7 @@ xylem upgrade                            直接更新到最新版本（不提示
 | Codex CLI | `~/.codex/config.toml` | `model_provider`、`model`、`[model_providers.xylem]` |
 | OpenCode | `~/.config/opencode/opencode.json(c)` | `model = xylem/<模型>`、`providers.xylem`（package / baseURL / models） |
 | omp | `~/.omp/agent/models.yml` + `config.yml` | `providers.xylem`（api / baseUrl / models）、`modelRoles.default = xylem/<模型>` |
-| Hermes Agent | `~/.hermes/config.yaml` + `.env` | `model.provider=custom`、`model.base_url`、`model.default`、`model.api_key = ${XYLEM_GATEWAY_KEY}`（key 写 `.env`） |
+| Hermes Agent | `~/.hermes/config.yaml` + `.env` | `providers.xylem`（api / key_env / `extra_headers.User-Agent: hermes-agent`）、`model.provider=xylem`、`base_url`、`default`（key 写 `.env`） |
 
 两者写入前都会备份为 `*.bak-<时间戳>`。写入 Codex 配置后，若检测到 app-server 早于配置修改时间，
 会先 SIGTERM 让其重启（否则 TUI 读到的是旧 provider 列表）。

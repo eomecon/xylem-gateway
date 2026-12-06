@@ -10,6 +10,14 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Hermes Agent requests showed up as `OpenAI SDK` in stats: the setup now registers a named `providers.xylem`
+  with a `User-Agent: hermes-agent` header, so the gateway attributes them to Hermes Agent
+
+### Changed
+- Client detection also names Hermes Agent / OpenCode / omp (previously they fell back to the UA's first word or OpenAI SDK)
+
+
 ### Added
 - Hermes Agent support: `xylem setup --agent hermes` runs `hermes config set` for `model.provider=custom`,
   `base_url`, `default`, `api_mode`; the key lives in `$HERMES_HOME/.env` (`XYLEM_GATEWAY_KEY`) and is referenced from config

@@ -124,8 +124,10 @@ Special cases:
 
 - **Hermes Agent** keeps settings in `$HERMES_HOME/config.yaml` (default `~/.hermes`) and secrets in
   `$HERMES_HOME/.env`. Never rewrite `config.yaml`; go through `hermes config set <key> <value>`.
-  A custom endpoint is `model.provider=custom` + `model.base_url` + `model.default` + `model.api_mode`,
-  with the credential stored in `.env` and referenced as `model.api_key = ${XYLEM_GATEWAY_KEY}`.
+  The gateway is a named provider `providers.xylem` (`api`, `key_env: XYLEM_GATEWAY_KEY`,
+  `extra_headers.User-Agent: hermes-agent`) plus `model.provider=xylem`, `model.base_url`,
+  `model.default`, `model.api_mode=chat_completions`. The UA override is what lets the gateway
+  attribute requests to Hermes Agent in stats — do not drop it.
 
 TUI behavior that must keep working:
 

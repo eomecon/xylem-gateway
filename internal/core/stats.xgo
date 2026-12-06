@@ -228,6 +228,12 @@ func DetectClient(r *http.Request) (name, ua string) {
 		return "Claude Code", ua
 	case strings.Contains(low, "codex"):
 		return "Codex CLI", ua
+	case strings.Contains(low, "hermes-agent"), strings.Contains(low, "hermes/"):
+		return "Hermes Agent", ua
+	case strings.Contains(low, "opencode"):
+		return "OpenCode", ua
+	case strings.HasPrefix(low, "omp/"):
+		return "omp", ua
 	case strings.Contains(low, "cursor"):
 		return "Cursor", ua
 	case strings.Contains(low, "windsurf"):

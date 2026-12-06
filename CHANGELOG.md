@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+### 修复
+- Hermes Agent 请求在统计里显示为 `OpenAI SDK`：改为注册带 `User-Agent: hermes-agent` 头的
+  `providers.xylem` 命名 provider，网关按 UA 识别为 `Hermes Agent`
+
+### 变更
+- 客户端识别新增 Hermes Agent / OpenCode / omp（此前落到 UA 首词或 OpenAI SDK）
+
+
 ### 新增
 - 接入 Hermes Agent：`xylem setup --agent hermes` 通过 `hermes config set` 写入 `model.provider=custom`、
   `base_url`、`default`、`api_mode`，key 存 `$HERMES_HOME/.env`（`XYLEM_GATEWAY_KEY`）并由配置引用

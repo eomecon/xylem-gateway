@@ -11,10 +11,10 @@ import (
 )
 
 // Hermes Agent keeps settings in $HERMES_HOME/config.yaml (default ~/.hermes)
-// and secrets in $HERMES_HOME/.env. A custom OpenAI-compatible endpoint is
-// declared as model.provider=custom + model.base_url + model.default, with the
-// credential referenced as ${XYLEM_GATEWAY_KEY} so the key itself never lands
-// in config.yaml.
+// and secrets in $HERMES_HOME/.env. The gateway is registered as a named
+// provider (providers.xylem) with extra_headers User-Agent=hermes-agent, so the
+// console and stats can attribute requests; the credential is referenced as
+// ${XYLEM_GATEWAY_KEY} and the key itself stays in .env.
 //
 // config.yaml is edited through `hermes config set` — never by rewriting the
 // file — so the live gateway keeps a valid config.
@@ -115,8 +115,14 @@ func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
 	// at runtime: config.yaml keeps "${XYLEM_GATEWAY_KEY}", the key stays in .env.
 	keyRef := "$" + "{XYLEM_GATEWAY_KEY}"
 
+	// A named provider (instead of the bare "custom" route) carries the
+	// extra_headers override, so requests reach the gateway tagged as
+	// hermes-agent and the console/stats can attribute them.
 	sets := [][2]string{
-		{"model.provider", "custom"},
+		{"providers.xylem.api", baseURL},
+		{"providers.xylem.key_env", "XYLEM_GATEWAY_KEY"},
+		{"providers.xylem.extra_headers.User-Agent", "hermes-agent"},
+		{"model.provider", "xylem"},
 		{"model.base_url", baseURL},
 		{"model.default", alias},
 		{"model.api_mode", "chat_completions"},
@@ -133,9 +139,13 @@ func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
 	if oldModel != alias {
 		changes = append(changes, "model.default: "+oldModel+" → "+alias)
 	}
-	changes = append(changes, "model.provider = custom", "model.api_mode = chat_completions")
+	changes = append(changes,
+		"model.provider = xylem",
+		"providers.xylem.api = "+baseURL,
+		"providers.xylem.extra_headers.User-Agent = hermes-agent",
+		"model.api_mode = chat_completions")
 	if opts.APIKey != "" {
-		changes = append(changes, "model.api_key = "+keyRef, i18n.Tf("agents.hermes_env", hermesEnvPath()))
+		changes = append(changes, "providers.xylem.key_env = XYLEM_GATEWAY_KEY", i18n.Tf("agents.hermes_env", hermesEnvPath()))
 	}
 
 	var preview strings.Builder

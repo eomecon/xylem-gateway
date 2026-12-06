@@ -2821,93 +2821,105 @@ func DetectClient(r *http.Request) (name string, ua string) {
 //line internal/core/stats.xgo:230:1
 		return "Codex CLI", ua
 //line internal/core/stats.xgo:231:1
-	case strings.Contains(low, "cursor"):
+	case strings.Contains(low, "hermes-agent"), strings.Contains(low, "hermes/"):
 //line internal/core/stats.xgo:232:1
-		return "Cursor", ua
+		return "Hermes Agent", ua
 //line internal/core/stats.xgo:233:1
-	case strings.Contains(low, "windsurf"):
+	case strings.Contains(low, "opencode"):
 //line internal/core/stats.xgo:234:1
-		return "Windsurf", ua
+		return "OpenCode", ua
 //line internal/core/stats.xgo:235:1
-	case strings.Contains(low, "cline"):
+	case strings.HasPrefix(low, "omp/"):
 //line internal/core/stats.xgo:236:1
-		return "Cline", ua
+		return "omp", ua
 //line internal/core/stats.xgo:237:1
-	case strings.Contains(low, "continue"):
+	case strings.Contains(low, "cursor"):
 //line internal/core/stats.xgo:238:1
-		return "Continue", ua
+		return "Cursor", ua
 //line internal/core/stats.xgo:239:1
-	case strings.Contains(low, "aider"):
+	case strings.Contains(low, "windsurf"):
 //line internal/core/stats.xgo:240:1
-		return "Aider", ua
+		return "Windsurf", ua
 //line internal/core/stats.xgo:241:1
-	case strings.Contains(low, "xylem-cli"):
+	case strings.Contains(low, "cline"):
 //line internal/core/stats.xgo:242:1
-		return "xylem CLI", ua
+		return "Cline", ua
 //line internal/core/stats.xgo:243:1
-	case strings.Contains(low, "openai-python"), strings.Contains(low, "openai/"):
+	case strings.Contains(low, "continue"):
 //line internal/core/stats.xgo:244:1
-		return "OpenAI SDK", ua
+		return "Continue", ua
 //line internal/core/stats.xgo:245:1
-	case strings.Contains(low, "anthropic-python"), strings.Contains(low, "anthropic/"):
+	case strings.Contains(low, "aider"):
 //line internal/core/stats.xgo:246:1
-		return "Anthropic SDK", ua
+		return "Aider", ua
 //line internal/core/stats.xgo:247:1
-	case strings.Contains(low, "curl"):
+	case strings.Contains(low, "xylem-cli"):
 //line internal/core/stats.xgo:248:1
-		return "curl", ua
+		return "xylem CLI", ua
 //line internal/core/stats.xgo:249:1
-	case strings.Contains(low, "python-requests"), strings.Contains(low, "httpx"), strings.Contains(low, "go-http-client"):
+	case strings.Contains(low, "openai-python"), strings.Contains(low, "openai/"):
 //line internal/core/stats.xgo:250:1
+		return "OpenAI SDK", ua
+//line internal/core/stats.xgo:251:1
+	case strings.Contains(low, "anthropic-python"), strings.Contains(low, "anthropic/"):
+//line internal/core/stats.xgo:252:1
+		return "Anthropic SDK", ua
+//line internal/core/stats.xgo:253:1
+	case strings.Contains(low, "curl"):
+//line internal/core/stats.xgo:254:1
+		return "curl", ua
+//line internal/core/stats.xgo:255:1
+	case strings.Contains(low, "python-requests"), strings.Contains(low, "httpx"), strings.Contains(low, "go-http-client"):
+//line internal/core/stats.xgo:256:1
 		return "HTTP client", ua
 	}
-//line internal/core/stats.xgo:252:1
+//line internal/core/stats.xgo:258:1
 	if
-//line internal/core/stats.xgo:252:1
+//line internal/core/stats.xgo:258:1
 	i := strings.IndexByte(ua, ' '); i > 0 {
-//line internal/core/stats.xgo:262:1
+//line internal/core/stats.xgo:268:1
 		return ua[:minInt(i, 32)], ua
 	}
-//line internal/core/stats.xgo:255:1
+//line internal/core/stats.xgo:261:1
 	return ua[:minInt(len(ua), 32)], ua
 }
-//line internal/core/stats.xgo:258:1
+//line internal/core/stats.xgo:264:1
 func minInt(a int, b int) int {
-//line internal/core/stats.xgo:259:1
+//line internal/core/stats.xgo:265:1
 	if a < b {
-//line internal/core/stats.xgo:260:1
+//line internal/core/stats.xgo:266:1
 		return a
 	}
-//line internal/core/stats.xgo:262:1
+//line internal/core/stats.xgo:268:1
 	return b
 }
-//line internal/core/stats.xgo:265:1
+//line internal/core/stats.xgo:271:1
 // GetStats returns cumulative counters and recent request logs.
 func GetStats() StatsSnapshot {
-//line internal/core/stats.xgo:267:1
+//line internal/core/stats.xgo:273:1
 	ensureStats()
-//line internal/core/stats.xgo:268:1
+//line internal/core/stats.xgo:274:1
 	statsMu.Lock()
-//line internal/core/stats.xgo:269:1
+//line internal/core/stats.xgo:275:1
 	defer statsMu.Unlock()
-//line internal/core/stats.xgo:270:1
+//line internal/core/stats.xgo:276:1
 	cp := func(m map[string]int64) map[string]int64 {
-//line internal/core/stats.xgo:271:1
+//line internal/core/stats.xgo:277:1
 		out := make(map[string]int64, len(m))
 		for
-//line internal/core/stats.xgo:272:1
+//line internal/core/stats.xgo:278:1
 		k, v := range m {
-//line internal/core/stats.xgo:273:1
+//line internal/core/stats.xgo:279:1
 			out[k] = v
 		}
-//line internal/core/stats.xgo:275:1
+//line internal/core/stats.xgo:281:1
 		return out
 	}
-//line internal/core/stats.xgo:277:1
+//line internal/core/stats.xgo:283:1
 	recent := make([]RequestLog, len(statsRecent))
-//line internal/core/stats.xgo:278:1
+//line internal/core/stats.xgo:284:1
 	copy(recent, statsRecent)
-//line internal/core/stats.xgo:279:1
+//line internal/core/stats.xgo:285:1
 	return StatsSnapshot{Total: statsTotal, OK: statsOK, Err: statsErr, BySource: cp(statsSource), ByClient: cp(statsClient), ByProvider: cp(statsProv), ByModel: cp(statsModel), Recent: recent}
 }
 //line internal/core/upstream_models.xgo:13:1
