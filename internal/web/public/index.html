@@ -1613,6 +1613,12 @@ function renderAgentView() {
 /* ---------- request stats ---------- */
 const STAT_BADGE = { ok: ["ok", "成功"], error: ["err", "失败"], rejected: ["rej", "拒绝"] };
 
+// xylem-v1 is the alias agents use to request the gateway's smart selection; show it as auto.
+function fmtRequested(m) {
+  if (!m) return "-";
+  return m === "xylem-v1" ? "auto" : m;
+}
+
 async function loadStats() {
   try {
     const s = await api("/api/stats");
@@ -1667,7 +1673,7 @@ function renderStats(s) {
           <td class="muted mono">${escapeHtml(r.time)}</td>
           <td>${escapeHtml(r.client || "unknown")}</td>
           <td class="muted">${escapeHtml(r.source || "-")}</td>
-          <td class="mono">${escapeHtml(r.requested || "-")}</td>
+          <td class="mono">${escapeHtml(fmtRequested(r.requested))}</td>
           <td class="mono">${route}${err}</td>
           <td><span class="badge ${cls}">${label}</span></td>
           <td class="num">${r.latency_ms ? r.latency_ms + " ms" : "–"}</td>
