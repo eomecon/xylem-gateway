@@ -317,7 +317,7 @@ func (m *tui) View() string {
 		b.WriteString(stText.Render("网关  : ") + m.gw.BaseURL + "\n")
 		b.WriteString(stText.Render("文件  : ") + a.ConfigAt() + "\n")
 		if m.maxCtx > 0 {
-			b.WriteString(stText.Render("上下文: ") + fmt.Sprintf("%d tokens（用于告知 agent 真实窗口）", m.maxCtx) + "\n")
+			b.WriteString(stText.Render("上下文: ") + "${m.maxCtx} tokens（用于告知 agent 真实窗口）" + "\n")
 		}
 		b.WriteString("\n" + stWarn.Render("将修改上述文件（自动备份 .bak-时间戳）") + "\n\n")
 		b.WriteString(stDim.Render("Enter 写入 · Esc 返回"))

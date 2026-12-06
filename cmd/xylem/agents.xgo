@@ -76,7 +76,8 @@ func backupFile(path string) (string, error) {
 		}
 		return "", err
 	}
-	dst := fmt.Sprintf("%s.bak-%s", path, time.Now().Format("20060102150405"))
+	ts := time.Now().Format("20060102150405")
+	dst := "${path}.bak-${ts}"
 	if err := os.WriteFile(dst, b, 0o600); err != nil {
 		return "", err
 	}
@@ -154,9 +155,9 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 			return
 		}
 		if old == "" {
-			changes = append(changes, fmt.Sprintf("env.%s = %s", k, v))
+			changes = append(changes, "env.${k} = ${v}")
 		} else {
-			changes = append(changes, fmt.Sprintf("env.%s: %s → %s", k, old, v))
+			changes = append(changes, "env.${k}: ${old} → ${v}")
 		}
 		env[k] = v
 	}
@@ -181,7 +182,7 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 	alias := Agent{}.Alias(opts)
 	if old, _ := ov["claude-sonnet-4-6"].(string); old != alias {
-		changes = append(changes, fmt.Sprintf("modelOverrides.claude-sonnet-4-6 = %s", alias))
+		changes = append(changes, "modelOverrides.claude-sonnet-4-6 = ${alias}")
 	}
 	ov["claude-sonnet-4-6"] = alias
 	d["modelOverrides"] = ov
@@ -267,16 +268,16 @@ func setTopLevel(lines []string, key, value string) []string {
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "[") {
-			out = append(out, fmt.Sprintf("%s = '%s'", key, value))
+			out = append(out, "${key} = '${value}'")
 			return append(out, lines[i:]...)
 		}
 		if re.MatchString(l) {
-			out = append(out, fmt.Sprintf("%s = '%s'", key, value))
+			out = append(out, "${key} = '${value}'")
 			return append(out, lines[i+1:]...)
 		}
 		out = append(out, l)
 	}
-	return append(out, fmt.Sprintf("%s = '%s'", key, value))
+	return append(out, "${key} = '${value}'")
 }
 
 // removeSection 删除某个 [section] 到下一个 section 之间的内容。
@@ -322,12 +323,12 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	block := []string{
 		"[model_providers.xylem]",
 		"name = 'xylem'",
-		fmt.Sprintf("base_url = '%s'", base),
+		"base_url = '${base}'",
 		"wire_api = 'responses'",
 		"requires_openai_auth = false",
 	}
 	if opts.APIKey != "" {
-		block = append(block, fmt.Sprintf("experimental_bearer_token = '%s'", opts.APIKey))
+		block = append(block, "experimental_bearer_token = '${opts.APIKey}'")
 	}
 	// 去掉文件末尾多余空行后追加
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
@@ -336,8 +337,8 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	lines = append(lines, "")
 	lines = append(lines, block...)
 	changes = append(changes,
-		fmt.Sprintf("model = %s", alias),
-		fmt.Sprintf("base_url = %s", base))
+		"model = ${alias}",
+		"base_url = ${base}")
 
 	out := strings.Join(lines, "\n") + "\n"
 	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: `codex exec "只回复两个字：收到"`}
@@ -385,7 +386,7 @@ func stopStaleAppServer(cfgPath string) string {
 	if err := p.Signal(syscall.SIGTERM); err != nil {
 		return ""
 	}
-	return fmt.Sprintf("已停掉旧 codex app-server (pid %d) 以便加载新配置", v.PID)
+	return "已停掉旧 codex app-server (pid ${v.PID}) 以便加载新配置"
 }
 
 func Agents() []Agent {

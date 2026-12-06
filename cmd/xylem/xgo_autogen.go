@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/qiniu/x/stringutil"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -157,531 +159,533 @@ func backupFile(path string) (string, error) {
 		return "", err
 	}
 //line cmd/xylem/agents.xgo:79:1
-	dst := fmt.Sprintf("%s.bak-%s", path, time.Now().Format("20060102150405"))
+	ts := time.Now().Format("20060102150405")
 //line cmd/xylem/agents.xgo:80:1
-	if
-//line cmd/xylem/agents.xgo:80:1
-	err := os.WriteFile(dst, b, 0o600); err != nil {
+	dst := stringutil.Concat(path, ".bak-", ts)
 //line cmd/xylem/agents.xgo:81:1
+	if
+//line cmd/xylem/agents.xgo:81:1
+	err := os.WriteFile(dst, b, 0o600); err != nil {
+//line cmd/xylem/agents.xgo:82:1
 		return "", err
 	}
-//line cmd/xylem/agents.xgo:83:1
+//line cmd/xylem/agents.xgo:84:1
 	return dst, nil
 }
-//line cmd/xylem/agents.xgo:86:1
+//line cmd/xylem/agents.xgo:87:1
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
-//line cmd/xylem/agents.xgo:87:1
-	if
-//line cmd/xylem/agents.xgo:87:1
-	err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 //line cmd/xylem/agents.xgo:88:1
-		return err
-	}
-//line cmd/xylem/agents.xgo:90:1
-	tmp := path + ".tmp"
-//line cmd/xylem/agents.xgo:91:1
 	if
-//line cmd/xylem/agents.xgo:91:1
-	err := os.WriteFile(tmp, data, mode); err != nil {
-//line cmd/xylem/agents.xgo:92:1
+//line cmd/xylem/agents.xgo:88:1
+	err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+//line cmd/xylem/agents.xgo:89:1
 		return err
 	}
-//line cmd/xylem/agents.xgo:94:1
+//line cmd/xylem/agents.xgo:91:1
+	tmp := path + ".tmp"
+//line cmd/xylem/agents.xgo:92:1
+	if
+//line cmd/xylem/agents.xgo:92:1
+	err := os.WriteFile(tmp, data, mode); err != nil {
+//line cmd/xylem/agents.xgo:93:1
+		return err
+	}
+//line cmd/xylem/agents.xgo:95:1
 	return os.Rename(tmp, path)
 }
-//line cmd/xylem/agents.xgo:99:1
-func claudeDetect() (string, bool) {
 //line cmd/xylem/agents.xgo:100:1
-	p, err := exec.LookPath("claude")
+func claudeDetect() (string, bool) {
 //line cmd/xylem/agents.xgo:101:1
-	if err != nil {
+	p, err := exec.LookPath("claude")
 //line cmd/xylem/agents.xgo:102:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:103:1
 		return "", false
 	}
-//line cmd/xylem/agents.xgo:104:1
-	out, err := exec.Command(p, "--version").Output()
 //line cmd/xylem/agents.xgo:105:1
-	if err != nil {
+	out, err := exec.Command(p, "--version").Output()
 //line cmd/xylem/agents.xgo:106:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:107:1
 		return "", true
 	}
-//line cmd/xylem/agents.xgo:108:1
+//line cmd/xylem/agents.xgo:109:1
 	return strings.TrimSpace(string(out)), true
 }
-//line cmd/xylem/agents.xgo:111:1
-func claudeReadSettings() map[string]interface{} {
 //line cmd/xylem/agents.xgo:112:1
-	b, err := os.ReadFile(claudeSettingsPath())
+func claudeReadSettings() map[string]interface{} {
 //line cmd/xylem/agents.xgo:113:1
-	if err != nil {
+	b, err := os.ReadFile(claudeSettingsPath())
 //line cmd/xylem/agents.xgo:114:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:115:1
 		return map[string]interface{}{}
 	}
-//line cmd/xylem/agents.xgo:116:1
-	var d map[string]interface{}
 //line cmd/xylem/agents.xgo:117:1
-	if json.Unmarshal(b, &d) != nil || d == nil {
+	var d map[string]interface{}
 //line cmd/xylem/agents.xgo:118:1
+	if json.Unmarshal(b, &d) != nil || d == nil {
+//line cmd/xylem/agents.xgo:119:1
 		return map[string]interface{}{}
 	}
-//line cmd/xylem/agents.xgo:120:1
+//line cmd/xylem/agents.xgo:121:1
 	return d
 }
-//line cmd/xylem/agents.xgo:123:1
-func claudeCurrent() (model string, base string) {
 //line cmd/xylem/agents.xgo:124:1
-	d := claudeReadSettings()
+func claudeCurrent() (model string, base string) {
 //line cmd/xylem/agents.xgo:125:1
-	env, _ := d["env"].(map[string]interface{})
+	d := claudeReadSettings()
 //line cmd/xylem/agents.xgo:126:1
+	env, _ := d["env"].(map[string]interface{})
+//line cmd/xylem/agents.xgo:127:1
 	if env != nil {
-//line cmd/xylem/agents.xgo:127:1
-		if
-//line cmd/xylem/agents.xgo:127:1
-		v, ok := env["ANTHROPIC_MODEL"].(string); ok {
 //line cmd/xylem/agents.xgo:128:1
+		if
+//line cmd/xylem/agents.xgo:128:1
+		v, ok := env["ANTHROPIC_MODEL"].(string); ok {
+//line cmd/xylem/agents.xgo:129:1
 			model = v
 		}
-//line cmd/xylem/agents.xgo:130:1
-		if
-//line cmd/xylem/agents.xgo:130:1
-		v, ok := env["ANTHROPIC_BASE_URL"].(string); ok {
 //line cmd/xylem/agents.xgo:131:1
+		if
+//line cmd/xylem/agents.xgo:131:1
+		v, ok := env["ANTHROPIC_BASE_URL"].(string); ok {
+//line cmd/xylem/agents.xgo:132:1
 			base = v
 		}
 	}
-//line cmd/xylem/agents.xgo:134:1
+//line cmd/xylem/agents.xgo:135:1
 	if
-//line cmd/xylem/agents.xgo:134:1
+//line cmd/xylem/agents.xgo:135:1
 	ov, ok := d["modelOverrides"].(map[string]string); ok {
-//line cmd/xylem/agents.xgo:135:1
-		if
-//line cmd/xylem/agents.xgo:135:1
-		alias, ok := ov[model]; ok {
 //line cmd/xylem/agents.xgo:136:1
+		if
+//line cmd/xylem/agents.xgo:136:1
+		alias, ok := ov[model]; ok {
+//line cmd/xylem/agents.xgo:137:1
 			model = model + " → " + alias
 		}
 	}
-//line cmd/xylem/agents.xgo:139:1
+//line cmd/xylem/agents.xgo:140:1
 	return model, base
 }
-//line cmd/xylem/agents.xgo:142:1
-func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 //line cmd/xylem/agents.xgo:143:1
-	path := claudeSettingsPath()
+func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 //line cmd/xylem/agents.xgo:144:1
+	path := claudeSettingsPath()
+//line cmd/xylem/agents.xgo:145:1
 	d := claudeReadSettings()
-//line cmd/xylem/agents.xgo:146:1
-	env, _ := d["env"].(map[string]interface{})
 //line cmd/xylem/agents.xgo:147:1
-	if env == nil {
+	env, _ := d["env"].(map[string]interface{})
 //line cmd/xylem/agents.xgo:148:1
+	if env == nil {
+//line cmd/xylem/agents.xgo:149:1
 		env = map[string]interface{}{}
 	}
-//line cmd/xylem/agents.xgo:150:1
-	var changes []string
 //line cmd/xylem/agents.xgo:151:1
-	set := func(k string, v string) {
+	var changes []string
 //line cmd/xylem/agents.xgo:152:1
-		old, _ := env[k].(string)
+	set := func(k string, v string) {
 //line cmd/xylem/agents.xgo:153:1
-		if old == v {
+		old, _ := env[k].(string)
 //line cmd/xylem/agents.xgo:154:1
+		if old == v {
+//line cmd/xylem/agents.xgo:155:1
 			return
 		}
-//line cmd/xylem/agents.xgo:156:1
-		if old == "" {
 //line cmd/xylem/agents.xgo:157:1
-			changes = append(changes, fmt.Sprintf("env.%s = %s", k, v))
+		if old == "" {
+//line cmd/xylem/agents.xgo:158:1
+			changes = append(changes, stringutil.Concat("env.", k, " = ", v))
 		} else {
-//line cmd/xylem/agents.xgo:159:1
-			changes = append(changes, fmt.Sprintf("env.%s: %s → %s", k, old, v))
+//line cmd/xylem/agents.xgo:160:1
+			changes = append(changes, stringutil.Concat("env.", k, ": ", old, " → ", v))
 		}
-//line cmd/xylem/agents.xgo:161:1
+//line cmd/xylem/agents.xgo:162:1
 		env[k] = v
 	}
-//line cmd/xylem/agents.xgo:163:1
-	set("ANTHROPIC_BASE_URL", opts.GatewayURL)
 //line cmd/xylem/agents.xgo:164:1
-	if opts.APIKey != "" {
+	set("ANTHROPIC_BASE_URL", opts.GatewayURL)
 //line cmd/xylem/agents.xgo:165:1
+	if opts.APIKey != "" {
+//line cmd/xylem/agents.xgo:166:1
 		set("ANTHROPIC_AUTH_TOKEN", opts.APIKey)
 	}
-//line cmd/xylem/agents.xgo:168:1
-	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 //line cmd/xylem/agents.xgo:169:1
-	if opts.MaxContext > 0 {
+	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 //line cmd/xylem/agents.xgo:170:1
+	if opts.MaxContext > 0 {
+//line cmd/xylem/agents.xgo:171:1
 		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
 	}
-//line cmd/xylem/agents.xgo:172:1
-	if
-//line cmd/xylem/agents.xgo:172:1
-	old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
 //line cmd/xylem/agents.xgo:173:1
-		delete(env, "ANTHROPIC_API_KEY")
+	if
+//line cmd/xylem/agents.xgo:173:1
+	old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
 //line cmd/xylem/agents.xgo:174:1
+		delete(env, "ANTHROPIC_API_KEY")
+//line cmd/xylem/agents.xgo:175:1
 		changes = append(changes, "env.ANTHROPIC_API_KEY: 删除空值")
 	}
-//line cmd/xylem/agents.xgo:176:1
+//line cmd/xylem/agents.xgo:177:1
 	d["env"] = env
-//line cmd/xylem/agents.xgo:178:1
-	ov, _ := d["modelOverrides"].(map[string]interface{})
 //line cmd/xylem/agents.xgo:179:1
-	if ov == nil {
+	ov, _ := d["modelOverrides"].(map[string]interface{})
 //line cmd/xylem/agents.xgo:180:1
+	if ov == nil {
+//line cmd/xylem/agents.xgo:181:1
 		ov = map[string]interface{}{}
 	}
-//line cmd/xylem/agents.xgo:182:1
+//line cmd/xylem/agents.xgo:183:1
 	alias := Agent{}.Alias(opts)
-//line cmd/xylem/agents.xgo:183:1
-	if
-//line cmd/xylem/agents.xgo:183:1
-	old, _ := ov["claude-sonnet-4-6"].(string); old != alias {
 //line cmd/xylem/agents.xgo:184:1
-		changes = append(changes, fmt.Sprintf("modelOverrides.claude-sonnet-4-6 = %s", alias))
+	if
+//line cmd/xylem/agents.xgo:184:1
+	old, _ := ov["claude-sonnet-4-6"].(string); old != alias {
+//line cmd/xylem/agents.xgo:185:1
+		changes = append(changes, stringutil.Concat("modelOverrides.claude-sonnet-4-6 = ", alias))
 	}
-//line cmd/xylem/agents.xgo:186:1
-	ov["claude-sonnet-4-6"] = alias
 //line cmd/xylem/agents.xgo:187:1
+	ov["claude-sonnet-4-6"] = alias
+//line cmd/xylem/agents.xgo:188:1
 	d["modelOverrides"] = ov
-//line cmd/xylem/agents.xgo:189:1
-	out, err := json.MarshalIndent(d, "", "  ")
 //line cmd/xylem/agents.xgo:190:1
-	if err != nil {
+	out, err := json.MarshalIndent(d, "", "  ")
 //line cmd/xylem/agents.xgo:191:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:192:1
 		return nil, err
 	}
-//line cmd/xylem/agents.xgo:193:1
+//line cmd/xylem/agents.xgo:194:1
 	out = append(out, '\n')
-//line cmd/xylem/agents.xgo:195:1
-	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: `claude -p "只回复两个字：收到"`}
 //line cmd/xylem/agents.xgo:196:1
-	if opts.DryRun {
+	res := &ApplyResult{Path: path, Changes: changes, Content: string(out), Verify: `claude -p "只回复两个字：收到"`}
 //line cmd/xylem/agents.xgo:197:1
+	if opts.DryRun {
+//line cmd/xylem/agents.xgo:198:1
 		return res, nil
 	}
-//line cmd/xylem/agents.xgo:199:1
-	if
-//line cmd/xylem/agents.xgo:199:1
-	_, err := backupFile(path); err != nil {
 //line cmd/xylem/agents.xgo:200:1
-		return nil, err
-	}
-//line cmd/xylem/agents.xgo:202:1
 	if
-//line cmd/xylem/agents.xgo:202:1
-	err := writeAtomic(path, out, 0o600); err != nil {
-//line cmd/xylem/agents.xgo:203:1
+//line cmd/xylem/agents.xgo:200:1
+	_, err := backupFile(path); err != nil {
+//line cmd/xylem/agents.xgo:201:1
 		return nil, err
 	}
-//line cmd/xylem/agents.xgo:205:1
+//line cmd/xylem/agents.xgo:203:1
+	if
+//line cmd/xylem/agents.xgo:203:1
+	err := writeAtomic(path, out, 0o600); err != nil {
+//line cmd/xylem/agents.xgo:204:1
+		return nil, err
+	}
+//line cmd/xylem/agents.xgo:206:1
 	return res, nil
 }
-//line cmd/xylem/agents.xgo:210:1
-func codexDetect() (string, bool) {
 //line cmd/xylem/agents.xgo:211:1
-	p, err := exec.LookPath("codex")
+func codexDetect() (string, bool) {
 //line cmd/xylem/agents.xgo:212:1
-	if err != nil {
+	p, err := exec.LookPath("codex")
 //line cmd/xylem/agents.xgo:213:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:214:1
 		return "", false
 	}
-//line cmd/xylem/agents.xgo:215:1
-	out, err := exec.Command(p, "--version").Output()
 //line cmd/xylem/agents.xgo:216:1
-	if err != nil {
+	out, err := exec.Command(p, "--version").Output()
 //line cmd/xylem/agents.xgo:217:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:218:1
 		return "", true
 	}
-//line cmd/xylem/agents.xgo:219:1
+//line cmd/xylem/agents.xgo:220:1
 	return strings.TrimSpace(string(out)), true
 }
 
 var topLevelRe = func(key string) *regexp.Regexp {
-//line cmd/xylem/agents.xgo:224:1
+//line cmd/xylem/agents.xgo:225:1
 	return regexp.MustCompile(`^\s*` + regexp.QuoteMeta(key) + `\s*=`)
 }
-//line cmd/xylem/agents.xgo:228:1
-func codexCurrent() (model string, base string) {
 //line cmd/xylem/agents.xgo:229:1
-	b, err := os.ReadFile(codexConfigPath())
+func codexCurrent() (model string, base string) {
 //line cmd/xylem/agents.xgo:230:1
-	if err != nil {
+	b, err := os.ReadFile(codexConfigPath())
 //line cmd/xylem/agents.xgo:231:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:232:1
 		return "", ""
 	}
-//line cmd/xylem/agents.xgo:233:1
-	lines := strings.Split(string(b), "\n")
 //line cmd/xylem/agents.xgo:234:1
+	lines := strings.Split(string(b), "\n")
+//line cmd/xylem/agents.xgo:235:1
 	section := ""
 	for
-//line cmd/xylem/agents.xgo:235:1
-	_, l := range lines {
 //line cmd/xylem/agents.xgo:236:1
-		t := strings.TrimSpace(l)
+	_, l := range lines {
 //line cmd/xylem/agents.xgo:237:1
-		if strings.HasPrefix(t, "[") {
+		t := strings.TrimSpace(l)
 //line cmd/xylem/agents.xgo:238:1
-			section = strings.Trim(t, "[]")
+		if strings.HasPrefix(t, "[") {
 //line cmd/xylem/agents.xgo:239:1
+			section = strings.Trim(t, "[]")
+//line cmd/xylem/agents.xgo:240:1
 			continue
 		}
-//line cmd/xylem/agents.xgo:241:1
+//line cmd/xylem/agents.xgo:242:1
 		if strings.HasPrefix(t, "model ") || strings.HasPrefix(t, "model=") {
 		}
-//line cmd/xylem/agents.xgo:243:1
-		switch {
 //line cmd/xylem/agents.xgo:244:1
+		switch {
+//line cmd/xylem/agents.xgo:245:1
 		case section == "" && topLevelRe("model").MatchString(l):
-//line cmd/xylem/agents.xgo:260:1
+//line cmd/xylem/agents.xgo:261:1
 			model = tomlValue(l)
-//line cmd/xylem/agents.xgo:246:1
-		case section == "" && topLevelRe("model_provider").MatchString(l):
 //line cmd/xylem/agents.xgo:247:1
-			model = model + " @ " + tomlValue(l)
+		case section == "" && topLevelRe("model_provider").MatchString(l):
 //line cmd/xylem/agents.xgo:248:1
-		case section == "model_providers.xylem" && topLevelRe("base_url").MatchString(l):
+			model = model + " @ " + tomlValue(l)
 //line cmd/xylem/agents.xgo:249:1
+		case section == "model_providers.xylem" && topLevelRe("base_url").MatchString(l):
+//line cmd/xylem/agents.xgo:250:1
 			base = tomlValue(l)
 		}
 	}
-//line cmd/xylem/agents.xgo:252:1
+//line cmd/xylem/agents.xgo:253:1
 	return model, base
 }
-//line cmd/xylem/agents.xgo:255:1
-func tomlValue(line string) string {
 //line cmd/xylem/agents.xgo:256:1
-	i := strings.Index(line, "=")
+func tomlValue(line string) string {
 //line cmd/xylem/agents.xgo:257:1
-	if i < 0 {
+	i := strings.Index(line, "=")
 //line cmd/xylem/agents.xgo:258:1
+	if i < 0 {
+//line cmd/xylem/agents.xgo:259:1
 		return ""
 	}
-//line cmd/xylem/agents.xgo:260:1
+//line cmd/xylem/agents.xgo:261:1
 	return strings.Trim(strings.TrimSpace(line[i+1:]), `'"`)
 }
-//line cmd/xylem/agents.xgo:263:1
+//line cmd/xylem/agents.xgo:264:1
 // setTopLevel 在第一个 section 之前设置/替换顶层键。
 func setTopLevel(lines []string, key string, value string) []string {
-//line cmd/xylem/agents.xgo:265:1
-	re := topLevelRe(key)
 //line cmd/xylem/agents.xgo:266:1
+	re := topLevelRe(key)
+//line cmd/xylem/agents.xgo:267:1
 	out := []string{}
 	for
-//line cmd/xylem/agents.xgo:267:1
-	i, l := range lines {
 //line cmd/xylem/agents.xgo:268:1
-		t := strings.TrimSpace(l)
+	i, l := range lines {
 //line cmd/xylem/agents.xgo:269:1
-		if strings.HasPrefix(t, "[") {
+		t := strings.TrimSpace(l)
 //line cmd/xylem/agents.xgo:270:1
-			out = append(out, fmt.Sprintf("%s = '%s'", key, value))
+		if strings.HasPrefix(t, "[") {
 //line cmd/xylem/agents.xgo:271:1
+			out = append(out, stringutil.Concat(key, " = '", value, "'"))
+//line cmd/xylem/agents.xgo:272:1
 			return append(out, lines[i:]...)
 		}
-//line cmd/xylem/agents.xgo:273:1
-		if re.MatchString(l) {
 //line cmd/xylem/agents.xgo:274:1
-			out = append(out, fmt.Sprintf("%s = '%s'", key, value))
+		if re.MatchString(l) {
 //line cmd/xylem/agents.xgo:275:1
+			out = append(out, stringutil.Concat(key, " = '", value, "'"))
+//line cmd/xylem/agents.xgo:276:1
 			return append(out, lines[i+1:]...)
 		}
-//line cmd/xylem/agents.xgo:277:1
+//line cmd/xylem/agents.xgo:278:1
 		out = append(out, l)
 	}
-//line cmd/xylem/agents.xgo:279:1
-	return append(out, fmt.Sprintf("%s = '%s'", key, value))
+//line cmd/xylem/agents.xgo:280:1
+	return append(out, stringutil.Concat(key, " = '", value, "'"))
 }
-//line cmd/xylem/agents.xgo:282:1
+//line cmd/xylem/agents.xgo:283:1
 // removeSection 删除某个 [section] 到下一个 section 之间的内容。
 func removeSection(lines []string, section string) ([]string, bool) {
-//line cmd/xylem/agents.xgo:284:1
-	out := []string{}
 //line cmd/xylem/agents.xgo:285:1
-	skip := false
+	out := []string{}
 //line cmd/xylem/agents.xgo:286:1
+	skip := false
+//line cmd/xylem/agents.xgo:287:1
 	found := false
 	for
-//line cmd/xylem/agents.xgo:287:1
-	_, l := range lines {
 //line cmd/xylem/agents.xgo:288:1
-		t := strings.TrimSpace(l)
+	_, l := range lines {
 //line cmd/xylem/agents.xgo:289:1
-		if strings.HasPrefix(t, "[") {
+		t := strings.TrimSpace(l)
 //line cmd/xylem/agents.xgo:290:1
-			skip = t == "["+section+"]"
+		if strings.HasPrefix(t, "[") {
 //line cmd/xylem/agents.xgo:291:1
-			if skip {
+			skip = t == "["+section+"]"
 //line cmd/xylem/agents.xgo:292:1
+			if skip {
+//line cmd/xylem/agents.xgo:293:1
 				found = true
 			}
 		}
-//line cmd/xylem/agents.xgo:295:1
-		if skip {
 //line cmd/xylem/agents.xgo:296:1
+		if skip {
+//line cmd/xylem/agents.xgo:297:1
 			continue
 		}
-//line cmd/xylem/agents.xgo:298:1
+//line cmd/xylem/agents.xgo:299:1
 		out = append(out, l)
 	}
-//line cmd/xylem/agents.xgo:300:1
+//line cmd/xylem/agents.xgo:301:1
 	return out, found
 }
-//line cmd/xylem/agents.xgo:303:1
-func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 //line cmd/xylem/agents.xgo:304:1
-	path := codexConfigPath()
+func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 //line cmd/xylem/agents.xgo:305:1
+	path := codexConfigPath()
+//line cmd/xylem/agents.xgo:306:1
 	var lines []string
-//line cmd/xylem/agents.xgo:306:1
-	if
-//line cmd/xylem/agents.xgo:306:1
-	b, err := os.ReadFile(path); err == nil {
 //line cmd/xylem/agents.xgo:307:1
+	if
+//line cmd/xylem/agents.xgo:307:1
+	b, err := os.ReadFile(path); err == nil {
+//line cmd/xylem/agents.xgo:308:1
 		lines = strings.Split(string(b), "\n")
 	}
-//line cmd/xylem/agents.xgo:309:1
-	var changes []string
 //line cmd/xylem/agents.xgo:310:1
+	var changes []string
+//line cmd/xylem/agents.xgo:311:1
 	alias := Agent{}.Alias(opts)
-//line cmd/xylem/agents.xgo:312:1
-	lines = setTopLevel(lines, "model_provider", "xylem")
 //line cmd/xylem/agents.xgo:313:1
+	lines = setTopLevel(lines, "model_provider", "xylem")
+//line cmd/xylem/agents.xgo:314:1
 	lines = setTopLevel(lines, "model", alias)
-//line cmd/xylem/agents.xgo:315:1
-	base := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
 //line cmd/xylem/agents.xgo:316:1
-	lines, had := removeSection(lines, "model_providers.xylem")
+	base := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
 //line cmd/xylem/agents.xgo:317:1
-	if had {
+	lines, had := removeSection(lines, "model_providers.xylem")
 //line cmd/xylem/agents.xgo:318:1
+	if had {
+//line cmd/xylem/agents.xgo:319:1
 		changes = append(changes, "[model_providers.xylem] 已更新")
 	} else {
-//line cmd/xylem/agents.xgo:320:1
+//line cmd/xylem/agents.xgo:321:1
 		changes = append(changes, "[model_providers.xylem] 已新增")
 	}
-//line cmd/xylem/agents.xgo:322:1
-	block := []string{"[model_providers.xylem]", "name = 'xylem'", fmt.Sprintf("base_url = '%s'", base), "wire_api = 'responses'", "requires_openai_auth = false"}
-//line cmd/xylem/agents.xgo:329:1
-	if opts.APIKey != "" {
+//line cmd/xylem/agents.xgo:323:1
+	block := []string{"[model_providers.xylem]", "name = 'xylem'", stringutil.Concat("base_url = '", base, "'"), "wire_api = 'responses'", "requires_openai_auth = false"}
 //line cmd/xylem/agents.xgo:330:1
-		block = append(block, fmt.Sprintf("experimental_bearer_token = '%s'", opts.APIKey))
+	if opts.APIKey != "" {
+//line cmd/xylem/agents.xgo:331:1
+		block = append(block, stringutil.Concat("experimental_bearer_token = '", opts.APIKey, "'"))
 	}
-//line cmd/xylem/agents.xgo:333:1
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
 //line cmd/xylem/agents.xgo:334:1
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+//line cmd/xylem/agents.xgo:335:1
 		lines = lines[:len(lines)-1]
 	}
-//line cmd/xylem/agents.xgo:336:1
-	lines = append(lines, "")
 //line cmd/xylem/agents.xgo:337:1
-	lines = append(lines, block...)
+	lines = append(lines, "")
 //line cmd/xylem/agents.xgo:338:1
-	changes = append(changes, fmt.Sprintf("model = %s", alias), fmt.Sprintf("base_url = %s", base))
-//line cmd/xylem/agents.xgo:342:1
-	out := strings.Join(lines, "\n") + "\n"
+	lines = append(lines, block...)
+//line cmd/xylem/agents.xgo:339:1
+	changes = append(changes, stringutil.Concat("model = ", alias), stringutil.Concat("base_url = ", base))
 //line cmd/xylem/agents.xgo:343:1
-	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: `codex exec "只回复两个字：收到"`}
+	out := strings.Join(lines, "\n") + "\n"
 //line cmd/xylem/agents.xgo:344:1
-	if opts.DryRun {
+	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: `codex exec "只回复两个字：收到"`}
 //line cmd/xylem/agents.xgo:345:1
+	if opts.DryRun {
+//line cmd/xylem/agents.xgo:346:1
 		return res, nil
 	}
-//line cmd/xylem/agents.xgo:347:1
-	if
-//line cmd/xylem/agents.xgo:347:1
-	_, err := backupFile(path); err != nil {
 //line cmd/xylem/agents.xgo:348:1
+	if
+//line cmd/xylem/agents.xgo:348:1
+	_, err := backupFile(path); err != nil {
+//line cmd/xylem/agents.xgo:349:1
 		return nil, err
 	}
-//line cmd/xylem/agents.xgo:350:1
-	if
-//line cmd/xylem/agents.xgo:350:1
-	err := writeAtomic(path, []byte(out), 0o600); err != nil {
 //line cmd/xylem/agents.xgo:351:1
+	if
+//line cmd/xylem/agents.xgo:351:1
+	err := writeAtomic(path, []byte(out), 0o600); err != nil {
+//line cmd/xylem/agents.xgo:352:1
 		return nil, err
 	}
-//line cmd/xylem/agents.xgo:353:1
-	if
-//line cmd/xylem/agents.xgo:353:1
-	note := stopStaleAppServer(path); note != "" {
 //line cmd/xylem/agents.xgo:354:1
+	if
+//line cmd/xylem/agents.xgo:354:1
+	note := stopStaleAppServer(path); note != "" {
+//line cmd/xylem/agents.xgo:355:1
 		res.Changes = append(res.Changes, note)
 	}
-//line cmd/xylem/agents.xgo:356:1
+//line cmd/xylem/agents.xgo:357:1
 	return res, nil
 }
-//line cmd/xylem/agents.xgo:359:1
+//line cmd/xylem/agents.xgo:360:1
 // stopStaleAppServer 在写入配置后停掉早于配置修改的 codex app-server：
 // 常驻进程缓存旧 provider 列表，TUI 会报 "model provider is no longer configured"。
 func stopStaleAppServer(cfgPath string) string {
-//line cmd/xylem/agents.xgo:362:1
-	pidPath := filepath.Join(filepath.Dir(cfgPath), "app-server-daemon", "daemon.pid")
 //line cmd/xylem/agents.xgo:363:1
-	st, err := os.Stat(pidPath)
+	pidPath := filepath.Join(filepath.Dir(cfgPath), "app-server-daemon", "daemon.pid")
 //line cmd/xylem/agents.xgo:364:1
-	if err != nil {
+	st, err := os.Stat(pidPath)
 //line cmd/xylem/agents.xgo:365:1
-		return ""
-	}
-//line cmd/xylem/agents.xgo:367:1
-	cfg, err := os.Stat(cfgPath)
-//line cmd/xylem/agents.xgo:368:1
-	if err != nil || !cfg.ModTime().After(st.ModTime()) {
-//line cmd/xylem/agents.xgo:369:1
-		return ""
-	}
-//line cmd/xylem/agents.xgo:371:1
-	b, err := os.ReadFile(pidPath)
-//line cmd/xylem/agents.xgo:372:1
 	if err != nil {
-//line cmd/xylem/agents.xgo:373:1
+//line cmd/xylem/agents.xgo:366:1
 		return ""
 	}
-//line cmd/xylem/agents.xgo:375:1
+//line cmd/xylem/agents.xgo:368:1
+	cfg, err := os.Stat(cfgPath)
+//line cmd/xylem/agents.xgo:369:1
+	if err != nil || !cfg.ModTime().After(st.ModTime()) {
+//line cmd/xylem/agents.xgo:370:1
+		return ""
+	}
+//line cmd/xylem/agents.xgo:372:1
+	b, err := os.ReadFile(pidPath)
+//line cmd/xylem/agents.xgo:373:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:374:1
+		return ""
+	}
+//line cmd/xylem/agents.xgo:376:1
 	var v struct {
 		PID int `json:"pid"`
 	}
-//line cmd/xylem/agents.xgo:378:1
-	if json.Unmarshal(b, &v) != nil || v.PID <= 0 {
 //line cmd/xylem/agents.xgo:379:1
+	if json.Unmarshal(b, &v) != nil || v.PID <= 0 {
+//line cmd/xylem/agents.xgo:380:1
 		return ""
 	}
-//line cmd/xylem/agents.xgo:381:1
-	p, err := os.FindProcess(v.PID)
 //line cmd/xylem/agents.xgo:382:1
-	if err != nil {
+	p, err := os.FindProcess(v.PID)
 //line cmd/xylem/agents.xgo:383:1
+	if err != nil {
+//line cmd/xylem/agents.xgo:384:1
 		return ""
 	}
-//line cmd/xylem/agents.xgo:385:1
-	if
-//line cmd/xylem/agents.xgo:385:1
-	err := p.Signal(syscall.SIGTERM); err != nil {
 //line cmd/xylem/agents.xgo:386:1
+	if
+//line cmd/xylem/agents.xgo:386:1
+	err := p.Signal(syscall.SIGTERM); err != nil {
+//line cmd/xylem/agents.xgo:387:1
 		return ""
 	}
-//line cmd/xylem/agents.xgo:388:1
-	return fmt.Sprintf("已停掉旧 codex app-server (pid %d) 以便加载新配置", v.PID)
+//line cmd/xylem/agents.xgo:389:1
+	return stringutil.Concat("已停掉旧 codex app-server (pid ", strconv.Itoa(v.PID), ") 以便加载新配置")
 }
-//line cmd/xylem/agents.xgo:391:1
-func Agents() []Agent {
 //line cmd/xylem/agents.xgo:392:1
+func Agents() []Agent {
+//line cmd/xylem/agents.xgo:393:1
 	return []Agent{Agent{ID: "claude", Name: "Claude Code", Desc: "Anthropic 协议 · /v1/messages", Detect: claudeDetect, Current: claudeCurrent, Apply: claudeApply, ConfigAt: claudeSettingsPath}, Agent{ID: "codex", Name: "Codex CLI", Desc: "OpenAI Responses 协议 · /v1/responses", Detect: codexDetect, Current: codexCurrent, Apply: codexApply, ConfigAt: codexConfigPath}}
 }
-//line cmd/xylem/agents.xgo:404:1
+//line cmd/xylem/agents.xgo:405:1
 func FindAgent(id string) (Agent, bool) {
 	for
-//line cmd/xylem/agents.xgo:405:1
-	_, a := range Agents() {
 //line cmd/xylem/agents.xgo:406:1
-		if a.ID == id || strings.EqualFold(a.Name, id) {
+	_, a := range Agents() {
 //line cmd/xylem/agents.xgo:407:1
+		if a.ID == id || strings.EqualFold(a.Name, id) {
+//line cmd/xylem/agents.xgo:408:1
 			return a, true
 		}
 	}
-//line cmd/xylem/agents.xgo:410:1
+//line cmd/xylem/agents.xgo:411:1
 	return Agent{}, false
 }
 //line cmd/xylem/gateway.xgo:25:1
@@ -1348,7 +1352,7 @@ func (m *tui) View() string {
 //line cmd/xylem/tui.xgo:319:1
 		if m.maxCtx > 0 {
 //line cmd/xylem/tui.xgo:320:1
-			b.WriteString(stText.Render("上下文: ") + fmt.Sprintf("%d tokens（用于告知 agent 真实窗口）", m.maxCtx) + "\n")
+			b.WriteString(stText.Render("上下文: ") + stringutil.Concat(strconv.Itoa(m.maxCtx), " tokens（用于告知 agent 真实窗口）") + "\n")
 		}
 //line cmd/xylem/tui.xgo:322:1
 		b.WriteString("\n" + stWarn.Render("将修改上述文件（自动备份 .bak-时间戳）") + "\n\n")
