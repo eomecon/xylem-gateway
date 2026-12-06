@@ -72,11 +72,11 @@ type put_api_config struct {
 	yap.Handler
 	*AppV2
 }
-//line main.yap:1
+//line app/main.yap:1
 func (this *AppV2) MainEntry() {
-//line main.yap:1:1
+//line app/main.yap:1:1
 	this.Static__0("/ui", this.FS("public"))
-//line main.yap:3:1
+//line app/main.yap:3:1
 	this.Run(":10178")
 }
 func (this *AppV2) Main() {
@@ -97,10 +97,10 @@ func (this *AppV2) Main() {
 	_xgo_obj14 := &put_api_config{AppV2: this}
 	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14)
 }
-//line delete_api_models_#provider_#name.yap:5
+//line app/delete_api_models_#provider_#name.yap:5
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line delete_api_models_#provider_#name.yap:5:1
+//line app/delete_api_models_#provider_#name.yap:5:1
 	httpapi.DeleteModel(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("provider"), this.Context.Param("name"))
 }
 func (this *delete_api_models_provider_name) Classfname() string {
@@ -110,10 +110,10 @@ func (this *delete_api_models_provider_name) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line delete_api_providers_#name.yap:5
+//line app/delete_api_providers_#name.yap:5
 func (this *delete_api_providers_name) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line delete_api_providers_#name.yap:5:1
+//line app/delete_api_providers_#name.yap:5:1
 	httpapi.DeleteProvider(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
 }
 func (this *delete_api_providers_name) Classfname() string {
@@ -123,10 +123,10 @@ func (this *delete_api_providers_name) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_api_config.yap:5
+//line app/get_api_config.yap:5
 func (this *get_api_config) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_api_config.yap:5:1
+//line app/get_api_config.yap:5:1
 	httpapi.GetConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_config) Classfname() string {
@@ -136,10 +136,10 @@ func (this *get_api_config) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_api_providers.yap:5
+//line app/get_api_providers.yap:5
 func (this *get_api_providers) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_api_providers.yap:5:1
+//line app/get_api_providers.yap:5:1
 	httpapi.ListProviders(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_providers) Classfname() string {
@@ -149,10 +149,10 @@ func (this *get_api_providers) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_api_stats.yap:5
+//line app/get_api_stats.yap:5
 func (this *get_api_stats) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_api_stats.yap:5:1
+//line app/get_api_stats.yap:5:1
 	httpapi.Stats(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_stats) Classfname() string {
@@ -162,10 +162,10 @@ func (this *get_api_stats) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_download_xylem.yap:5
+//line app/get_download_xylem.yap:5
 func (this *get_download_xylem) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_download_xylem.yap:5:1
+//line app/get_download_xylem.yap:5:1
 	httpapi.DownloadCLI(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_download_xylem) Classfname() string {
@@ -175,10 +175,10 @@ func (this *get_download_xylem) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_health.yap:5
+//line app/get_health.yap:5
 func (this *get_health) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_health.yap:5:1
+//line app/get_health.yap:5:1
 	httpapi.Health(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_health) Classfname() string {
@@ -188,10 +188,10 @@ func (this *get_health) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_install.yap:5
+//line app/get_install.yap:5
 func (this *get_install) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_install.yap:5:1
+//line app/get_install.yap:5:1
 	httpapi.InstallScript(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_install) Classfname() string {
@@ -201,10 +201,10 @@ func (this *get_install) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line get_v1_models.yap:5
+//line app/get_v1_models.yap:5
 func (this *get_v1_models) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line get_v1_models.yap:5:1
+//line app/get_v1_models.yap:5:1
 	httpapi.ListModels(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_v1_models) Classfname() string {
@@ -214,10 +214,10 @@ func (this *get_v1_models) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_api_models.yap:5
+//line app/post_api_models.yap:5
 func (this *post_api_models) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_api_models.yap:5:1
+//line app/post_api_models.yap:5:1
 	httpapi.AddModel(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_api_models) Classfname() string {
@@ -227,10 +227,10 @@ func (this *post_api_models) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_api_providers.yap:5
+//line app/post_api_providers.yap:5
 func (this *post_api_providers) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_api_providers.yap:5:1
+//line app/post_api_providers.yap:5:1
 	httpapi.AddProvider(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_api_providers) Classfname() string {
@@ -240,10 +240,10 @@ func (this *post_api_providers) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_v1_chat_completions.yap:5
+//line app/post_v1_chat_completions.yap:5
 func (this *post_v1_chat_completions) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_v1_chat_completions.yap:5:1
+//line app/post_v1_chat_completions.yap:5:1
 	httpapi.ChatCompletions(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_chat_completions) Classfname() string {
@@ -253,10 +253,10 @@ func (this *post_v1_chat_completions) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_v1_messages.yap:5
+//line app/post_v1_messages.yap:5
 func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_v1_messages.yap:5:1
+//line app/post_v1_messages.yap:5:1
 	httpapi.Messages(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_messages) Classfname() string {
@@ -266,10 +266,10 @@ func (this *post_v1_messages) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line post_v1_responses.yap:5
+//line app/post_v1_responses.yap:5
 func (this *post_v1_responses) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line post_v1_responses.yap:5:1
+//line app/post_v1_responses.yap:5:1
 	httpapi.Responses(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_responses) Classfname() string {
@@ -279,10 +279,10 @@ func (this *post_v1_responses) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }
-//line put_api_config.yap:5
+//line app/put_api_config.yap:5
 func (this *put_api_config) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line put_api_config.yap:5:1
+//line app/put_api_config.yap:5:1
 	httpapi.SaveConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *put_api_config) Classfname() string {

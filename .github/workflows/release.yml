@@ -35,7 +35,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           case "$GITHUB_REF_TYPE" in tag) ;; *) VERSION="0.0.0-dev" ;; esac
           go build -trimpath -ldflags "-s -w -X main.cliVersion=${VERSION}" -o dist/xylem ./cmd/xylem
-          go build -trimpath -ldflags "-s -w" -o dist/ai-gateway .
+          go build -trimpath -ldflags "-s -w" -o dist/ai-gateway ./app
       - name: Package
         run: |
           cd dist

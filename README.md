@@ -23,7 +23,8 @@ xylem setup --agent codex --model auto        # 非交互写入（--dry-run 预�
 ## 代码分层（纯血 XGo）
 
 ```
-根目录 *.yap          接口层：yap 文件名即路由（全部由 routes/routes.json 生成，勿手改）
+app/                  yap 应用包：main.yap + 15 个路由 .yap（全部由 routes/routes.json 生成，勿手改）
+                      构建：xgo build -o ai-gateway ./app
 internal/httpapi/     HTTP 适配层：每个路由一个 net/http handler
 internal/protocol/    协议层：Anthropic / OpenAI Responses ↔ 内部 Chat 转换
 internal/core/        领域层：厂商注册表、路由选择、上游客户端、统计、配置读写
@@ -34,13 +35,14 @@ cmd/xylem/            CLI（bubbletea TUI，纯 .xgo）
 - 实现代码全部是 `.xgo`；仅保留 `xgo_autogen.go`（编译器生成，勿手改）与 `*_test.go`
 - 改完 `.xgo` 需跑一次 `xgo build <pkg>` 重新生成对应的 `xgo_autogen.go`
 - 路由统一管理：只改 `routes/routes.json`，再执行 `python3 scripts/gen_routes.py`
-  （yap 要求 `.yap` 位于应用根目录、且不支持子目录/软链，已实测）
+  （yap 只注册「包目录下」的 .yap，不支持子目录/软链；因此整个应用放进 app/ 包，
+   根目录保持干净，`scripts/gen_routes.py --check` 由 CI 校验一致性）
 
 ## 运行网关
 
 ```bash
 unset GOROOT            # 若本机 gvm 设置了旧 GOROOT
-xgo build .             # 生成 ai-gateway 与 xgo_autogen.go
+xgo build -o ai-gateway ./app   # 生成 ai-gateway（yap 应用在 app/ 包）
 ./ai-gateway            # 默认监听 :10178，控制台 /ui
 ```
 
