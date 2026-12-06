@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -89,6 +90,7 @@ type ModelRegistry struct {
 }
 
 func LoadRegistry(path string) (*ModelRegistry, error) {
+	MigrateLegacyConfig()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -114,9 +116,42 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	return reg, nil
 }
 
+// ConfigDir 返回配置目录（默认 ~/.xylem，含平台/厂商密钥，权限 0700）。
+func ConfigDir() string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".xylem")
+	}
+	return "."
+}
+
+// DefaultRegistryPath 配置优先级：AI_GATEWAY_CONFIG > ~/.xylem/config.json。
 func DefaultRegistryPath() string {
 	if p := os.Getenv("AI_GATEWAY_CONFIG"); p != "" {
 		return p
 	}
-	return "config.json"
+	return filepath.Join(ConfigDir(), "config.json")
+}
+
+// MigrateLegacyConfig 把旧版仓库根目录的 config.json 迁移到 ~/.xylem/。
+// 只在默认路径生效，且目标不存在时才迁移，返回迁移后的说明（无迁移返回空串）。
+func MigrateLegacyConfig() string {
+	dst := DefaultRegistryPath()
+	if _, err := os.Stat(dst); err == nil {
+		return ""
+	}
+	legacy := "config.json"
+	if _, err := os.Stat(legacy); err != nil {
+		return ""
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(legacy)
+	if err != nil {
+		return ""
+	}
+	if err := os.WriteFile(dst, data, 0o600); err != nil {
+		return ""
+	}
+	return "已将 " + legacy + " 迁移到 " + dst + "（旧文件保留，可自行删除）"
 }

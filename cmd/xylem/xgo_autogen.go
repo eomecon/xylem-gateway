@@ -825,66 +825,70 @@ func configCandidates() []string {
 //line cmd/xylem/gateway.xgo:114:1
 		paths = append(paths, v)
 	}
-//line cmd/xylem/gateway.xgo:116:1
-	if
-//line cmd/xylem/gateway.xgo:116:1
-	wd, err := os.Getwd(); err == nil {
 //line cmd/xylem/gateway.xgo:117:1
-		for {
+	if
+//line cmd/xylem/gateway.xgo:117:1
+	home, err := os.UserHomeDir(); err == nil {
 //line cmd/xylem/gateway.xgo:118:1
-			paths = append(paths, filepath.Join(wd, "config.json"))
-//line cmd/xylem/gateway.xgo:119:1
-			parent := filepath.Dir(wd)
+		paths = append(paths, filepath.Join(home, ".xylem", "config.json"))
+	}
 //line cmd/xylem/gateway.xgo:120:1
-			if parent == wd || len(paths) > 6 {
+	if
+//line cmd/xylem/gateway.xgo:120:1
+	wd, err := os.Getwd(); err == nil {
 //line cmd/xylem/gateway.xgo:121:1
+		for
+//line cmd/xylem/gateway.xgo:121:1
+		i := 0; i < 6;
+//line cmd/xylem/gateway.xgo:121:1
+		i++ {
+//line cmd/xylem/gateway.xgo:122:1
+			paths = append(paths, filepath.Join(wd, "config.json"))
+//line cmd/xylem/gateway.xgo:123:1
+			parent := filepath.Dir(wd)
+//line cmd/xylem/gateway.xgo:124:1
+			if parent == wd {
+//line cmd/xylem/gateway.xgo:125:1
 				break
 			}
-//line cmd/xylem/gateway.xgo:123:1
+//line cmd/xylem/gateway.xgo:127:1
 			wd = parent
 		}
 	}
-//line cmd/xylem/gateway.xgo:126:1
-	if
-//line cmd/xylem/gateway.xgo:126:1
-	home, err := os.UserHomeDir(); err == nil {
-//line cmd/xylem/gateway.xgo:127:1
-		paths = append(paths, filepath.Join(home, ".xylem", "config.json"))
-	}
-//line cmd/xylem/gateway.xgo:129:1
+//line cmd/xylem/gateway.xgo:130:1
 	return paths
 }
-//line cmd/xylem/gateway.xgo:132:1
+//line cmd/xylem/gateway.xgo:133:1
 // ResolveAPIKey 从环境变量或本地网关配置文件里找平台 key。
 func ResolveAPIKey() (key string, from string) {
-//line cmd/xylem/gateway.xgo:134:1
-	if
-//line cmd/xylem/gateway.xgo:134:1
-	v := strings.TrimSpace(os.Getenv("XYLEM_API_KEY")); v != "" {
 //line cmd/xylem/gateway.xgo:135:1
+	if
+//line cmd/xylem/gateway.xgo:135:1
+	v := strings.TrimSpace(os.Getenv("XYLEM_API_KEY")); v != "" {
+//line cmd/xylem/gateway.xgo:136:1
 		return v, "XYLEM_API_KEY"
 	}
 	for
-//line cmd/xylem/gateway.xgo:137:1
-	_, p := range configCandidates() {
 //line cmd/xylem/gateway.xgo:138:1
-		b, err := os.ReadFile(p)
+	_, p := range configCandidates() {
 //line cmd/xylem/gateway.xgo:139:1
-		if err != nil {
+		b, err := os.ReadFile(p)
 //line cmd/xylem/gateway.xgo:140:1
+		if err != nil {
+//line cmd/xylem/gateway.xgo:141:1
 			continue
 		}
-//line cmd/xylem/gateway.xgo:142:1
+//line cmd/xylem/gateway.xgo:143:1
 		var cfg struct {
 			APIKey string `json:"api_key"`
 		}
-//line cmd/xylem/gateway.xgo:145:1
-		if json.Unmarshal(b, &cfg) == nil && cfg.APIKey != "" {
 //line cmd/xylem/gateway.xgo:146:1
+		if json.Unmarshal(b, &cfg) == nil && cfg.APIKey != "" {
+//line cmd/xylem/gateway.xgo:147:1
 			return cfg.APIKey, p
 		}
 	}
-//line cmd/xylem/gateway.xgo:149:1
+//line cmd/xylem/gateway.xgo:150:1
 	return "", ""
 }
 // cliVersion 由构建时 -ldflags "-X main.cliVersion=..." 注入
@@ -1743,7 +1747,7 @@ func usage() {
   --agent     claude | codex（多个用逗号分隔）
   --model     auto 或具体模型名（如 coding-ali/qwen3.7-plus）
   --gateway   网关地址（默认 http://127.0.0.1:10178）
-  --key       平台 key（默认读 XYLEM_API_KEY 或网关 config.json）
+  --key       平台 key（默认读 XYLEM_API_KEY 或 ~/.xylem/config.json）
   --dry-run   只预览将写入的内容，不落盘
   --yes       跳过确认
 `)

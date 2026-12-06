@@ -52,7 +52,7 @@ func usage() {
   --agent     claude | codex（多个用逗号分隔）
   --model     auto 或具体模型名（如 coding-ali/qwen3.7-plus）
   --gateway   网关地址（默认 http://127.0.0.1:10178）
-  --key       平台 key（默认读 XYLEM_API_KEY 或网关 config.json）
+  --key       平台 key（默认读 XYLEM_API_KEY 或 ~/.xylem/config.json）
   --dry-run   只预览将写入的内容，不落盘
   --yes       跳过确认
 `)

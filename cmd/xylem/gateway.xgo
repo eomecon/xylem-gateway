@@ -113,18 +113,19 @@ func configCandidates() []string {
 	if v := strings.TrimSpace(os.Getenv("AI_GATEWAY_CONFIG")); v != "" {
 		paths = append(paths, v)
 	}
+	// 优先用户级配置，其次才是历史遗留的仓库内 config.json
+	if home, err := os.UserHomeDir(); err == nil {
+		paths = append(paths, filepath.Join(home, ".xylem", "config.json"))
+	}
 	if wd, err := os.Getwd(); err == nil {
-		for {
+		for i := 0; i < 6; i++ {
 			paths = append(paths, filepath.Join(wd, "config.json"))
 			parent := filepath.Dir(wd)
-			if parent == wd || len(paths) > 6 {
+			if parent == wd {
 				break
 			}
 			wd = parent
 		}
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		paths = append(paths, filepath.Join(home, ".xylem", "config.json"))
 	}
 	return paths
 }

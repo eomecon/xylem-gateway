@@ -63,7 +63,8 @@ git tag -a v0.1.1 -m "..." && git push origin v0.1.1
 
 ## 配置
 
-- 网关配置：`config.json`（可用 `AI_GATEWAY_CONFIG` 指定），含厂商、模型、路由规则、平台 key
+- 网关配置：`~/.xylem/config.json`（0600；可用 `AI_GATEWAY_CONFIG` 覆盖），含厂商、模型、路由规则、平台 key
+  - 旧版仓库根目录的 `config.json` 会在首次启动时自动迁移，旧文件保留可自行删除
 - Claude Code：`~/.claude/settings.json`（`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` + `modelOverrides`）
 - Codex CLI：`~/.codex/config.toml`（`[model_providers.xylem]`，`wire_api = "responses"`）
 
