@@ -3,406 +3,758 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI 路由网关 - 厂商管理</title>
+<title>Xylem Gateway · AI 路由网关</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0f1420;
-    --panel: #1a2230;
-    --panel-2: #232c3d;
-    --border: #2e384d;
-    --text: #e6ecf5;
-    --muted: #8b98ad;
-    --accent: #4f8cff;
-    --accent-2: #35c0a3;
-    --danger: #e55757;
+    --bg: #08090a;
+    --panel: #0f1011;
+    --surface: #191a1b;
+    --surface-2: #28282c;
+    --text-1: #f7f8f8;
+    --text-2: #d0d6e0;
+    --text-3: #8a8f98;
+    --text-4: #62666d;
+    --accent: #7170ff;
+    --accent-hover: #828fff;
+    --brand: #5e6ad2;
+    --green: #27a644;
+    --danger: #e5484d;
+    --border: rgba(255,255,255,0.08);
+    --border-subtle: rgba(255,255,255,0.05);
+    --radius: 8px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
   body {
     background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-    min-height: 100vh;
-  }
-  header {
-    padding: 16px 24px;
-    border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  header h1 { font-size: 18px; font-weight: 600; }
-  header .sub { color: var(--muted); font-size: 12px; }
-  .tabs { display: flex; gap: 8px; margin: 16px 24px 0; }
-  .tab {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    padding: 8px 16px;
-    border-radius: 8px;
-    color: var(--muted);
-    cursor: pointer;
+    color: var(--text-1);
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    font-feature-settings: "cv01", "ss03";
     font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
   }
-  .tab.active { background: var(--panel-2); color: var(--text); border-color: var(--accent); }
-  .content { padding: 20px 24px; }
-  .card {
+  .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+  /* ---- layout ---- */
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 224px;
     background: var(--panel);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    padding: 16px 12px;
+    position: sticky; top: 0; height: 100vh;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; }
+  .logo .mark {
+    width: 26px; height: 26px; border-radius: 7px;
+    background: linear-gradient(135deg, var(--brand), var(--accent));
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600; font-size: 13px; color: #fff; flex-shrink: 0;
+  }
+  .logo .title { font-size: 14px; font-weight: 500; letter-spacing: -0.2px; }
+  .logo .subtitle { font-size: 11px; color: var(--text-4); margin-top: 1px; }
+  .nav { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+  .nav-label { font-size: 11px; font-weight: 500; color: var(--text-4); padding: 8px 8px 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 8px; border-radius: 6px;
+    color: var(--text-2); font-size: 13px; font-weight: 500;
+    cursor: pointer; border: 1px solid transparent; user-select: none;
+  }
+  .nav-item:hover { background: rgba(255,255,255,0.03); color: var(--text-1); }
+  .nav-item.active { background: rgba(255,255,255,0.05); color: var(--text-1); }
+  .nav-item.active .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(113,112,255,0.25); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-4); flex-shrink: 0; }
+  .sidebar-foot { margin-top: auto; padding: 12px 8px 4px; border-top: 1px solid var(--border-subtle); }
+  .health { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
+  .health .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(39,166,68,0.15); }
+  .health .pulse.down { background: var(--danger); box-shadow: 0 0 0 3px rgba(229,72,77,0.15); }
+  .health .pulse.checking { background: var(--text-4); box-shadow: none; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px; border-bottom: 1px solid var(--border-subtle);
+    background: rgba(8,9,10,0.8); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .topbar h1 { font-size: 17px; font-weight: 500; letter-spacing: -0.3px; }
+  .topbar .crumb { font-size: 12px; color: var(--text-4); margin-top: 1px; }
+  .content { padding: 24px 28px 48px; max-width: 1080px; width: 100%; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---- cards ---- */
+  .card {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .card-title { font-size: 13px; font-weight: 500; color: var(--text-2); margin-bottom: 4px; letter-spacing: -0.1px; }
+  .card-desc { font-size: 12px; color: var(--text-4); margin-bottom: 16px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .section-head .card-title { margin-bottom: 0; }
+  .count-badge {
+    font-size: 11px; font-weight: 500; color: var(--text-3);
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border-subtle);
+    padding: 1px 8px; border-radius: 9999px;
+  }
+
+  /* ---- provider card ---- */
+  .provider {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .provider-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid var(--border-subtle);
+  }
+  .provider-id { display: flex; align-items: center; gap: 10px; }
+  .provider-avatar {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: #fff; flex-shrink: 0;
+  }
+  .provider-avatar.openai { background: linear-gradient(135deg, #10a37f, #0e8a6e); }
+  .provider-avatar.anthropic { background: linear-gradient(135deg, #d97757, #c96443); }
+  .provider-avatar.other { background: var(--surface-2); color: var(--text-2); }
+  .provider-name { font-size: 14px; font-weight: 500; letter-spacing: -0.2px; }
+  .provider-meta { font-size: 11px; color: var(--text-4); margin-top: 2px; }
+  .provider-body { padding: 12px 16px 16px; }
+  .provider-actions { display: flex; gap: 8px; align-items: center; }
+  .api-type {
+    font-size: 11px; font-weight: 500; color: var(--text-2);
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border-subtle);
+    padding: 2px 8px; border-radius: 9999px;
+  }
+  .api-type.anthropic { color: #e8b49e; }
+  .api-type.openai { color: #7fe0c8; }
+
+  /* ---- table ---- */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 11px; font-weight: 500; color: var(--text-4);
+    text-transform: uppercase; letter-spacing: 0.4px;
+    padding: 6px 10px; border-bottom: 1px solid var(--border-subtle);
+  }
+  td { padding: 8px 10px; font-size: 13px; color: var(--text-2); border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  td .m-name { color: var(--text-1); font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td .muted { color: var(--text-4); }
+  .quality-bar { display: inline-flex; align-items: center; gap: 8px; }
+  .quality-track { width: 44px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .quality-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+
+  /* ---- buttons ---- */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 12.5px; font-weight: 500;
+    cursor: pointer; font-family: inherit;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.14); color: var(--text-1); }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
+  .btn.danger { color: #e8a0a3; }
+  .btn.danger:hover { background: rgba(229,72,77,0.12); border-color: rgba(229,72,77,0.5); color: #ff8b8e; }
+  .btn.small { padding: 4px 8px; font-size: 11.5px; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-3); }
+  .btn.ghost:hover { background: rgba(255,255,255,0.04); color: var(--text-1); }
+
+  /* ---- forms ---- */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  .field label { display: block; font-size: 11.5px; font-weight: 500; color: var(--text-3); margin-bottom: 5px; }
+  .field label .req { color: var(--danger); }
+  input, select {
+    width: 100%;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    color: var(--text-1);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(113,112,255,0.18); }
+  input::placeholder { color: var(--text-4); }
+  select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a8f98' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
+  .form-actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
+
+  /* ---- routing tags ---- */
+  .tag-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 34px; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12.5px; font-weight: 500; color: var(--text-2);
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    padding: 4px 6px 4px 12px;
+    cursor: pointer;
+    transition: border-color .12s;
+  }
+  .tag:hover { border-color: var(--danger); }
+  .tag .x { width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-3); }
+  .tag:hover .x { color: var(--danger); }
+  .tag-add {
+    background: rgba(255,255,255,0.02); border: 1px dashed var(--border);
+    color: var(--text-3); padding: 4px 12px; border-radius: 9999px;
+    cursor: pointer; font-size: 12.5px; font-weight: 500;
+  }
+  .tag-add:hover { border-color: var(--accent); color: var(--text-1); }
+  .route-num { font-size: 11px; color: var(--text-4); margin-right: 2px; }
+
+  /* ---- modal ---- */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 12vh 24px 24px; z-index: 100;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 16px;
+    width: 100%; max-width: 560px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.2), 0 8px 24px rgba(0,0,0,0.4);
+    padding: 20px;
+  }
+  .modal h3 { font-size: 14px; font-weight: 500; letter-spacing: -0.2px; margin-bottom: 4px; }
+  .modal .sub { font-size: 12px; color: var(--text-4); margin-bottom: 16px; }
+  .modal .form-actions { margin-top: 18px; justify-content: flex-end; }
+
+  .empty-state {
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: 13px;
     margin-bottom: 16px;
   }
-  .card h2 { font-size: 14px; color: var(--accent-2); margin-bottom: 12px; font-weight: 600; }
-  .provider { border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-  .provider header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .provider .name { font-weight: 600; font-size: 15px; }
-  .provider .meta { color: var(--muted); font-size: 12px; }
-  .model-row {
-    display: grid;
-    grid-template-columns: 1fr 1.4fr auto auto auto;
-    gap: 8px;
-    align-items: center;
-    background: var(--panel-2);
-    padding: 8px 10px;
-    border-radius: 8px;
-    margin-top: 8px;
-    font-size: 13px;
-  }
-  .model-row input { background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 13px; width: 100%; }
-  .row-actions { display: flex; gap: 6px; }
-  button {
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 12px;
-    cursor: pointer;
-  }
-  button:hover { border-color: var(--accent); }
-  button.danger:hover { border-color: var(--danger); color: var(--danger); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { background: #3d7ae8; }
-  .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; }
-  .form-grid .full { grid-column: 1 / -1; }
-  .form-grid label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .form-grid input, .form-grid select, .form-grid textarea {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-size: 13px;
-    width: 100%;
-  }
-  .model-editor { margin-top: 8px; }
-  .model-editor .model-row { grid-template-columns: 1.2fr 1fr auto; }
-  .model-editor .model-row input { width: 100%; }
-  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-  .error { color: var(--danger); font-size: 13px; margin-top: 8px; }
+  .empty-state .icon { font-size: 22px; margin-bottom: 8px; opacity: 0.6; }
+
+  .error { color: var(--danger); font-size: 12.5px; margin-top: 10px; display: none; }
+  .error.show { display: block; }
+
   .toast {
-    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-    background: var(--panel-2); border: 1px solid var(--accent);
-    color: var(--text); padding: 10px 18px; border-radius: 8px; font-size: 13px;
-    opacity: 0; transition: opacity .2s; pointer-events: none;
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(8px);
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text-1); padding: 10px 18px; border-radius: 8px; font-size: 13px;
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 200;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
   }
-  .toast.show { opacity: 1; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.error { border-color: rgba(229,72,77,0.5); color: #ff8b8e; }
+
+  .loading { color: var(--text-4); font-size: 13px; padding: 24px 0; text-align: center; }
+
+  @media (max-width: 768px) {
+    .layout { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; padding: 12px 16px; }
+    .sidebar .nav { flex-direction: row; margin-left: 16px; }
+    .sidebar .nav-label, .sidebar-foot { display: none; }
+    .content { padding: 16px; }
+    .form-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>AI 路由网关 · 厂商管理</h1>
-    <div class="sub">配置 OpenAI / Anthropic 兼容厂商与模型路由</div>
-  </div>
-  <div style="display:flex;gap:8px;">
-    <button id="btnSave" class="primary">保存配置</button>
-  </div>
-</header>
-
-<nav class="tabs">
-  <div class="tab active" data-tab="providers">厂商与模型</div>
-  <div class="tab" data-tab="routing">路由规则</div>
-</nav>
-
-<main class="content">
-  <!-- 厂商与模型 -->
-  <section id="tabProviders">
-    <div class="card">
-      <h2>新增厂商</h2>
-      <div class="form-grid">
-        <div>
-          <label>厂商名称 (name)</label>
-          <input id="pName" placeholder="openai-gpt">
-        </div>
-        <div>
-          <label>API 类型 (api_type)</label>
-          <select id="pType">
-            <option value="openai">openai（OpenAI 兼容）</option>
-            <option value="anthropic">anthropic（Anthropic 兼容）</option>
-          </select>
-        </div>
-        <div class="full">
-          <label>Base URL</label>
-          <input id="pBase" placeholder="https://api.openai.com/v1">
-        </div>
-        <div>
-          <label>超时（毫秒）</label>
-          <input id="pTimeout" type="number" value="60000">
-        </div>
-      </div>
-      <div class="model-editor" style="margin-top:12px;">
-        <div class="card" style="padding:8px;">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">模型列表（质量优先，可按需调整）</div>
-          <div id="pModelEditor"></div>
-        </div>
-      </div>
-      <div style="margin-top:12px;">
-        <button id="btnAddProvider" class="primary">添加厂商</button>
-      </div>
-      <div id="providerError" class="error" style="display:none;"></div>
-    </div>
-    <div id="providerList"></div>
-  </section>
-
-  <!-- 路由规则 -->
-  <section id="tabRouting" style="display:none;">
-    <div class="card">
-      <h2>路由规则</h2>
-      <div class="form-grid">
-        <div class="full">
-          <label>优先级顺序（提供商名称，按顺序尝试）</label>
-          <div id="preferenceOrder" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button data-add-pref>添加</button>
-            <button data-remove-pref="quality">移除 quality</button>
-          </div>
-        </div>
-        <div class="full">
-          <label>兜底链路（提供商名称，首选失败时按序尝试）</label>
-          <div id="fallbackChain" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button data-add-fallback>添加</button>
-          </div>
-        </div>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="mark">XG</div>
+      <div>
+        <div class="title">Xylem Gateway</div>
+        <div class="subtitle">AI 路由网关控制台</div>
       </div>
     </div>
-  </section>
-</main>
+    <div class="nav-label">管理</div>
+    <nav class="nav">
+      <div class="nav-item active" data-view="providers"><span class="dot"></span>厂商与模型</div>
+      <div class="nav-item" data-view="routing"><span class="dot"></span>路由规则</div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="health">
+        <span id="healthDot" class="pulse checking"></span>
+        <span id="healthText">连接中…</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="pageTitle">厂商与模型</h1>
+        <div class="crumb" id="pageCrumb">管理已接入的 AI 厂商与模型清单</div>
+      </div>
+      <button id="btnSave" class="btn primary">保存配置</button>
+    </div>
+
+    <div class="content">
+      <!-- ============ 厂商与模型 ============ -->
+      <section id="viewProviders" class="view active">
+        <div class="card">
+          <div class="card-title">新增厂商</div>
+          <div class="card-desc">接入一个 OpenAI 兼容或 Anthropic 兼容的 API 厂商</div>
+          <div class="form-grid">
+            <div class="field">
+              <label>厂商名称 <span class="req">*</span></label>
+              <input id="pName" placeholder="例如 openai-gpt">
+            </div>
+            <div class="field">
+              <label>API 类型</label>
+              <select id="pType">
+                <option value="openai">openai · OpenAI 兼容</option>
+                <option value="anthropic">anthropic · Anthropic 兼容</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label>Base URL <span class="req">*</span></label>
+              <input id="pBase" placeholder="https://api.openai.com/v1" class="mono" style="font-size:13px;">
+            </div>
+            <div class="field">
+              <label>请求超时（毫秒）</label>
+              <input id="pTimeout" type="number" value="60000">
+            </div>
+            <div class="field">
+              <label>默认质量分（0–1）</label>
+              <input id="pQuality" type="number" step="0.01" min="0" max="1" value="0.5" placeholder="0.5">
+            </div>
+            <div class="field full">
+              <label>默认成本（$/1K tokens）</label>
+              <input id="pCost" type="number" step="0.001" min="0" value="0.01" placeholder="0.01">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="btnAddProvider" class="btn primary">添加厂商</button>
+            <span class="card-desc" style="margin:0;">添加后可再为其追加模型</span>
+          </div>
+          <div id="providerFormError" class="error"></div>
+        </div>
+
+        <div class="section-head">
+          <div class="card-title">已接入厂商</div>
+          <span class="count-badge" id="providerCount">0</span>
+        </div>
+        <div id="providerList"><div class="loading">加载中…</div></div>
+      </section>
+
+      <!-- ============ 路由规则 ============ -->
+      <section id="viewRouting" class="view">
+        <div class="card">
+          <div class="card-title">优先级顺序</div>
+          <div class="card-desc">请求按此顺序选择厂商；点击标签可移除，点击「添加」可追加。留空则按名称自动排序。</div>
+          <div class="tag-list" id="preferenceOrder"></div>
+          <div class="form-actions" style="margin-top:12px;">
+            <button class="btn small" data-add-pref>＋ 添加优先级</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">兜底链路</div>
+          <div class="card-desc">首选厂商失败后，按此顺序尝试下一家；点击标签可移除。</div>
+          <div class="tag-list" id="fallbackChain"></div>
+          <div class="form-actions" style="margin-top:12px;">
+            <button class="btn small" data-add-fallback>＋ 添加兜底</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">说明</div>
+          <div class="card-desc">
+            路由规则与厂商清单保存在 <span class="mono" style="color:var(--text-3);">config.json</span>，点击右上角「保存配置」持久化。
+            健康检查：<span class="mono">GET /health</span> · 模型列表：<span class="mono">GET /v1/models</span> · 对话代理：<span class="mono">POST /v1/chat/completions</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- 添加模型弹窗 -->
+<div id="modalBackdrop" class="modal-backdrop">
+  <div class="modal">
+    <h3 id="modalTitle">添加模型</h3>
+    <div class="sub" id="modalSub">为厂商追加一个模型</div>
+    <div class="form-grid">
+      <div class="field">
+        <label>模型名称 <span class="req">*</span></label>
+        <input id="mName" placeholder="gpt-4o-mini">
+      </div>
+      <div class="field">
+        <label>显示名</label>
+        <input id="mDisplay" placeholder="GPT-4o mini">
+      </div>
+      <div class="field">
+        <label>质量分（0–1）</label>
+        <input id="mQuality" type="number" step="0.01" min="0" max="1" value="0.5">
+      </div>
+      <div class="field">
+        <label>成本（$/1K tokens）</label>
+        <input id="mCost" type="number" step="0.001" min="0" value="0.01">
+      </div>
+      <div class="field">
+        <label>延迟（毫秒）</label>
+        <input id="mLatency" type="number" min="0" value="500">
+      </div>
+      <div class="field">
+        <label>上下文窗口（tokens）</label>
+        <input id="mContext" type="number" min="0" value="128000">
+      </div>
+    </div>
+    <div id="modalError" class="error"></div>
+    <div class="form-actions">
+      <button class="btn" id="btnCancelModel">取消</button>
+      <button class="btn primary" id="btnConfirmModel">添加</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="toast"></div>
 
 <script>
 let config = null;
+let modelTargetProvider = null;
+let providers = [];
 
-function toast(msg) {
-  const el = document.getElementById("toast");
+const $ = id => document.getElementById(id);
+
+/* ---------- 基础 ---------- */
+function toast(msg, isError) {
+  const el = $("toast");
   el.textContent = msg;
-  el.classList.add("show");
-  setTimeout(() => el.classList.remove("show"), 1600);
+  el.className = "toast" + (isError ? " error show" : " show");
+  setTimeout(() => { el.className = "toast"; }, 1800);
 }
 
 async function api(url, options) {
   const res = await fetch(url, options);
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  return res.json();
-}
-
-async function loadConfig() {
-  config = await api("/api/config");
-  renderProviders();
-  renderRouting();
-}
-
-function renderProviders() {
-  const list = document.getElementById("providerList");
-  list.innerHTML = "";
-  if (!config.providers.length) {
-    list.innerHTML = '<div class="card empty">暂无厂商，请先添加。</div>';
-    return;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (data.error && data.error.message) ? data.error.message : ("HTTP " + res.status);
+    throw new Error(msg);
   }
-  config.providers.forEach(p => {
-    const card = document.createElement("div");
-    card.className = "provider";
-    card.innerHTML = `
-      <div class="header">
-        <div>
-          <div class="name">${escapeHtml(p.name)}</div>
-          <div class="meta">${escapeHtml(p.api_type)} · ${escapeHtml(p.base_url)}</div>
-        </div>
-        <button data-del="provider${encodeURIComponent(p.name)}" class="danger">删除厂商</button>
-      </div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">模型（${p.models.length}）</div>
-      <div id="models-${escapeHtml(p.name)}"></div>
-    `;
-    list.appendChild(card);
-    const box = card.querySelector(`#models-${escapeHtml(p.name)}`);
-    p.models.forEach(m => {
-      box.insertAdjacentHTML("beforeend", `
-        <div class="model-row">
-          <input value="${escapeHtml(m.name)}" data-model-name>
-          <input value="${escapeHtml(m.display || "")}" data-model-display>
-          <input value="${m.quality}%" data-model-quality>
-          <input value="${m.cost}" data-model-cost>
-          <input value="${m.latency_ms}" data-model-latency>
-          <input value="${m.max_context}" data-model-context>
-          <div class="row-actions">
-            <button data-del-model="${escapeHtml(p.name)}&${escapeHtml(m.name)}" class="danger">删除模型</button>
-          </div>
-        </div>
-      `);
-    });
-  });
-}
-
-function renderRouting() {
-  const po = document.getElementById("preferenceOrder");
-  po.innerHTML = "";
-  const fb = document.getElementById("fallbackChain");
-  fb.innerHTML = "";
-  if (config.routing.preference_order) config.routing.preference_order.forEach(n => {
-    po.insertAdjacentHTML("beforeend", `<span class="tag">${escapeHtml(n)}</span>`);
-  });
-  if (config.routing.fallback_chain) config.routing.fallback_chain.forEach(n => {
-    fb.insertAdjacentHTML("beforeend", `<span class="tag">${escapeHtml(n)}</span>`);
-  });
+  return data;
 }
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function modelRow(box, provider, m) {
-  return `
-    <div class="model-row">
-      <input value="${escapeHtml(m.name)}" data-model-name>
-      <input value="${escapeHtml(m.display || "")}" data-model-display>
-      <input value="${m.quality}" data-model-quality>
-      <input value="${m.cost}" data-model-cost>
-      <input value="${m.latency_ms}" data-model-latency>
-      <input value="${m.max_context}" data-model-context>
-      <div class="row-actions">
-        <button data-del-model="${escapeHtml(provider)}&${escapeHtml(m.name)}" class="danger">删除模型</button>
-      </div>
-    </div>`;
+function fmtCost(c) {
+  const n = Number(c);
+  if (!isFinite(n)) return "–";
+  if (n >= 1) return "$" + n.toFixed(2);
+  return "$" + n.toFixed(3);
 }
 
-function collectModels(provider) {
-  return Array.from(document.querySelectorAll(`#providerList .provider[data-provider="${provider}"] input[data-model-name]`)).map(inp => ({
-    name: inp.value, display: inp.parentElement.querySelector("[data-model-display]").value,
-    quality: inp.parentElement.querySelector("[data-model-quality]").value,
-    cost: inp.parentElement.querySelector("[data-model-cost]").value,
-    latency_ms: inp.parentElement.querySelector("[data-model-latency]").value,
-    max_context: inp.parentElement.querySelector("[data-model-context]").value,
-  }));
+function fmtQuality(q) {
+  const n = Number(q);
+  if (!isFinite(n)) return "–";
+  return (n * 100).toFixed(0) + "%";
 }
 
-async function addProvider() {
-  const provider = {
-    name: document.getElementById("pName").value.trim(),
-    api_type: document.getElementById("pType").value,
-    base_url: document.getElementById("pBase").value.trim(),
-    timeout_ms: parseInt(document.getElementById("pTimeout").value || "60000", 10),
-    models: collectModels(provider),
-  };
-  if (!provider.name || !provider.base_url) {
-    showProviderError("厂商名称和 Base URL 必填");
+/* ---------- 加载与渲染 ---------- */
+async function loadConfig() {
+  try {
+    config = await api("/api/config");
+    providers = config.providers || [];
+    renderProviders();
+    renderRouting();
+  } catch (e) {
+    $("providerList").innerHTML = '<div class="empty-state"><div class="icon">⚠</div>加载配置失败：' + escapeHtml(e.message) + '</div>';
+    toast("加载配置失败：" + e.message, true);
+  }
+}
+
+function avatarClass(t) {
+  if (t === "openai") return "openai";
+  if (t === "anthropic") return "anthropic";
+  return "other";
+}
+function avatarInitial(name) {
+  return (name || "?").charAt(0).toUpperCase();
+}
+
+function renderProviders() {
+  $("providerCount").textContent = providers.length;
+  const list = $("providerList");
+  if (!providers.length) {
+    list.innerHTML = '<div class="empty-state"><div class="icon">◇</div>暂无厂商，使用上方表单添加第一个厂商。</div>';
     return;
   }
-  await api("/api/providers", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(provider),
+  list.innerHTML = "";
+  providers.forEach(p => {
+    const card = document.createElement("div");
+    card.className = "provider";
+    card.setAttribute("data-provider", p.name);
+    const models = p.models || [];
+    let rows = "";
+    if (models.length) {
+      rows = models.map(m => `
+        <tr>
+          <td><span class="m-name">${escapeHtml(m.name)}</span></td>
+          <td>${escapeHtml(m.display || '<span class="muted">–</span>')}</td>
+          <td>
+            <span class="quality-bar">
+              <span class="quality-track"><span class="quality-fill" style="width:${Math.min(100, Math.max(0, Number(m.quality) * 100 || 0))}%"></span></span>
+              <span class="muted" style="font-size:12px;">${fmtQuality(m.quality)}</span>
+            </span>
+          </td>
+          <td class="num">${fmtCost(m.cost)}</td>
+          <td class="num">${Number(m.latency_ms) || 0}</td>
+          <td class="num muted">${Number(m.max_context) ? Number(m.max_context).toLocaleString() : "–"}</td>
+          <td style="text-align:right;"><button class="btn small danger" data-del-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">删除</button></td>
+        </tr>`).join("");
+    } else {
+      rows = '<tr><td colspan="7" class="muted" style="text-align:center;padding:14px;">暂无模型，点击下方「添加模型」</td></tr>';
+    }
+    card.innerHTML = `
+      <div class="provider-head">
+        <div class="provider-id">
+          <div class="provider-avatar ${avatarClass(p.api_type)}">${escapeHtml(avatarInitial(p.name))}</div>
+          <div>
+            <div class="provider-name">${escapeHtml(p.name)}</div>
+            <div class="provider-meta mono">${escapeHtml(p.base_url || "")}</div>
+          </div>
+        </div>
+        <div class="provider-actions">
+          <span class="api-type ${p.api_type === "anthropic" ? "anthropic" : p.api_type === "openai" ? "openai" : ""}">${escapeHtml(p.api_type || "unknown")}</span>
+          <span class="count-badge">${models.length} 模型</span>
+          <span class="muted" style="font-size:11px;">${Number(p.timeout_ms) || 0}ms</span>
+          <button class="btn small danger" data-del-provider="${encodeURIComponent(p.name)}">删除厂商</button>
+        </div>
+      </div>
+      <div class="provider-body">
+        <table>
+          <thead>
+            <tr><th style="width:24%;">模型</th><th style="width:18%;">显示名</th><th style="width:14%;">质量</th><th style="width:12%;">成本</th><th style="width:9%;">延迟ms</th><th style="width:13%;">上下文</th><th style="width:60px;"></th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div style="margin-top:12px;">
+          <button class="btn small" data-add-model="${encodeURIComponent(p.name)}">＋ 添加模型</button>
+        </div>
+      </div>`;
+    list.appendChild(card);
   });
-  toast("厂商已添加");
-  loadConfig();
+}
+
+function renderRouting() {
+  const po = $("preferenceOrder");
+  const fb = $("fallbackChain");
+  const pref = config.routing.preference_order || [];
+  const fall = config.routing.fallback_chain || [];
+  po.innerHTML = pref.length
+    ? pref.map((n, i) => tagHtml(n, i, "pref")).join("")
+    : '<span class="muted" style="font-size:12px;padding:6px 0;">未配置，将按厂商名称自动排序</span>';
+  fb.innerHTML = fall.length
+    ? fall.map((n, i) => tagHtml(n, i, "fallback")).join("")
+    : '<span class="muted" style="font-size:12px;padding:6px 0;">未配置兜底链路</span>';
+  po.insertAdjacentHTML("beforeend", '<span class="tag-add" data-add-pref-tag>＋ 添加</span>');
+  fb.insertAdjacentHTML("beforeend", '<span class="tag-add" data-add-fallback-tag>＋ 添加</span>');
+}
+
+function tagHtml(name, idx, kind) {
+  return `<span class="tag" data-route-tag="${kind}" data-idx="${idx}"><span class="route-num">${idx + 1}</span>${escapeHtml(name)}<span class="x">×</span></span>`;
+}
+
+/* ---------- 健康检查 ---------- */
+async function checkHealth() {
+  const dot = $("healthDot"), txt = $("healthText");
+  try {
+    const res = await fetch("/health");
+    if (res.ok) {
+      dot.className = "pulse";
+      txt.textContent = "运行正常";
+    } else {
+      dot.className = "pulse down";
+      txt.textContent = "异常 (" + res.status + ")";
+    }
+  } catch (e) {
+    dot.className = "pulse down";
+    txt.textContent = "无法连接";
+  }
+}
+
+/* ---------- 操作 ---------- */
+async function addProvider() {
+  const name = $("pName").value.trim();
+  const base = $("pBase").value.trim();
+  if (!name || !base) {
+    $("providerFormError").textContent = "厂商名称和 Base URL 必填";
+    $("providerFormError").classList.add("show");
+    return;
+  }
+  const payload = {
+    name,
+    api_type: $("pType").value,
+    base_url: base,
+    timeout_ms: parseInt($("pTimeout").value || "60000", 10),
+    models: [{
+      name: name + "-default",
+      display: name,
+      quality: parseFloat($("pQuality").value || "0.5"),
+      cost: parseFloat($("pCost").value || "0.01"),
+      latency_ms: 500,
+      max_context: 128000,
+    }],
+  };
+  try {
+    await api("/api/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    toast("厂商已添加");
+    $("providerFormError").classList.remove("show");
+    await loadConfig();
+  } catch (e) {
+    $("providerFormError").textContent = e.message;
+    $("providerFormError").classList.add("show");
+  }
 }
 
 async function removeProvider(name) {
+  if (!confirm("确认删除厂商 " + name + " 及其全部模型？")) return;
   try {
-    await api("/api/providers?name=" + encodeURIComponent(name), { method: "DELETE" });
+    await api("/api/providers/" + encodeURIComponent(name), { method: "DELETE" });
     toast("厂商已删除");
-    loadConfig();
-  } catch (e) { showProviderError(e.message); }
+    await loadConfig();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function removeModel(provider, model) {
+  if (!confirm("确认删除模型 " + model + "？")) return;
+  try {
+    await api("/api/models/" + encodeURIComponent(provider) + "/" + encodeURIComponent(model), { method: "DELETE" });
+    toast("模型已删除");
+    await loadConfig();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openModelModal(provider) {
+  modelTargetProvider = provider;
+  $("modalSub").textContent = "为厂商 " + provider + " 追加模型";
+  $("mName").value = ""; $("mDisplay").value = "";
+  $("mQuality").value = "0.5"; $("mCost").value = "0.01";
+  $("mLatency").value = "500"; $("mContext").value = "128000";
+  $("modalError").classList.remove("show");
+  $("modalBackdrop").classList.add("show");
+  $("mName").focus();
+}
+
+async function confirmAddModel() {
+  const name = $("mName").value.trim();
+  if (!name || !modelTargetProvider) {
+    $("modalError").textContent = "模型名称必填";
+    $("modalError").classList.add("show");
+    return;
+  }
+  const model = {
+    name,
+    display: $("mDisplay").value.trim(),
+    quality: parseFloat($("mQuality").value || "0.5"),
+    cost: parseFloat($("mCost").value || "0.01"),
+    latency_ms: parseInt($("mLatency").value || "500", 10),
+    max_context: parseInt($("mContext").value || "128000", 10),
+  };
+  try {
+    await api("/api/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: modelTargetProvider, model }),
+    });
+    toast("模型已添加");
+    $("modalBackdrop").classList.remove("show");
+    await loadConfig();
+  } catch (e) {
+    $("modalError").textContent = e.message;
+    $("modalError").classList.add("show");
+  }
 }
 
 async function saveConfig() {
   try {
-    await api("/api/config", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(config),
-    });
+    await api("/api/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
     toast("配置已保存");
-    loadConfig();
-  } catch (e) { showProviderError(e.message); }
+  } catch (e) { toast("保存失败：" + e.message, true); }
 }
 
-function showProviderError(msg) {
-  const el = document.getElementById("providerError");
-  el.textContent = msg;
-  el.style.display = "block";
-}
-
-document.getElementById("btnAddProvider").onclick = addProvider;
-document.getElementById("btnSave").onclick = saveConfig;
-
-document.querySelectorAll(".tab").forEach(tab => {
-  tab.onclick = () => {
-    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-    document.getElementById("tabProviders").style.display = tab.dataset.tab === "providers" ? "" : "none";
-    document.getElementById("tabRouting").style.display = tab.dataset.tab === "routing" ? "" : "none";
-  };
-});
-
-document.querySelectorAll("[data-add-pref]").forEach(b => b.onclick = () => {
-  const v = prompt("优先级的提供商名称");
-  if (v) { config.routing.preference_order = [...(config.routing.preference_order || []), v]; renderRouting(); }
-});
-document.querySelectorAll("[data-remove-pref]").forEach(b => b.onclick = () => {
-  const v = b.getAttribute("data-remove-pref");
-  config.routing.preference_order = (config.routing.preference_order || []).filter(n => n !== v);
+function addRoute(kind) {
+  const names = providers.map(p => p.name);
+  const used = (kind === "pref" ? config.routing.preference_order : config.routing.fallback_chain) || [];
+  if (!names.length) { toast("请先添加厂商", true); return; }
+  const hint = used.length ? "（已选：" + used.join("、") + "）" : "";
+  const v = prompt("厂商名称" + hint + "\n可选：" + names.join("、"));
+  if (!v) return;
+  const key = kind === "pref" ? "preference_order" : "fallback_chain";
+  config.routing[key] = [...(config.routing[key] || []), v.trim()];
   renderRouting();
-});
-document.querySelectorAll("[data-add-fallback]").forEach(b => b.onclick = () => {
-  const v = prompt("兜底链路的提供商名称");
-  if (v) { config.routing.fallback_chain = [...(config.routing.fallback_chain || []), v]; renderRouting(); }
-});
+}
 
-document.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => removeProvider(b.getAttribute("data-del").split("=")[1]));
+function removeRoute(kind, idx) {
+  const key = kind === "pref" ? "preference_order" : "fallback_chain";
+  config.routing[key] = (config.routing[key] || []).filter((_, i) => i !== idx);
+  renderRouting();
+}
 
-document.querySelectorAll("button[data-del-model]").forEach(b => b.onclick = async () => {
-  const parts = b.getAttribute("data-del-model").split("&");
-  await api("/api/models?provider=" + encodeURIComponent(parts[0]) + "&name=" + encodeURIComponent(parts[1]), { method: "DELETE" });
-  renderProviders();
-});
+/* ---------- 事件绑定 ---------- */
+$("btnAddProvider").onclick = addProvider;
+$("btnSave").onclick = saveConfig;
+$("btnCancelModel").onclick = () => $("modalBackdrop").classList.remove("show");
+$("btnConfirmModel").onclick = confirmAddModel;
+$("modalBackdrop").onclick = e => { if (e.target === $("modalBackdrop")) $("modalBackdrop").classList.remove("show"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("modalBackdrop").classList.remove("show"); });
 
-document.querySelectorAll("input[data-model-name], input[data-model-display], input[data-model-quality], input[data-model-cost], input[data-model-latency], input[data-model-context]").forEach(inp => {
-  inp.oninput = () => {
-    const row = inp.closest(".model-row");
-    if (!row) return;
-    const provider = inp.closest(".provider") ? inp.closest(".provider").getAttribute("data-provider") : "";
-    const m = {
-      name: inp.name === "data-model-name" ? inp.value : undefined,
-      display: inp.name === "data-model-display" ? inp.value : undefined,
-      quality: inp.name === "data-model-quality" ? inp.value : undefined,
-      cost: inp.name === "data-model-cost" ? inp.value : undefined,
-      latency_ms: inp.name === "data-model-latency" ? inp.value : undefined,
-      max_context: inp.name === "data-model-context" ? inp.value : undefined,
-    };
-    const models = Array.from(row.querySelectorAll("[data-model-name]")).map(x => {
-      const copy = JSON.parse(JSON.stringify(x.parentElement.dataset.m));
-      if (m.name) copy.name = m.name;
-      if (m.display) copy.display = m.display;
-      if (m.quality) copy.quality = m.quality;
-      if (m.cost) copy.cost = m.cost;
-      if (m.latency_ms) copy.latency_ms = m.latency_ms;
-      if (m.max_context) copy.max_context = m.max_context;
-      return copy;
-    });
-    row.dataset.m = JSON.stringify(models);
+document.querySelectorAll(".nav-item").forEach(item => {
+  item.onclick = () => {
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    item.classList.add("active");
+    const view = item.dataset.view;
+    $("viewProviders").classList.toggle("active", view === "providers");
+    $("viewRouting").classList.toggle("active", view === "routing");
+    $("pageTitle").textContent = view === "providers" ? "厂商与模型" : "路由规则";
+    $("pageCrumb").textContent = view === "providers" ? "管理已接入的 AI 厂商与模型清单" : "配置请求路由的优先级与兜底链路";
   };
 });
 
-loadConfig().catch(e => { showProviderError("加载配置失败：" + e.message); });
+document.addEventListener("click", e => {
+  const t = e.target;
+  const delP = t.closest("[data-del-provider]");
+  if (delP) { removeProvider(decodeURIComponent(delP.dataset.delProvider)); return; }
+  const delM = t.closest("[data-del-model]");
+  if (delM) {
+    const [p, m] = decodeURIComponent(delM.dataset.delModel).split("/");
+    removeModel(p, m); return;
+  }
+  const addM = t.closest("[data-add-model]");
+  if (addM) { openModelModal(decodeURIComponent(addM.dataset.addModel)); return; }
+  const routeTag = t.closest("[data-route-tag]");
+  if (routeTag) { removeRoute(routeTag.dataset.routeTag, parseInt(routeTag.dataset.idx, 10)); return; }
+  if (t.closest("[data-add-pref-tag]")) { addRoute("pref"); return; }
+  if (t.closest("[data-add-fallback-tag]")) { addRoute("fallback"); return; }
+  if (t.closest("[data-add-pref]")) { addRoute("pref"); return; }
+  if (t.closest("[data-add-fallback]")) { addRoute("fallback"); return; }
+});
+
+loadConfig().catch(() => {});
+checkHealth();
+setInterval(checkHealth, 15000);
 </script>
 </body>
 </html>
