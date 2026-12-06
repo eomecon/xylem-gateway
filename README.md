@@ -20,6 +20,9 @@ xylem setup --agent codex --model auto        # 非交互写入（--dry-run 预�
 ```
 
 
+> 用 AI 代理（Codex CLI / Claude Code / Cursor）改这个仓库前，先读 [`AGENTS.md`](AGENTS.md)：
+> 构建命令、分层规则、路由添加方式、验证清单与已知坑都在里面（Claude Code 通过 `CLAUDE.md` 导入）。
+
 ## 代码分层（纯血 XGo）
 
 ```
