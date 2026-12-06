@@ -291,6 +291,17 @@
   .key-input input { padding-right: 58px; }
   .key-input .btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding: 3px 8px; font-size: 11.5px; }
 
+  /* ---- toggle switch ---- */
+  .switch { position: relative; display: inline-flex; align-items: center; width: 32px; height: 18px; flex-shrink: 0; cursor: pointer; }
+  .switch input { display: none; }
+  .switch .track { position: absolute; inset: 0; background: rgba(255,255,255,0.12); border-radius: 9999px; transition: background .15s; }
+  .switch .thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-3); transition: transform .15s, background .15s; }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track + .thumb { transform: translateX(14px); background: #fff; }
+  .provider.is-disabled { opacity: 0.55; }
+  .provider.is-disabled .provider-avatar { filter: grayscale(1); }
+  tr.row-disabled td { opacity: 0.5; }
+
   /* ---- modal ---- */
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(0,0,0,0.85);
@@ -726,19 +737,19 @@ function renderProviders() {
   $("providerCount").textContent = providers.length;
   const list = $("providerList");
   if (!providers.length) {
-    list.innerHTML = '<div class="empty-state"><div class="icon">◇</div>暂无厂商，使用上方表单添加第一个厂商。</div>';
+    list.innerHTML = '<div class="empty-state"><div class="icon">◇</div>暂无厂商，点击右上角「＋ 新增」添加第一个厂商。</div>';
     return;
   }
   list.innerHTML = "";
   providers.forEach(p => {
     const card = document.createElement("div");
-    card.className = "provider";
+    card.className = "provider" + (p.enabled === false ? " is-disabled" : "");
     card.setAttribute("data-provider", p.name);
     const models = p.models || [];
     let rows = "";
     if (models.length) {
       rows = models.map(m => `
-        <tr>
+        <tr class="${m.enabled === false ? "row-disabled" : ""}">
           <td><span class="m-name">${escapeHtml(m.name)}</span></td>
           <td>${escapeHtml(m.display || '<span class="muted">–</span>')}</td>
           <td>
@@ -750,10 +761,15 @@ function renderProviders() {
           <td class="num">${fmtCost(m.cost)}</td>
           <td class="num">${Number(m.latency_ms) || 0}</td>
           <td class="num muted">${Number(m.max_context) ? Number(m.max_context).toLocaleString() : "–"}</td>
+          <td>
+            <label class="switch" title="启用/停用模型" data-toggle-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">
+              <input type="checkbox" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+            </label>
+          </td>
           <td style="text-align:right;"><button class="btn small danger" data-del-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">删除</button></td>
         </tr>`).join("");
     } else {
-      rows = '<tr><td colspan="7" class="muted" style="text-align:center;padding:14px;">暂无模型，点击下方「添加模型」</td></tr>';
+      rows = '<tr><td colspan="8" class="muted" style="text-align:center;padding:14px;">暂无模型，点击下方「添加模型」</td></tr>';
     }
     card.innerHTML = `
       <div class="provider-head">
@@ -765,6 +781,9 @@ function renderProviders() {
           </div>
         </div>
         <div class="provider-actions">
+          <label class="switch" title="启用/停用厂商" data-toggle-provider="${encodeURIComponent(p.name)}">
+            <input type="checkbox" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+          </label>
           <span class="api-type ${p.api_type === "anthropic" ? "anthropic" : p.api_type === "openai" ? "openai" : ""}">${escapeHtml(p.api_type || "unknown")}</span>
           <span class="count-badge">${models.length} 模型</span>
           ${(p.accounts || []).length ? '<span class="count-badge">' + p.accounts.length + ' 账号</span>' : ''}
@@ -775,7 +794,7 @@ function renderProviders() {
       <div class="provider-body">
         <table>
           <thead>
-            <tr><th style="width:24%;">模型</th><th style="width:18%;">显示名</th><th style="width:14%;">质量</th><th style="width:12%;">成本</th><th style="width:9%;">延迟ms</th><th style="width:13%;">上下文</th><th style="width:60px;"></th></tr>
+            <tr><th style="width:22%;">模型</th><th style="width:16%;">显示名</th><th style="width:13%;">质量</th><th style="width:11%;">成本</th><th style="width:9%;">延迟ms</th><th style="width:12%;">上下文</th><th style="width:52px;">启用</th><th style="width:60px;"></th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
@@ -989,6 +1008,46 @@ async function saveConfig() {
     toast("配置已保存");
   } catch (e) { toast("保存失败：" + e.message, true); }
 }
+
+async function persistConfig() {
+  await api("/api/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
+}
+
+/* ---------- 启用/停用开关 ---------- */
+document.addEventListener("change", async e => {
+  const t = e.target;
+  const prov = t.closest("[data-toggle-provider]");
+  if (prov) {
+    const name = decodeURIComponent(prov.dataset.toggleProvider);
+    const p = (config.providers || []).find(x => x.name === name);
+    if (!p) return;
+    p.enabled = t.checked;
+    const card = prov.closest(".provider");
+    if (card) card.classList.toggle("is-disabled", !t.checked);
+    try {
+      await persistConfig();
+      toast((t.checked ? "已启用厂商 " : "已停用厂商 ") + name);
+    } catch (err) { toast("保存失败：" + err.message, true); }
+    return;
+  }
+  const model = t.closest("[data-toggle-model]");
+  if (model) {
+    const path = decodeURIComponent(model.dataset.toggleModel);
+    const idx = path.indexOf("/");
+    const pn = path.slice(0, idx), mn = path.slice(idx + 1);
+    const p = (config.providers || []).find(x => x.name === pn);
+    const m = p && (p.models || []).find(x => x.name === mn);
+    if (!m) return;
+    m.enabled = t.checked;
+    const tr = model.closest("tr");
+    if (tr) tr.classList.toggle("row-disabled", !t.checked);
+    try {
+      await persistConfig();
+      toast((t.checked ? "已启用模型 " : "已停用模型 ") + mn);
+    } catch (err) { toast("保存失败：" + err.message, true); }
+    return;
+  }
+});
 
 /* ---------- 平台密钥 ---------- */
 async function setPlatformKey(key) {

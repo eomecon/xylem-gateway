@@ -70,6 +70,9 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 		candidates = r.collectCandidates(req, ctxLen, nil, modelFilter)
 	}
 	if len(candidates) == 0 {
+		if req.Model != "" && req.Model != "auto" {
+			return nil, &BadRequestError{"requested model is not available: " + req.Model}
+		}
 		return nil, errors.New("no available models configured")
 	}
 	return candidates, nil
@@ -93,7 +96,7 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 	candidates := []RouteDecision{}
 	for _, name := range order {
 		p, ok := r.Providers[name]
-		if !ok {
+		if !ok || !isEnabled(p.Enabled) {
 			continue
 		}
 		for _, m := range rankModels(p, ctxLen, preference) {
@@ -113,10 +116,13 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 	return candidates
 }
 
-// rankModels 按智能选型偏好排序可用模型（已按上下文窗口过滤）。
+// rankModels 按智能选型偏好排序可用模型（过滤停用模型与超出上下文窗口的模型）。
 func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig {
 	var models []ModelConfig
 	for _, m := range p.Models {
+		if !isEnabled(m.Enabled) {
+			continue
+		}
 		if m.MaxContext > 0 && m.MaxContext < ctxLen {
 			continue
 		}

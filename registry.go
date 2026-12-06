@@ -13,6 +13,7 @@ type ProviderConfig struct {
 	BaseURL   string          `json:"base_url"`
 	APIKey    string          `json:"api_key"` // 单账号兼容字段；有 accounts 时忽略
 	Accounts  []AccountConfig `json:"accounts,omitempty"`
+	Enabled   *bool           `json:"enabled,omitempty"` // nil = 启用
 	TimeoutMs int             `json:"timeout_ms"`
 	Models    []ModelConfig   `json:"models"`
 }
@@ -33,7 +34,16 @@ type ModelConfig struct {
 	Cost       float64 `json:"cost"`
 	LatencyMs  int     `json:"latency_ms"`
 	MaxContext int     `json:"max_context"`
+	Enabled    *bool   `json:"enabled,omitempty"` // nil = 启用
 }
+
+// isEnabled 判断可选启用标志（nil = 启用）。
+func isEnabled(flag *bool) bool {
+	return flag == nil || *flag
+}
+
+// boolPtr 返回布尔指针（写配置时用）。
+func boolPtr(v bool) *bool { return &v }
 
 type RoutingConfig struct {
 	PreferenceOrder []string `json:"preference_order"`

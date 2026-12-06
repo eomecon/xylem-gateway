@@ -947,6 +947,41 @@ func TestProviderRefDisablesCrossProviderFallback(t *testing.T) {
 	}
 }
 
+func TestDisabledProviderAndModelSkipped(t *testing.T) {
+	cfg := `{"providers":[
+	  {"name":"off","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"enabled":false,
+	   "models":[{"name":"m1","display":"M","quality":0.9,"cost":0.1,"latency_ms":100,"max_context":8000}]},
+	  {"name":"on","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,
+	   "models":[
+	     {"name":"m2","display":"M2","quality":0.5,"cost":0.1,"latency_ms":100,"max_context":8000,"enabled":false},
+	     {"name":"m3","display":"M3","quality":0.4,"cost":0.1,"latency_ms":100,"max_context":8000}]}
+	],"routing":{"preference_order":["off","on"],"fallback_chain":["off","on"]}}`
+	reg, err := LoadRegistry(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+	cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Provider != "on" || cands[0].Model != "m3" {
+		t.Fatalf("disabled provider/model must be skipped, got %+v", cands)
+	}
+	// 全部禁用 → 不可用
+	cfg2 := `{"providers":[{"name":"x","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"enabled":false,
+	  "models":[{"name":"m","display":"M","quality":0.9,"cost":0.1,"latency_ms":100,"max_context":8000}]}],
+	  "routing":{"preference_order":["x"],"fallback_chain":["x"]}}`
+	reg2, err := LoadRegistry(writeConfig(t, cfg2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg2)
+	if _, err := reg2.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100); err == nil {
+		t.Fatal("want error when everything is disabled")
+	}
+}
+
 func TestConfigMasksKeysAndPreservesOnSave(t *testing.T) {
 	cfg := `{"api_key":"sk-xylem","providers":[{"name":"p","api_type":"openai","base_url":"http://127.0.0.1:1","api_key":"sk-up","timeout_ms":1000,"models":[]}],"routing":{}}`
 	path := writeConfig(t, cfg)

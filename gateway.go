@@ -39,7 +39,13 @@ func ListModels() ([]ModelView, error) {
 	defer reg.mu.RUnlock()
 	views := []ModelView{}
 	for name, p := range reg.Providers {
+		if !isEnabled(p.Enabled) {
+			continue
+		}
 		for _, m := range p.Models {
+			if !isEnabled(m.Enabled) {
+				continue
+			}
 			views = append(views, ModelView{
 				Provider:   name,
 				Name:       m.Name,
