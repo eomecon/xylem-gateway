@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Xylem 安装脚本（GitHub Releases）—— 单二进制：网关 + Agent 接入 CLI
-#   curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
 #
 # 可选环境变量:
 #   XYLEM_VERSION      指定版本，如 v0.1.0（默认 latest）

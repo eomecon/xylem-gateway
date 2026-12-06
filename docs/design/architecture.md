@@ -54,4 +54,4 @@ yap 只注册**包目录下**的 `.yap`，子目录与软链都不生效，因�
 | `app/*.yap` | `python3 scripts/gen_routes.py` | 修改 `routes/routes.json` |
 | `app/serve_gen.xgo` | 同上 | 同上 |
 
-CI 校验生成物存在与路由清单一致；「改 `.xgo` 后重新生成」需要本地装有 XGo（见[开发](development.md)）。
+CI 校验生成物存在与路由清单一致；「改 `.xgo` 后重新生成」需要本地装有 XGo（见[开发](../dev/development.md)）。

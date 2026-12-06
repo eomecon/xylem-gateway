@@ -20,7 +20,7 @@ unset GOROOT
 
 **`build output "app" already exists and is a directory`**：`xgo build ./app` 漏了 `-o xylem`。
 
-**改了 `.xgo` 但行为没变**：忘了重新生成 `xgo_autogen.go`，见[开发](development.md#构建与运行)。
+**改了 `.xgo` 但行为没变**：忘了重新生成 `xgo_autogen.go`，见[开发](../dev/development.md#构建与运行)。
 
 ## Agent 接入
 

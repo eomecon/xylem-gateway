@@ -124,7 +124,7 @@ When touching agent integration, also verify:
 ## Release
 
 ```bash
-# 1) Update CHANGELOG.md and CHANGELOG.en.md
+# 1) Update CHANGELOG.md and docs/en/CHANGELOG.md
 # 2) git commit
 # 3) Tag to trigger .github/workflows/release.yml
 git tag -a vX.Y.Z -m "vX.Y.Z: <theme>" && git push origin main && git push origin vX.Y.Z

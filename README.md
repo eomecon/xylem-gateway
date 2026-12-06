@@ -2,7 +2,7 @@
 
 <p align="right">
   <img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E2%9C%93-2f81f7?style=flat-square">
-  <a href="README.en.md"><img alt="English" src="https://img.shields.io/badge/English-%E2%86%92-6e7781?style=flat-square"></a>
+  <a href="docs/en/README.md"><img alt="English" src="https://img.shields.io/badge/English-%E2%86%92-6e7781?style=flat-square"></a>
 </p>
 
 [![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
@@ -28,7 +28,7 @@
 **1. 安装**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
 ```
 
 装到 `~/.local/bin/xylem`。可用 `XYLEM_VERSION=vX.Y.Z` 指定版本、`XYLEM_INSTALL_DIR` 指定目录。
@@ -36,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.
 **2. 准备配置并启动**
 
 ```bash
-mkdir -p ~/.xylem && cp config.example.json ~/.xylem/config.json
+mkdir -p ~/.xylem && cp config/example.json ~/.xylem/config.json
 chmod 600 ~/.xylem/config.json        # 填入厂商 base_url 与 key
 xylem serve                           # 或 xylem serve --addr :8080
 ```
@@ -50,20 +50,22 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 ```
 
 写入目标：Claude Code → `~/.claude/settings.json`；Codex CLI → `~/.codex/config.toml`；
-写入前自动备份为 `*.bak-<时间戳>`。从源码构建见 [开发文档](docs/development.md)。
+写入前自动备份为 `*.bak-<时间戳>`。从源码构建见 [开发文档](docs/dev/development.md)。
 
 ## 文档
 
-| 文档 | 内容 |
-|---|---|
-| [架构](docs/architecture.md) | 数据流、分层职责、目录约定、生成物 |
-| [协议入口](docs/protocols.md) | 三套入口、请求转换、SSE、鉴权现状 |
-| [路由](docs/routing.md) | 寻址方式、优先级、兜底、停用开关 |
-| [配置](docs/configuration.md) | `~/.xylem/config.json` 字段、权限、迁移 |
-| [CLI](docs/cli.md) | 子命令、参数优先级、写入位置 |
-| [开发](docs/development.md) | 工具链、构建、加路由、代码规范 |
-| [发布](docs/release.md) | 版本号、tag 流程、发布正文 |
-| [排错](docs/troubleshooting.md) | 常见问题与已知坑 |
+按用途分三类，全部索引见 [docs/](docs/README.md)。
+
+| 分类 | 文档 | 内容 |
+|---|---|---|
+| 使用 | [配置](docs/guide/configuration.md) | `~/.xylem/config.json` 字段、权限、迁移 |
+| 使用 | [CLI](docs/guide/cli.md) | 子命令、参数优先级、写入位置 |
+| 使用 | [排错](docs/guide/troubleshooting.md) | 常见问题与已知坑 |
+| 设计 | [架构](docs/design/architecture.md) | 数据流、分层职责、目录约定、生成物 |
+| 设计 | [协议入口](docs/design/protocols.md) | 三套入口、请求转换、SSE、鉴权现状 |
+| 设计 | [路由](docs/design/routing.md) | 寻址方式、优先级、兜底、停用开关 |
+| 开发 | [开发](docs/dev/development.md) | 工具链、构建、加路由、代码规范 |
+| 开发 | [发布](docs/dev/release.md) | 版本号、tag 流程、发布正文 |
 
 ## 安全边界
 
@@ -87,7 +89,7 @@ npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor
 ## 发布
 
 打 `v*` tag 触发 Actions，交叉编译 darwin/linux × amd64/arm64，产出 `xylem_<os>_<arch>.tar.gz`
-与 `checksums.txt`。完整流程见 [docs/release.md](docs/release.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+与 `checksums.txt`。完整流程见 [docs/dev/release.md](docs/dev/release.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## License
 

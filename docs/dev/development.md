@@ -63,4 +63,4 @@ curl -s localhost:10178/api/stats        # 应出现对应记录
 - 错误使用 `core.BadRequestError{Message: ...}` / `core.NotFoundError{...}`，状态码由 `core.ErrStatus` 决定
 - 提交前确认 `config.json` 未被测试写脏，且没有 key 进入版本库
 
-更完整的约定见 [`AGENTS.md`](../AGENTS.md)。
+更完整的约定见 [`AGENTS.md`](../../AGENTS.md)。

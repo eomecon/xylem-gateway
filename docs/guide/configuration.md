@@ -8,7 +8,7 @@
 
 ## 示例
 
-见仓库根目录 [`config.example.json`](../config.example.json)：
+见 [`config/example.json`](../../config/example.json)：
 
 ```json
 {

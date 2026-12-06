@@ -21,7 +21,7 @@
 
 ```bash
 # CLI
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
 
 # 网关（二进制）
 curl -fsSL -o ai-gateway.tar.gz \

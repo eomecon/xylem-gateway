@@ -36,7 +36,7 @@ checksums.txt
 
 ## 发布正文
 
-六段式模板见 [`.github/RELEASE_NOTES_TEMPLATE.md`](../.github/RELEASE_NOTES_TEMPLATE.md)：
+六段式模板见 [`.github/RELEASE_NOTES_TEMPLATE.md`](../../.github/RELEASE_NOTES_TEMPLATE.md)：
 
 1. 亮点
 2. 新增
@@ -45,12 +45,12 @@ checksums.txt
 5. 升级
 6. 校验
 
-自动分类规则见 [`.github/release.yml`](../.github/release.yml)。
+自动分类规则见 [`.github/release.yml`](../../.github/release.yml)。
 
 ## 验证发布
 
 ```bash
-XYLEM_VERSION=vX.Y.Z XYLEM_INSTALL_DIR=/tmp/verify bash install.sh
+XYLEM_VERSION=vX.Y.Z XYLEM_INSTALL_DIR=/tmp/verify bash scripts/install.sh
 /tmp/verify/xylem version          # 应等于 X.Y.Z
 gh release view vX.Y.Z --json assets --jq '.assets[].name'
 ```
