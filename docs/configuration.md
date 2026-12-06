@@ -1,0 +1,79 @@
+# 配置
+
+配置文件默认在 `~/.xylem/config.json`：
+
+- 目录权限 `0700`，文件权限 `0600`
+- 环境变量 `AI_GATEWAY_CONFIG` 可指定其他路径
+- 网关**不会自动创建**配置，缺失时启动报错
+
+## 示例
+
+见仓库根目录 [`config.example.json`](../config.example.json)：
+
+```json
+{
+  "api_key": "sk-<平台 key：客户端 → 网关>",
+  "providers": [
+    {
+      "name": "opencode",
+      "api_type": "openai",
+      "base_url": "https://opencode.ai/inference/go/v1",
+      "api_key": "<厂商 key>",
+      "timeout_ms": 120000,
+      "models": [
+        { "name": "deepseek-v4.1-flash", "display": "DeepSeek V4.1 Flash",
+          "quality": 0.8, "cost": 0.02, "latency_ms": 900, "max_context": 128000 }
+      ]
+    }
+  ],
+  "routing": {
+    "preference": "balanced",
+    "strategy": "priority",
+    "preference_order": ["opencode"],
+    "fallback_chain": ["opencode"]
+  }
+}
+```
+
+## 字段
+
+**顶层**
+
+| 字段 | 说明 |
+|---|---|
+| `api_key` | 客户端访问网关用的 key；留空则不校验推理入口 |
+| `providers[]` | 厂商列表 |
+| `routing` | 选型策略 |
+
+**provider**
+
+| 字段 | 说明 |
+|---|---|
+| `name` | 厂商名，也是 `provider:model` 的前缀 |
+| `api_type` | `openai` 或 `anthropic` |
+| `base_url` | 上游地址，需包含版本段，如 `.../v1` |
+| `api_key` | 厂商 key |
+| `timeout_ms` | 单次请求超时 |
+| `enabled` | 缺省启用，`false` 停用 |
+| `models[]` | 该厂商可用模型 |
+
+**model**
+
+| 字段 | 说明 |
+|---|---|
+| `name` | 上游真实模型名 |
+| `display` | 控制台显示名，留空用 `name` |
+| `quality` / `cost` / `latency_ms` | 选型权重，0–1 / 相对成本 / 毫秒 |
+| `max_context` | 上下文窗口，供 `auto` 过滤 |
+| `enabled` | 缺省启用，`false` 停用 |
+
+## 密钥处理
+
+- `GET /api/config` 返回时对 `api_key` 打掩码
+- 保存时若字段仍是掩码值，则保留原值（避免控制台把 key 写坏）
+- 配置里含平台 key 与厂商 key：不要提交、不要打印、不要写进日志
+
+## 迁移
+
+旧版本把 `config.json` 放在仓库根目录。启动时若发现旧文件且 `~/.xylem/config.json` 不存在，
+会自动迁移并在终端提示；旧文件保留不动。

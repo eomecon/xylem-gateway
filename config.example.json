@@ -1,0 +1,28 @@
+{
+  "api_key": "sk-change-me-platform-key",
+  "providers": [
+    {
+      "name": "example",
+      "api_type": "openai",
+      "base_url": "https://api.example.com/v1",
+      "api_key": "sk-change-me-provider-key",
+      "timeout_ms": 120000,
+      "models": [
+        {
+          "name": "example-model",
+          "display": "Example Model",
+          "quality": 0.8,
+          "cost": 0.02,
+          "latency_ms": 900,
+          "max_context": 128000
+        }
+      ]
+    }
+  ],
+  "routing": {
+    "preference": "balanced",
+    "strategy": "priority",
+    "preference_order": ["example"],
+    "fallback_chain": ["example"]
+  }
+}
