@@ -10,6 +10,10 @@
 ## [Unreleased]
 
 ### 新增
+- 控制台新增厂商抽屉：「获取密钥 ↗」链接随预设切换（OpenAI / Anthropic / OpenCode），自定义时不显示
+
+
+### 新增
 - Windows 支持：发布 `xylem_windows_amd64/arm64.tar.gz`，新增 `scripts/install.ps1`
   （装到 `%LOCALAPPDATA%\xylem\bin` 并写入用户 PATH）；`xylem version` 自更新在 Windows 上
   改为「移走旧二进制再写入」，结束 codex app-server 改用 `taskkill`

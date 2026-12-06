@@ -160,6 +160,9 @@
   td .muted { color: var(--text-4); }
   .quality-bar { display: inline-flex; align-items: center; gap: 8px; }
   .quality-track { width: 44px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .key-link { margin-left: 8px; padding: 2px 5px; border-radius: 5px; font-size: 11px; font-weight: 400; color: var(--accent); text-decoration: none; }
+  .key-link:hover { color: var(--accent-hover); background: rgba(113,112,255,0.12); text-decoration: underline; }
+  .key-link[hidden] { display: none; }
   .quality-fill { height: 100%; border-radius: 2px; background: var(--accent); }
 
   /* ---- buttons ---- */
@@ -669,7 +672,9 @@
         <input id="pTimeout" type="number" value="60000">
       </div>
       <div class="field">
-        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选，单账号）</span></label>
+        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选，单账号）</span>
+          <a class="key-link" id="pKeyLink" href="#" target="_blank" rel="noopener" hidden>获取密钥 ↗</a>
+        </label>
         <div class="key-input">
           <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key">
           <button class="btn" id="btnToggleKey">显示</button>
@@ -811,6 +816,7 @@ const EN = {
   "隐藏": "Hide",
   "保存密钥": "Save key",
   "生成随机密钥": "Generate key",
+  "获取密钥 ↗": "Get API key ↗",
   "清除": "Clear",
   "Claude Code 接入": "Claude Code setup",
   "协议端点": "Endpoint",
@@ -1246,22 +1252,39 @@ function resetAccountsEditor() {
   addAccountRow("", "", 1);
 }
 const PRESETS = {
-  openai:    { name: "openai",    api_type: "openai",    base_url: "https://api.openai.com/v1" },
-  anthropic: { name: "anthropic", api_type: "anthropic", base_url: "https://api.anthropic.com/v1" },
-  opencode:  { name: "opencode",  api_type: "openai",    base_url: "https://opencode.ai/inference/go/v1" },
+  openai:    { name: "openai",    api_type: "openai",    base_url: "https://api.openai.com/v1",
+               console: "https://platform.openai.com/api-keys" },
+  anthropic: { name: "anthropic", api_type: "anthropic", base_url: "https://api.anthropic.com/v1",
+               console: "https://console.anthropic.com/settings/keys" },
+  opencode:  { name: "opencode",  api_type: "openai",    base_url: "https://opencode.ai/inference/go/v1",
+               console: "https://opencode.ai/console/account?from=%2Fconsole%2Forg_01M6B250BA5Z585TP5RXWQ2QKV%2Fsettings" },
 };
 
 function applyPreset() {
   const p = PRESETS[$("pPreset").value];
-  if (!p) return; // custom: keep the current input
+  if (!p) {
+    // custom: keep the current input, no get-key link to point at
+    $("pKeyLink").hidden = true;
+    $("pKeyLink").removeAttribute("href");
+    return;
+  }
   $("pName").value = p.name;
   $("pType").value = p.api_type;
   $("pBase").value = p.base_url;
+  if (p.console) {
+    $("pKeyLink").href = p.console;
+    $("pKeyLink").hidden = false;
+  } else {
+    $("pKeyLink").hidden = true;
+    $("pKeyLink").removeAttribute("href");
+  }
 }
 
 function openDrawer() {
   $("providerFormError").classList.remove("show");
   $("pPreset").value = "";
+  $("pKeyLink").hidden = true;
+  $("pKeyLink").removeAttribute("href");
   resetAccountsEditor();
   $("drawerBackdrop").classList.add("show");
   $("pName").focus();

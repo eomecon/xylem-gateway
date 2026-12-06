@@ -11,6 +11,10 @@ versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Console "Add provider" drawer: the "Get API key ↗" link follows the selected preset (OpenAI / Anthropic / OpenCode) and hides for custom providers
+
+
+### Added
 - Windows support: `xylem_windows_amd64/arm64.tar.gz` release assets and `scripts/install.ps1`
   (installs to `%LOCALAPPDATA%\xylem\bin` and appends it to the user PATH); `xylem version` self-update now
   moves the running binary aside before writing on Windows, and codex app-server shutdown uses `taskkill`
