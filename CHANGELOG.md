@@ -7,7 +7,7 @@
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.6.0] - 2026-12-06
 
 ### 新增
 - 智能选型新增 `routing.preference: "intent"`：规则引擎按「是否带工具 / 代码关键词 / 长文本」把请求分成

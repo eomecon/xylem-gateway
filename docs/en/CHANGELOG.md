@@ -8,7 +8,7 @@
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-06
 
 ### Added
 - Smart selection gained `routing.preference: "intent"`: a rule engine tags each request as
