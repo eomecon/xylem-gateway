@@ -3,11 +3,15 @@
 package cli
 
 import (
+	"archive/tar"
+	"bufio"
+	"compress/gzip"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/term"
 	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 	"github.com/qiniu/x/stringutil"
@@ -17,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -98,6 +103,17 @@ type tui struct {
 	res     *ApplyResult
 	width   int
 	height  int
+}
+
+const updateRepo = "eomecon/xylem-gateway"
+
+type releaseInfo struct {
+	TagName string `json:"tag_name"`
+	HTMLURL string `json:"html_url"`
+	Assets  []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	} `json:"assets"`
 }
 //line internal/cli/agents.xgo:44:1
 func (a Agent) Alias(opts ApplyOptions) string {
@@ -2600,4 +2616,428 @@ func applyCmd(a Agent, opts ApplyOptions) tea.Cmd {
 //line internal/cli/tui.xgo:87:1
 		return appliedMsg{res: res, err: err}
 	}
+}
+//line internal/cli/update.xgo:27:1
+func updateAPIBase() string {
+//line internal/cli/update.xgo:28:1
+	if
+//line internal/cli/update.xgo:28:1
+	v := os.Getenv("XYLEM_UPDATE_API"); v != "" {
+//line internal/cli/update.xgo:29:1
+		return strings.TrimRight(v, "/")
+	}
+//line internal/cli/update.xgo:31:1
+	return "https://api.github.com"
+}
+//line internal/cli/update.xgo:43:1
+// latestRelease fetches the newest published release.
+func latestRelease() (*releaseInfo, error) {
+//line internal/cli/update.xgo:45:1
+	req, err := http.NewRequest("GET", updateAPIBase()+"/repos/"+updateRepo+"/releases/latest", nil)
+//line internal/cli/update.xgo:46:1
+	if err != nil {
+//line internal/cli/update.xgo:47:1
+		return nil, err
+	}
+//line internal/cli/update.xgo:49:1
+	req.Header.Set("Accept", "application/vnd.github+json")
+//line internal/cli/update.xgo:50:1
+	req.Header.Set("User-Agent", "xylem-cli/"+Version())
+//line internal/cli/update.xgo:51:1
+	client := &http.Client{Timeout: 8 * time.Second}
+//line internal/cli/update.xgo:52:1
+	resp, err := client.Do(req)
+//line internal/cli/update.xgo:53:1
+	if err != nil {
+//line internal/cli/update.xgo:54:1
+		return nil, err
+	}
+//line internal/cli/update.xgo:56:1
+	defer resp.Body.Close()
+//line internal/cli/update.xgo:57:1
+	if resp.StatusCode != 200 {
+//line internal/cli/update.xgo:58:1
+		return nil, fmt.Errorf("releases API returned %s", resp.Status)
+	}
+//line internal/cli/update.xgo:60:1
+	var rel releaseInfo
+//line internal/cli/update.xgo:61:1
+	if
+//line internal/cli/update.xgo:61:1
+	err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
+//line internal/cli/update.xgo:62:1
+		return nil, err
+	}
+//line internal/cli/update.xgo:64:1
+	return &rel, nil
+}
+//line internal/cli/update.xgo:67:1
+// newerVersion reports whether remote is newer than local (dotted numeric compare).
+func newerVersion(local string, remote string) bool {
+//line internal/cli/update.xgo:89:1
+	return compareVersions(remote, local) > 0
+}
+//line internal/cli/update.xgo:72:1
+func compareVersions(a string, b string) int {
+//line internal/cli/update.xgo:73:1
+	pa, pb := versionParts(a), versionParts(b)
+//line internal/cli/update.xgo:74:1
+	for
+//line internal/cli/update.xgo:74:1
+	i := 0; i < len(pa) || i < len(pb);
+//line internal/cli/update.xgo:74:1
+	i++ {
+//line internal/cli/update.xgo:75:1
+		va, vb := 0, 0
+//line internal/cli/update.xgo:76:1
+		if i < len(pa) {
+//line internal/cli/update.xgo:77:1
+			va = pa[i]
+		}
+//line internal/cli/update.xgo:79:1
+		if i < len(pb) {
+//line internal/cli/update.xgo:80:1
+			vb = pb[i]
+		}
+//line internal/cli/update.xgo:82:1
+		if va != vb {
+//line internal/cli/update.xgo:83:1
+			if va > vb {
+//line internal/cli/update.xgo:84:1
+				return 1
+			}
+//line internal/cli/update.xgo:86:1
+			return -1
+		}
+	}
+//line internal/cli/update.xgo:89:1
+	return 0
+}
+//line internal/cli/update.xgo:92:1
+func versionParts(v string) []int {
+//line internal/cli/update.xgo:93:1
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+//line internal/cli/update.xgo:94:1
+	if
+//line internal/cli/update.xgo:94:1
+	i := strings.IndexAny(v, "-+"); i >= 0 {
+//line internal/cli/update.xgo:95:1
+		v = v[:i]
+	}
+//line internal/cli/update.xgo:97:1
+	parts := strings.Split(v, ".")
+//line internal/cli/update.xgo:98:1
+	out := make([]int, 0, len(parts))
+	for
+//line internal/cli/update.xgo:99:1
+	_, p := range parts {
+//line internal/cli/update.xgo:100:1
+		n := 0
+		for
+//line internal/cli/update.xgo:101:1
+		_, r := range p {
+//line internal/cli/update.xgo:102:1
+			if r < '0' || r > '9' {
+//line internal/cli/update.xgo:103:1
+				break
+			}
+//line internal/cli/update.xgo:105:1
+			n = n*10 + int(r-'0')
+		}
+//line internal/cli/update.xgo:107:1
+		out = append(out, n)
+	}
+//line internal/cli/update.xgo:109:1
+	return out
+}
+//line internal/cli/update.xgo:112:1
+// checkForUpdate returns the newest release when it is newer than this build.
+// Network or API failures are silent: a version command must not fail offline.
+func checkForUpdate() *releaseInfo {
+//line internal/cli/update.xgo:115:1
+	if os.Getenv("XYLEM_NO_UPDATE_CHECK") != "" {
+//line internal/cli/update.xgo:116:1
+		return nil
+	}
+//line internal/cli/update.xgo:118:1
+	rel, err := latestRelease()
+//line internal/cli/update.xgo:119:1
+	if err != nil || rel == nil {
+//line internal/cli/update.xgo:120:1
+		return nil
+	}
+//line internal/cli/update.xgo:122:1
+	if !newerVersion(Version(), rel.TagName) {
+//line internal/cli/update.xgo:123:1
+		return nil
+	}
+//line internal/cli/update.xgo:125:1
+	return rel
+}
+//line internal/cli/update.xgo:128:1
+// isInteractive reports whether both stdin and stdout are terminals (ioctl
+// based: /dev/null is a character device but not a terminal). Requiring stdout
+// too keeps scripts and CI from ever being prompted into an upgrade.
+func isInteractive() bool {
+//line internal/cli/update.xgo:132:1
+	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
+}
+//line internal/cli/update.xgo:135:1
+// RunVersion prints the version and offers an update when one exists.
+// --check forces a check in non-interactive mode; --no-check skips it.
+func RunVersion(args []string) int {
+//line internal/cli/update.xgo:138:1
+	fmt.Println("xylem " + Version())
+//line internal/cli/update.xgo:139:1
+	forceCheck, skipCheck := false, false
+	for
+//line internal/cli/update.xgo:140:1
+	_, a := range args {
+//line internal/cli/update.xgo:141:1
+		switch a {
+//line internal/cli/update.xgo:142:1
+		case "--check":
+//line internal/cli/update.xgo:143:1
+			forceCheck = true
+//line internal/cli/update.xgo:144:1
+		case "--no-check":
+//line internal/cli/update.xgo:145:1
+			skipCheck = true
+		}
+	}
+//line internal/cli/update.xgo:148:1
+	if skipCheck {
+//line internal/cli/update.xgo:149:1
+		return 0
+	}
+//line internal/cli/update.xgo:151:1
+	interactive := isInteractive()
+//line internal/cli/update.xgo:152:1
+	if !interactive && !forceCheck {
+//line internal/cli/update.xgo:153:1
+		return 0
+	}
+//line internal/cli/update.xgo:155:1
+	rel := checkForUpdate()
+//line internal/cli/update.xgo:156:1
+	if rel == nil {
+//line internal/cli/update.xgo:157:1
+		if forceCheck {
+//line internal/cli/update.xgo:158:1
+			fmt.Println(i18n.T("update.up_to_date"))
+		}
+//line internal/cli/update.xgo:160:1
+		return 0
+	}
+//line internal/cli/update.xgo:162:1
+	fmt.Println(i18n.Tf("update.available", rel.TagName, Version()))
+//line internal/cli/update.xgo:163:1
+	if !interactive {
+//line internal/cli/update.xgo:164:1
+		fmt.Println(i18n.T("update.run_upgrade"))
+//line internal/cli/update.xgo:165:1
+		return 0
+	}
+//line internal/cli/update.xgo:168:1
+	fmt.Print(i18n.T("update.prompt"))
+//line internal/cli/update.xgo:169:1
+	reader := bufio.NewReader(os.Stdin)
+//line internal/cli/update.xgo:170:1
+	line, err := reader.ReadString('\n')
+//line internal/cli/update.xgo:171:1
+	if err != nil && strings.TrimSpace(line) == "" {
+//line internal/cli/update.xgo:173:1
+		fmt.Println(i18n.T("update.skipped"))
+//line internal/cli/update.xgo:174:1
+		return 0
+	}
+//line internal/cli/update.xgo:176:1
+	if strings.TrimSpace(line) != "" {
+//line internal/cli/update.xgo:177:1
+		fmt.Println(i18n.T("update.skipped"))
+//line internal/cli/update.xgo:178:1
+		return 0
+	}
+//line internal/cli/update.xgo:258:1
+	return runUpgrade(rel)
+}
+//line internal/cli/update.xgo:198:1
+// runUpgrade downloads the release archive for this platform and replaces the
+// running executable (keeping a .bak copy next to it).
+func runUpgrade(rel *releaseInfo) int {
+//line internal/cli/update.xgo:201:1
+	asset := fmt.Sprintf("xylem_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+//line internal/cli/update.xgo:202:1
+	var url string
+	for
+//line internal/cli/update.xgo:203:1
+	_, a := range rel.Assets {
+//line internal/cli/update.xgo:204:1
+		if a.Name == asset {
+//line internal/cli/update.xgo:205:1
+			url = a.URL
+//line internal/cli/update.xgo:206:1
+			break
+		}
+	}
+//line internal/cli/update.xgo:209:1
+	if url == "" {
+//line internal/cli/update.xgo:210:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.asset_missing", asset))
+//line internal/cli/update.xgo:211:1
+		return 1
+	}
+//line internal/cli/update.xgo:214:1
+	client := &http.Client{Timeout: 120 * time.Second}
+//line internal/cli/update.xgo:215:1
+	resp, err := client.Get(url)
+//line internal/cli/update.xgo:216:1
+	if err != nil {
+//line internal/cli/update.xgo:217:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.download_failed", err))
+//line internal/cli/update.xgo:218:1
+		return 1
+	}
+//line internal/cli/update.xgo:220:1
+	defer resp.Body.Close()
+//line internal/cli/update.xgo:221:1
+	if resp.StatusCode != 200 {
+//line internal/cli/update.xgo:222:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.download_failed", resp.Status))
+//line internal/cli/update.xgo:223:1
+		return 1
+	}
+//line internal/cli/update.xgo:226:1
+	binary, err := extractXylem(resp.Body)
+//line internal/cli/update.xgo:227:1
+	if err != nil {
+//line internal/cli/update.xgo:228:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.extract_failed", err))
+//line internal/cli/update.xgo:229:1
+		return 1
+	}
+//line internal/cli/update.xgo:232:1
+	exe, err := os.Executable()
+//line internal/cli/update.xgo:233:1
+	if err != nil {
+//line internal/cli/update.xgo:234:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+//line internal/cli/update.xgo:235:1
+		return 1
+	}
+//line internal/cli/update.xgo:237:1
+	if
+//line internal/cli/update.xgo:237:1
+	resolved, err := filepath.EvalSymlinks(exe); err == nil {
+//line internal/cli/update.xgo:238:1
+		exe = resolved
+	}
+//line internal/cli/update.xgo:240:1
+	backup := exe + ".bak-" + time.Now().Format("20060102150405")
+//line internal/cli/update.xgo:241:1
+	if
+//line internal/cli/update.xgo:241:1
+	data, err := os.ReadFile(exe); err == nil {
+//line internal/cli/update.xgo:242:1
+		if
+//line internal/cli/update.xgo:242:1
+		err := os.WriteFile(backup, data, 0o755); err != nil {
+//line internal/cli/update.xgo:243:1
+			fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+//line internal/cli/update.xgo:244:1
+			return 1
+		}
+	}
+//line internal/cli/update.xgo:247:1
+	tmp := exe + ".new"
+//line internal/cli/update.xgo:248:1
+	if
+//line internal/cli/update.xgo:248:1
+	err := os.WriteFile(tmp, binary, 0o755); err != nil {
+//line internal/cli/update.xgo:249:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+//line internal/cli/update.xgo:250:1
+		return 1
+	}
+//line internal/cli/update.xgo:252:1
+	if
+//line internal/cli/update.xgo:252:1
+	err := os.Rename(tmp, exe); err != nil {
+//line internal/cli/update.xgo:253:1
+		_ = os.Remove(tmp)
+//line internal/cli/update.xgo:254:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+//line internal/cli/update.xgo:255:1
+		return 1
+	}
+//line internal/cli/update.xgo:257:1
+	fmt.Println(i18n.Tf("update.done", rel.TagName, exe))
+//line internal/cli/update.xgo:258:1
+	return 0
+}
+//line internal/cli/update.xgo:261:1
+// extractXylem reads a tar.gz stream and returns the xylem binary bytes.
+func extractXylem(r io.Reader) ([]byte, error) {
+//line internal/cli/update.xgo:263:1
+	gz, err := gzip.NewReader(r)
+//line internal/cli/update.xgo:264:1
+	if err != nil {
+//line internal/cli/update.xgo:265:1
+		return nil, err
+	}
+//line internal/cli/update.xgo:267:1
+	defer gz.Close()
+//line internal/cli/update.xgo:268:1
+	tr := tar.NewReader(gz)
+//line internal/cli/update.xgo:269:1
+	for {
+//line internal/cli/update.xgo:270:1
+		hdr, err := tr.Next()
+//line internal/cli/update.xgo:271:1
+		if err == io.EOF {
+//line internal/cli/update.xgo:272:1
+			return nil, fmt.Errorf("xylem binary not found in archive")
+		}
+//line internal/cli/update.xgo:274:1
+		if err != nil {
+//line internal/cli/update.xgo:275:1
+			return nil, err
+		}
+//line internal/cli/update.xgo:277:1
+		if hdr.Typeflag != tar.TypeReg {
+//line internal/cli/update.xgo:278:1
+			continue
+		}
+//line internal/cli/update.xgo:280:1
+		if filepath.Base(hdr.Name) != "xylem" {
+//line internal/cli/update.xgo:281:1
+			continue
+		}
+//line internal/cli/update.xgo:283:1
+		return io.ReadAll(io.LimitReader(tr, 64<<20))
+	}
+}
+//line internal/cli/update.xgo:183:1
+// RunUpgrade updates the running binary without prompting.
+func RunUpgrade() int {
+//line internal/cli/update.xgo:185:1
+	rel, err := latestRelease()
+//line internal/cli/update.xgo:186:1
+	if err != nil {
+//line internal/cli/update.xgo:187:1
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.check_failed", err))
+//line internal/cli/update.xgo:188:1
+		return 1
+	}
+//line internal/cli/update.xgo:190:1
+	if !newerVersion(Version(), rel.TagName) {
+//line internal/cli/update.xgo:191:1
+		fmt.Println(i18n.T("update.up_to_date"))
+//line internal/cli/update.xgo:192:1
+		return 0
+	}
+//line internal/cli/update.xgo:194:1
+	fmt.Println(i18n.Tf("update.upgrading", rel.TagName))
+//line internal/cli/update.xgo:195:1
+	return runUpgrade(rel)
 }

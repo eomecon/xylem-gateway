@@ -135,7 +135,7 @@ func newRootCmd() *cobra.Command {
 		root.Short = i18n.T("cmd.short")
 //line app/commands.xgo:38:1
 		root.Long = i18n.T("cmd.long")
-//line app/commands.xgo:165:1
+//line app/commands.xgo:178:1
 		refreshCommands(root)
 	}
 //line app/commands.xgo:41:1
@@ -212,41 +212,53 @@ func newRootCmd() *cobra.Command {
 		return nil
 	}})
 //line app/commands.xgo:113:1
-	root.AddCommand(&cobra.Command{Use: "version", Short: i18n.T("cmd.version.short"), Run: func(cmd *cobra.Command, args []string) {
-//line app/commands.xgo:117:1
-		fmt.Println("xylem " + cli.Version())
+	root.AddCommand(&cobra.Command{Use: "version", Short: i18n.T("cmd.version.short"), DisableFlagParsing: true, Run: func(cmd *cobra.Command, args []string) {
+//line app/commands.xgo:118:1
+		cli.RunVersion(args)
 	}})
-//line app/commands.xgo:121:1
+//line app/commands.xgo:122:1
+	root.AddCommand(&cobra.Command{Use: "upgrade", Short: i18n.T("cmd.upgrade.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:126:1
+		if
+//line app/commands.xgo:126:1
+		code := cli.RunUpgrade(); code != 0 {
+//line app/commands.xgo:127:1
+			os.Exit(code)
+		}
+//line app/commands.xgo:129:1
+		return nil
+	}})
+//line app/commands.xgo:133:1
 	return root
 }
-//line app/commands.xgo:148:1
+//line app/commands.xgo:160:1
 // refreshCommands refreshes subcommand descriptions for the current language.
 func refreshCommands(root *cobra.Command) {
-//line app/commands.xgo:150:1
-	keys := map[string]string{"serve": "cmd.serve.short", "tui": "cmd.tui.short", "setup": "cmd.setup.short", "status": "cmd.status.short", "agents": "cmd.agents.short", "lang": "cmd.lang.short", "version": "cmd.version.short"}
+//line app/commands.xgo:162:1
+	keys := map[string]string{"serve": "cmd.serve.short", "tui": "cmd.tui.short", "setup": "cmd.setup.short", "status": "cmd.status.short", "agents": "cmd.agents.short", "lang": "cmd.lang.short", "version": "cmd.version.short", "upgrade": "cmd.upgrade.short"}
 	for
-//line app/commands.xgo:159:1
+//line app/commands.xgo:172:1
 	_, c := range root.Commands() {
-//line app/commands.xgo:160:1
+//line app/commands.xgo:173:1
 		if
-//line app/commands.xgo:160:1
+//line app/commands.xgo:173:1
 		k, ok := keys[c.Name()]; ok {
-//line app/commands.xgo:161:1
+//line app/commands.xgo:174:1
 			c.Short = i18n.T(k)
 		}
 	}
-//line app/commands.xgo:164:1
+//line app/commands.xgo:177:1
 	root.PersistentFlags().Lookup("lang").Usage = i18n.T("cmd.flag_lang")
 	for
-//line app/commands.xgo:165:1
+//line app/commands.xgo:178:1
 	_, c := range root.Commands() {
-//line app/commands.xgo:166:1
+//line app/commands.xgo:179:1
 		if c.Name() == "serve" {
-//line app/commands.xgo:167:1
+//line app/commands.xgo:180:1
 			if
-//line app/commands.xgo:167:1
+//line app/commands.xgo:180:1
 			f := c.Flags().Lookup("addr"); f != nil {
-//line app/commands.xgo:168:1
+//line app/commands.xgo:181:1
 				f.Usage = i18n.T("cmd.serve.addr")
 			}
 		}
@@ -536,40 +548,40 @@ func (this *handle_ui_) Classclone() yap.HandlerProto {
 //line app/serve_gen.xgo:11:1
 	return &_xgo_ret
 }
-//line app/commands.xgo:124:1
+//line app/commands.xgo:136:1
 func main() {
-//line app/commands.xgo:134:1
+//line app/commands.xgo:146:1
 	preparseLang(os.Args)
-//line app/commands.xgo:127:1
+//line app/commands.xgo:139:1
 	if
-//line app/commands.xgo:127:1
+//line app/commands.xgo:139:1
 	err := newRootCmd().Execute(); err != nil {
-//line app/commands.xgo:128:1
+//line app/commands.xgo:140:1
 		os.Exit(1)
 	}
 }
-//line app/commands.xgo:132:1
+//line app/commands.xgo:144:1
 // preparseLang scans --lang before cobra parses, so Short/Long and flag help use the right language.
 func preparseLang(argv []string) {
-//line app/commands.xgo:134:1
+//line app/commands.xgo:146:1
 	for
-//line app/commands.xgo:134:1
+//line app/commands.xgo:146:1
 	i := 0; i < len(argv);
-//line app/commands.xgo:134:1
+//line app/commands.xgo:146:1
 	i++ {
-//line app/commands.xgo:135:1
+//line app/commands.xgo:147:1
 		if argv[i] == "--lang" && i+1 < len(argv) {
-//line app/commands.xgo:136:1
+//line app/commands.xgo:148:1
 			if cli.InitLanguage(argv[i+1]) != "" {
-//line app/commands.xgo:137:1
+//line app/commands.xgo:149:1
 				return
 			}
 		}
-//line app/commands.xgo:140:1
+//line app/commands.xgo:152:1
 		if len(argv[i]) > 7 && argv[i][:7] == "--lang=" {
-//line app/commands.xgo:141:1
+//line app/commands.xgo:153:1
 			if cli.InitLanguage(argv[i][7:]) != "" {
-//line app/commands.xgo:142:1
+//line app/commands.xgo:154:1
 				return
 			}
 		}

@@ -111,10 +111,22 @@ func newRootCmd() *cobra.Command {
 	})
 
 	root.AddCommand(&cobra.Command{
-		Use:   "version",
-		Short: i18n.T("cmd.version.short"),
+		Use:                "version",
+		Short:              i18n.T("cmd.version.short"),
+		DisableFlagParsing: true, // --check / --no-check are parsed by RunVersion
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("xylem " + cli.Version())
+			cli.RunVersion(args)
+		},
+	})
+
+	root.AddCommand(&cobra.Command{
+		Use:   "upgrade",
+		Short: i18n.T("cmd.upgrade.short"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code := cli.RunUpgrade(); code != 0 {
+				os.Exit(code)
+			}
+			return nil
 		},
 	})
 
@@ -155,6 +167,7 @@ func refreshCommands(root *cobra.Command) {
 		"agents":  "cmd.agents.short",
 		"lang":    "cmd.lang.short",
 		"version": "cmd.version.short",
+		"upgrade": "cmd.upgrade.short",
 	}
 	for _, c := range root.Commands() {
 		if k, ok := keys[c.Name()]; ok {

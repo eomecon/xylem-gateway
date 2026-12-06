@@ -10,6 +10,11 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `xylem version` offers an update when a newer release exists: press Enter in a terminal to download and replace the current binary (previous one kept as `.bak-<timestamp>`)
+- `xylem upgrade` subcommand for prompt-free upgrades; `--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK` control the check
+
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

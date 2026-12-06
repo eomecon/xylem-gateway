@@ -11,7 +11,8 @@ xylem setup --agent claude,codex \
             --model auto|provider:model \
             [--gateway URL] [--key KEY] [--dry-run] [--yes]
 xylem lang [zh|en]                       查看 / 设置界面语言
-xylem version                            打印版本（由 tag 注入）
+xylem version [--check|--no-check]       打印版本；终端下检测到新版本会提示按 Enter 更新
+xylem upgrade                            直接更新到最新版本（不提示）
 ```
 
 ## setup
@@ -36,6 +37,19 @@ xylem version                            打印版本（由 tag 注入）
 
 两者写入前都会备份为 `*.bak-<时间戳>`。写入 Codex 配置后，若检测到 app-server 早于配置修改时间，
 会先 SIGTERM 让其重启（否则 TUI 读到的是旧 provider 列表）。
+
+## 更新
+
+```bash
+xylem version              # 终端里发现新版本：按 Enter 更新，其他输入跳过
+xylem version --check      # 非交互环境强制检查（只提示，不更新）
+xylem version --no-check   # 跳过检查
+xylem upgrade              # 直接升级，适合脚本
+```
+
+- 只在 stdin 与 stdout 都是终端时提示；管道/CI 不会触发更新
+- 升级方式：下载对应平台 `xylem_<os>_<arch>.tar.gz`，解包后覆盖当前可执行文件，旧版本保留为 `xylem.bak-<时间戳>`
+- `XYLEM_NO_UPDATE_CHECK=1` 可完全关闭检查
 
 ## 语言
 

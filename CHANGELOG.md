@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+### 新增
+- `xylem version` 检测到新版本时提示：终端下按 Enter 直接更新（下载对应平台包并覆盖当前二进制，旧版本保留为 `.bak-时间戳`）
+- `xylem upgrade` 子命令：无提示直接升级；`--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK` 控制检查
+
+
 ## [0.4.0] - 2026-12-06
 
 ### 新增

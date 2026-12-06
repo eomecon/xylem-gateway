@@ -8,3 +8,4 @@ config.json
 
 # macOS
 .DS_Store
+/xylem.bak-*
