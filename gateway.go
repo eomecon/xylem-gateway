@@ -124,7 +124,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		accounts := r.accountOrder(p)
 		if len(accounts) == 0 {
 			// 未配置账号：不透传平台 key，仅保留入站会话头（本地 mock 等场景）
-			resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, "")
+			resp, err := chatVia(client, cand.Model, req, "")
 			if err == nil {
 				attachRoute(resp, cand)
 				return resp, nil
@@ -134,7 +134,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		}
 		// 账号级故障转移：某账号失败自动切下一个
 		for _, acc := range accounts {
-			resp, err := client.Chat(context.Background(), cand.Model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, acc.APIKey)
+			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				attachRoute(resp, cand)
@@ -148,6 +148,14 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		lastErr = errors.New("all providers failed")
 	}
 	return nil, lastErr
+}
+
+// chatVia 优先使用支持 tools 透传的客户端，其次退回普通 Chat。
+func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+	if tc, ok := client.(ToolChatClient); ok {
+		return tc.ChatWithTools(context.Background(), model, req, apiKey)
+	}
+	return client.Chat(context.Background(), model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, apiKey)
 }
 
 // attachRoute 把实际命中的厂商/模型挂到响应上，供统计与排查使用。

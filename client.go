@@ -41,8 +41,9 @@ type ChoiceUp struct {
 }
 
 type MessageUp struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role      string     `json:"role"`
+	Content   string     `json:"content"`
+	ToolCalls []ToolCall `json:"tool_calls"`
 }
 
 type UsageUp struct {
@@ -125,9 +126,108 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 func convertChoice(c ChoiceUp) ChatChoice {
 	return ChatChoice{
 		Index:        c.Index,
-		Message:      Message{Role: "assistant", Content: c.Message.Content},
+		Message:      Message{Role: "assistant", Content: c.Message.Content, ToolCalls: c.Message.ToolCalls},
 		FinishReason: c.FinishReason,
 	}
+}
+
+// ToolChatClient 是可透传 tools / tool_calls 的客户端（目前 OpenAI 协议支持）。
+type ToolChatClient interface {
+	ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error)
+}
+
+// ChatWithTools 转发带 tools 的聊天请求（Responses 桥接与 function calling 用）。
+func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+	maxTokens := req.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = 4096
+	}
+	msgs := make([]map[string]any, 0, len(req.Messages))
+	for _, m := range req.Messages {
+		item := map[string]any{"role": m.Role}
+		if m.Content != "" || len(m.ToolCalls) == 0 {
+			item["content"] = m.Content
+		}
+		if m.ToolCallID != "" {
+			item["tool_call_id"] = m.ToolCallID
+		}
+		if m.Name != "" {
+			item["name"] = m.Name
+		}
+		if len(m.ToolCalls) > 0 {
+			tcs := make([]map[string]any, 0, len(m.ToolCalls))
+			for _, tc := range m.ToolCalls {
+				t := tc.Type
+				if t == "" {
+					t = "function"
+				}
+				tcs = append(tcs, map[string]any{
+					"id":   tc.ID,
+					"type": t,
+					"function": map[string]any{
+						"name":      tc.Function.Name,
+						"arguments": tc.Function.Arguments,
+					},
+				})
+			}
+			item["tool_calls"] = tcs
+		}
+		msgs = append(msgs, item)
+	}
+	payload := map[string]any{
+		"model":       model,
+		"messages":    msgs,
+		"max_tokens":  maxTokens,
+		"temperature": req.Temperature,
+	}
+	if len(req.Tools) > 0 {
+		payload["tools"] = json.RawMessage(req.Tools)
+	}
+	if len(req.ToolChoice) > 0 {
+		payload["tool_choice"] = json.RawMessage(req.ToolChoice)
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	hreq, err := http.NewRequest("POST", c.BaseURL+"/chat/completions", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	hreq.Header.Set("Content-Type", "application/json")
+	hreq.Header.Set("User-Agent", "xylem-gateway/1.0")
+	applyHeaders(hreq, req.Headers)
+	if apiKey != "" {
+		hreq.Header.Set("Authorization", "Bearer "+apiKey)
+		hreq.Header.Del("X-Api-Key")
+	}
+	ensureSessionHeader(hreq)
+	hreq = hreq.WithContext(ctx)
+	resp, err := c.Client.Do(hreq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, upstreamError(resp)
+	}
+	up := &ChatResponseUpstream{}
+	if err := json.NewDecoder(resp.Body).Decode(up); err != nil {
+		return nil, err
+	}
+	if len(up.Choices) == 0 {
+		return nil, errors.New("upstream returned no choices")
+	}
+	return &ChatResponse{
+		ID:      up.ID,
+		Model:   up.Model,
+		Choices: []ChatChoice{convertChoice(up.Choices[0])},
+		Usage: Usage{
+			PromptTokens:     up.Usage.PromptTokens,
+			CompletionTokens: up.Usage.CompletionTokens,
+			TotalTokens:      up.Usage.PromptTokens + up.Usage.CompletionTokens,
+		},
+	}, nil
 }
 
 type AnthropicChatClient struct {

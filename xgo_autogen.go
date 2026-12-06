@@ -56,6 +56,10 @@ type post_v1_messages struct {
 	yap.Handler
 	*AppV2
 }
+type post_v1_responses struct {
+	yap.Handler
+	*AppV2
+}
 type put_api_config struct {
 	yap.Handler
 	*AppV2
@@ -79,8 +83,9 @@ func (this *AppV2) Main() {
 	_xgo_obj8 := &post_api_providers{AppV2: this}
 	_xgo_obj9 := &post_v1_chat_completions{AppV2: this}
 	_xgo_obj10 := &post_v1_messages{AppV2: this}
-	_xgo_obj11 := &put_api_config{AppV2: this}
-	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11)
+	_xgo_obj11 := &post_v1_responses{AppV2: this}
+	_xgo_obj12 := &put_api_config{AppV2: this}
+	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12)
 }
 //line delete_api_models_#provider_#name.yap:1
 func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
@@ -394,6 +399,28 @@ func (this *post_v1_messages) Classfname() string {
 	return "post_v1_messages"
 }
 func (this *post_v1_messages) Classclone() yap.HandlerProto {
+	_xgo_ret := *this
+	return &_xgo_ret
+}
+//line post_v1_responses.yap:1
+func (this *post_v1_responses) Main(_xgo_arg0 *yap.Context) {
+	this.Handler.Main(_xgo_arg0)
+//line post_v1_responses.yap:1:1
+	if !Authorize(this.Context.Request) {
+//line post_v1_responses.yap:2:1
+		RecordRejected("responses", "", "invalid api key")
+//line post_v1_responses.yap:3:1
+		this.Context.JSON(401, Unauthorized())
+//line post_v1_responses.yap:4:1
+		return
+	}
+//line post_v1_responses.yap:6:1
+	HandleResponses(this.Context.ResponseWriter, this.Context.Request)
+}
+func (this *post_v1_responses) Classfname() string {
+	return "post_v1_responses"
+}
+func (this *post_v1_responses) Classclone() yap.HandlerProto {
 	_xgo_ret := *this
 	return &_xgo_ret
 }

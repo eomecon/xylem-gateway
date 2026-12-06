@@ -497,12 +497,19 @@
             </div>
             <span class="badge-ready">已支持</span>
           </div>
-          <div class="agent-row" style="opacity:0.55;">
+          <div class="agent-row">
             <div>
-              <div class="agent-name">OpenAI Codex / Cursor / 其他</div>
-              <div class="agent-desc">OpenAI 兼容端点 · <span class="mono">POST /v1/chat/completions</span></div>
+              <div class="agent-name">OpenAI Codex CLI</div>
+              <div class="agent-desc">Responses 协议 · <span class="mono">POST /v1/responses</span>（工具调用已支持）</div>
             </div>
-            <span class="badge-soon">即将支持</span>
+            <span class="badge-ready">已支持</span>
+          </div>
+          <div class="agent-row">
+            <div>
+              <div class="agent-name">Cursor / 其他 OpenAI 兼容客户端</div>
+              <div class="agent-desc">OpenAI 协议 · <span class="mono">POST /v1/chat/completions</span></div>
+            </div>
+            <span class="badge-ready">已支持</span>
           </div>
         </div>
 
@@ -527,6 +534,15 @@
           <div class="code-block" id="curlDetect"></div>
           <div class="card-desc">也可先下载脚本再执行，支持 <span class="mono">--verify</span>、<span class="mono">--add-provider</span>、<span class="mono">--yes</span>：</div>
           <div class="code-block" id="curlScriptLocal"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">xylem CLI（推荐）</div>
+          <div class="card-desc">终端交互式工具：选择 agent 与模型后自动写入对应配置，支持 Claude Code 与 Codex CLI。</div>
+          <div class="code-block"><span class="prompt">$</span> ./xylem                      <span class="muted"># TUI：选 agent → 选模型 → 写入</span>
+<span class="prompt">$</span> ./xylem status               <span class="muted"># 网关状态 / 可用模型 / 各 agent 当前配置</span>
+<span class="prompt">$</span> ./xylem setup --agent codex --model auto
+<span class="prompt">$</span> ./xylem setup --agent claude --model coding-ali/qwen3.7-plus --dry-run</div>
         </div>
 
         <div class="card">

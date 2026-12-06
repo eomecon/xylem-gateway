@@ -1,5 +1,6 @@
 # build artifacts
 ai-gateway
+/xylem
 *.tmp
 
 # 本地配置（含平台/厂商密钥，不入库）
