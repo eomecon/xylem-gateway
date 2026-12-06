@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
@@ -132,7 +132,7 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.st = stDone
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "q":
 			if m.st != stNeedKey {
@@ -164,8 +164,8 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.keyBuf = m.keyBuf[:len(m.keyBuf)-1]
 				}
 			default:
-				if len(msg.Runes) > 0 {
-					m.keyBuf += string(msg.Runes)
+				if msg.Text != "" {
+					m.keyBuf += msg.Text
 				}
 			}
 			return m, nil
@@ -245,7 +245,7 @@ func (m *tui) header() string {
 	return line + "\n" + status + "\n" + keyInfo
 }
 
-func (m *tui) View() string {
+func (m *tui) View() tea.View {
 	var b strings.Builder
 	b.WriteString(m.header())
 	b.WriteString("\n\n")
@@ -346,13 +346,15 @@ func (m *tui) View() string {
 		b.WriteString("\n" + stDim.Render(i18n.T("tui.failed_hint")))
 	}
 
-	return stBox.Render(b.String()) + "\n"
+	view := tea.NewView(stBox.Render(b.String()) + "\n")
+	view.AltScreen = true
+	return view
 }
 
 func RunTUI() error {
 	key, keyFrom := ResolveAPIKey()
 	gw := NewGateway(DefaultGatewayURL(), key)
-	p := tea.NewProgram(newTUI(gw, key, keyFrom), tea.WithAltScreen())
+	p := tea.NewProgram(newTUI(gw, key, keyFrom))
 	_, err := p.Run()
 	return err
 }

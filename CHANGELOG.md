@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+### 变更
+- TUI 升级到 Bubble Tea v2（`charm.land/bubbletea/v2` v2.2.0）与 Lip Gloss v2（`charm.land/lipgloss/v2` v2.1.1）：
+  `View()` 返回 `tea.View`（AltScreen 改为声明式）、按键改用 `tea.KeyPressMsg`、文本输入取 `msg.Text`
+
+
 ### 新增
 - `xylem version` 检测到新版本时提示：终端下按 Enter 直接更新（下载对应平台包并覆盖当前二进制，旧版本保留为 `.bak-时间戳`）
 - `xylem upgrade` 子命令：无提示直接升级；`--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK` 控制检查

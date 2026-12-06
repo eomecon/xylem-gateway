@@ -10,6 +10,11 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- TUI upgraded to Bubble Tea v2 (`charm.land/bubbletea/v2` v2.2.0) and Lip Gloss v2 (`charm.land/lipgloss/v2` v2.1.1):
+  `View()` returns `tea.View` (AltScreen is declarative), keys use `tea.KeyPressMsg`, text input reads `msg.Text`
+
+
 ### Added
 - `xylem version` offers an update when a newer release exists: press Enter in a terminal to download and replace the current binary (previous one kept as `.bak-<timestamp>`)
 - `xylem upgrade` subcommand for prompt-free upgrades; `--check` / `--no-check` / `XYLEM_NO_UPDATE_CHECK` control the check

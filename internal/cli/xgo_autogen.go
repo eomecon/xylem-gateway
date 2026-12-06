@@ -5,12 +5,12 @@ package cli
 import (
 	"archive/tar"
 	"bufio"
+	"charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"compress/gzip"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/term"
 	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
@@ -1827,17 +1827,17 @@ func DefaultGatewayURL() string {
 //line internal/cli/gateway.xgo:110:1
 	return "http://127.0.0.1:10178"
 }
-//line internal/cli/tui.xgo:352:1
-func RunTUI() error {
-//line internal/cli/tui.xgo:353:1
-	key, keyFrom := ResolveAPIKey()
 //line internal/cli/tui.xgo:354:1
-	gw := NewGateway(DefaultGatewayURL(), key)
+func RunTUI() error {
 //line internal/cli/tui.xgo:355:1
-	p := tea.NewProgram(newTUI(gw, key, keyFrom), tea.WithAltScreen())
+	key, keyFrom := ResolveAPIKey()
 //line internal/cli/tui.xgo:356:1
-	_, err := p.Run()
+	gw := NewGateway(DefaultGatewayURL(), key)
 //line internal/cli/tui.xgo:357:1
+	p := tea.NewProgram(newTUI(gw, key, keyFrom))
+//line internal/cli/tui.xgo:358:1
+	_, err := p.Run()
+//line internal/cli/tui.xgo:359:1
 	return err
 }
 //line internal/cli/gateway.xgo:135:1
@@ -2066,7 +2066,7 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 //line internal/cli/tui.xgo:133:1
 		return m, nil
 //line internal/cli/tui.xgo:135:1
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 //line internal/cli/tui.xgo:136:1
 		switch msg.String() {
 //line internal/cli/tui.xgo:137:1
@@ -2124,9 +2124,9 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 //line internal/cli/tui.xgo:166:1
 			default:
 //line internal/cli/tui.xgo:167:1
-				if len(msg.Runes) > 0 {
+				if msg.Text != "" {
 //line internal/cli/tui.xgo:168:1
-					m.keyBuf += string(msg.Runes)
+					m.keyBuf += msg.Text
 				}
 			}
 //line internal/cli/tui.xgo:171:1
@@ -2246,7 +2246,7 @@ func (m *tui) header() string {
 	return line + "\n" + status + "\n" + keyInfo
 }
 //line internal/cli/tui.xgo:248:1
-func (m *tui) View() string {
+func (m *tui) View() tea.View {
 //line internal/cli/tui.xgo:249:1
 	var b strings.Builder
 //line internal/cli/tui.xgo:250:1
@@ -2420,7 +2420,11 @@ func (m *tui) View() string {
 		b.WriteString("\n" + stDim.Render(i18n.T("tui.failed_hint")))
 	}
 //line internal/cli/tui.xgo:349:1
-	return stBox.Render(b.String()) + "\n"
+	view := tea.NewView(stBox.Render(b.String()) + "\n")
+//line internal/cli/tui.xgo:350:1
+	view.AltScreen = true
+//line internal/cli/tui.xgo:351:1
+	return view
 }
 //line internal/cli/gateway.xgo:27:1
 func (m ModelInfo) Ref() string {
