@@ -31,10 +31,22 @@
     "preference": "balanced",
     "strategy": "priority",
     "preference_order": ["opencode"],
-    "fallback_chain": ["opencode"]
+    "fallback_chain": ["opencode"],
+    "context_guard_percent": 80
   }
 }
 ```
+
+## 上下文守卫
+
+`routing.context_guard_percent` 是一个百分比（1–100，缺省关闭）。估算 prompt 达到所选模型 `max_context` 的该比例时，
+网关直接返回 400 `context_length_exceeded`，不转发上游。
+
+压缩是 Agent 自己的动作：Claude Code、Codex、OpenCode、omp 都内置 auto-compact，检测到上下文超限就会压缩历史并重试。
+网关提前一段时间触发这个信号，比让上游在中途截断历史或报错更可控。取值要在 Agent 自己的压缩阈值**以下**，
+留出压缩所需的余量（常见 70–85）。
+
+注意这是"提前拦截"而不是"更多窗口"：`max_context` 填得比上游真实窗口大时，守卫不会起到保护作用。
 
 ## 统计文件
 
@@ -70,8 +82,17 @@
 | `name` | 上游真实模型名 |
 | `display` | 控制台显示名，留空用 `name` |
 | `quality` / `cost` / `latency_ms` | 选型权重，0–1 / 相对成本 / 毫秒 |
-| `max_context` | 上下文窗口，供 `auto` 过滤 |
+| `max_context` | 上下文窗口，供 `auto` 过滤与上下文守卫使用 |
 | `enabled` | 缺省启用，`false` 停用 |
+
+**routing**
+
+| 字段 | 说明 |
+|---|---|
+| `strategy` | `priority`（默认）或 `round_robin` |
+| `preference` | `quality`（默认）/ `cost` / `balanced` |
+| `preference_order` / `fallback_chain` | 厂商优先级与兜底顺序 |
+| `context_guard_percent` | 上下文守卫阈值百分比，缺省关闭 |
 
 ## 语言
 

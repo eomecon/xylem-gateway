@@ -741,6 +741,56 @@ func TestCachedTokensParsing(t *testing.T) {
 	}
 }
 
+// guardContext must refuse a prompt near the window with a code every agent compacts on,
+// and must stay inert when not configured or when the window is unknown.
+func TestGuardContext(t *testing.T) {
+	pct := 80
+	reg := &ModelRegistry{Routing: RoutingConfig{ContextGuardPercent: &pct}}
+	big := []RouteDecision{{Provider: "p", Model: "m", MaxContext: 1000}}
+
+	tiny := &ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}
+	if err := reg.guardContext(tiny, big); err != nil {
+		t.Fatalf("small prompt must pass, got %v", err)
+	}
+
+	// ~900 tokens: above the 80% threshold of a 1000-token window
+	huge := &ChatRequest{Messages: []Message{{Role: "user", Content: strings.Repeat("x", 3600)}}}
+	err := reg.guardContext(huge, big)
+	if err == nil {
+		t.Fatal("prompt over the guard threshold must be refused")
+	}
+	var ce *ContextOverflowError
+	if !errors.As(err, &ce) {
+		t.Fatalf("want ContextOverflowError, got %#v", err)
+	}
+	if ce.Limit != 1000 || ce.Percent != 80 || ce.Requested < 800 {
+		t.Fatalf("unexpected guard detail: %+v", ce)
+	}
+	// the wire error must carry the code agents match, and HTTP 400
+	if code := ErrorBody("context_length_exceeded", ""); code["error"] == nil {
+		t.Fatal("error body shape changed")
+	}
+	if !strings.Contains(ce.Error(), "prompt is too long") {
+		t.Fatalf("claude code matches %q; message was %q", "prompt is too long", ce.Error())
+	}
+	if got := ErrStatus(err); got != http.StatusBadRequest {
+		t.Fatalf("guard must map to 400, got %d", got)
+	}
+	if got := ErrorResponse(err)["error"].(GatewayError).Code; got != "context_length_exceeded" {
+		t.Fatalf("want context_length_exceeded code, got %q", got)
+	}
+
+	// disabled (unset) never fires
+	off := &ModelRegistry{}
+	if err := off.guardContext(huge, big); err != nil {
+		t.Fatalf("unset guard must be inert, got %v", err)
+	}
+	// unknown window never fires
+	if err := reg.guardContext(huge, []RouteDecision{{Provider: "p", Model: "m"}}); err != nil {
+		t.Fatalf("unknown max_context must be inert, got %v", err)
+	}
+}
+
 func TestAccountRoundRobinAndFailover(t *testing.T) {
 	var keys []string
 	failKey := "sk-acc-fail"

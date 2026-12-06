@@ -455,6 +455,11 @@
               <option value="balanced">balanced · 质量/成本/延迟加权</option>
             </select>
           </div>
+          <div class="field" style="max-width:320px;margin-top:12px;">
+            <label>上下文守卫（占模型窗口的百分比，留空关闭）</label>
+            <input id="routingContextGuard" type="number" min="1" max="100" placeholder="例如 80" />
+            <div class="hint">达到该比例时网关返回 <code>context_length_exceeded</code>，由 Agent 自己的 auto-compact 压缩历史，而不是让上游截断或中途报错。</div>
+          </div>
         </div>
         <div class="card">
           <div class="card-title">优先级顺序</div>
@@ -755,6 +760,9 @@ const EN = {
   "请求按此顺序选择厂商；点击标签可移除，点击「添加」可追加。留空则按名称自动排序。": "Providers are tried in this order. Click a tag to remove it, or “Add” to append. Empty means alphabetical.",
   "＋ 添加优先级": "+ Add priority",
   "兜底链路": "Fallback chain",
+  "上下文守卫（占模型窗口的百分比，留空关闭）": "Context guard (% of the model window; empty disables)",
+  "例如 80": "e.g. 80",
+  "达到该比例时网关返回 context_length_exceeded，由 Agent 自己的 auto-compact 压缩历史，而不是让上游截断或中途报错。": "At this share the gateway returns context_length_exceeded so the agent runs its own auto-compact, instead of the upstream truncating history or failing mid-turn.",
   "首选厂商失败后，按此顺序尝试下一家；点击标签可移除。": "If the first provider fails, try the next one in this order. Click a tag to remove it.",
   "＋ 添加兜底": "+ Add fallback",
   "说明": "Notes",
@@ -1181,6 +1189,7 @@ function renderRouting() {
   if (config.routing) {
     $("routingStrategy").value = config.routing.strategy || "priority";
     $("routingPreference").value = config.routing.preference || "quality";
+    $("routingContextGuard").value = config.routing.context_guard_percent || "";
   }
   const pref = config.routing.preference_order || [];
   const fall = config.routing.fallback_chain || [];
@@ -1556,6 +1565,17 @@ $("routingStrategy").onchange = () => {
 $("routingPreference").onchange = () => {
   if (!config.routing) config.routing = {};
   config.routing.preference = $("routingPreference").value;
+  markDirty();
+};
+$("routingContextGuard").onchange = () => {
+  if (!config.routing) config.routing = {};
+  const raw = $("routingContextGuard").value.trim();
+  const pct = parseInt(raw, 10);
+  if (!raw || isNaN(pct) || pct <= 0 || pct > 100) {
+    delete config.routing.context_guard_percent;
+  } else {
+    config.routing.context_guard_percent = pct;
+  }
   markDirty();
 };
 $("pPreset").onchange = applyPreset;

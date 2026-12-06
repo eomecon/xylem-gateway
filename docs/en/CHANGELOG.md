@@ -22,6 +22,12 @@ versions follow [SemVer](https://semver.org/).
 ### Added
 - Stats page gained a "Cache hits" card; `/api/stats` and `stats.jsonl` record `cached_in` per request, and the
   Anthropic / Responses ingress responses now return `cache_read_input_tokens` / `input_tokens_details.cached_tokens`
+- Context guard: `routing.context_guard_percent` (configurable on the console's Routing page) returns 400
+  `context_length_exceeded` once the estimated prompt reaches that share of the model window, handing context control
+  back to the agent's own auto-compact instead of letting the upstream truncate history or fail mid-turn. Each ingress
+  wraps it in its own envelope: `code` for OpenAI / Responses, `invalid_request_error` for Anthropic
+- `xylem setup --agent hermes` now writes `providers.xylem.session_affinity_header` so Hermes sends its own, more
+  precise session id (previously the gateway could only derive a coarser one from the first user message)
 
 
 ## [0.5.0] - 2026-12-06

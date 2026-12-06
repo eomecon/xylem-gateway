@@ -55,6 +55,9 @@ type RoutingConfig struct {
 	// Preference: smart selection preference, applied when no model is specified
 	// quality (default, prefer quality) | cost (prefer cost) | balanced (weighted)
 	Preference string `json:"preference,omitempty"`
+	// ContextGuardPercent: hand context control back to the agent once the estimated prompt
+	// reaches this share (1-100) of the selected model's max_context. nil = disabled.
+	ContextGuardPercent *int `json:"context_guard_percent,omitempty"`
 }
 
 // smart selection preferences

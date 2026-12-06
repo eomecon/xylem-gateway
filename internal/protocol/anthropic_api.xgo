@@ -151,6 +151,12 @@ func AnthropicError(err error) map[string]any {
 	if errors.As(err, &nf) {
 		code = "not_found_error"
 	}
+	// Claude Code recognizes this condition (prompt too long / context_length_exceeded) and
+	// runs its auto-compact instead of surfacing a hard failure.
+	var ce *core.ContextOverflowError
+	if errors.As(err, &ce) {
+		code = "invalid_request_error"
+	}
 	return map[string]any{
 		"type":  "error",
 		"error": map[string]any{"type": code, "message": err.Error()},

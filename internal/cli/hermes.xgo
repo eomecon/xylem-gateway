@@ -122,6 +122,10 @@ func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
 		{"providers.xylem.api", baseURL},
 		{"providers.xylem.key_env", "XYLEM_GATEWAY_KEY"},
 		{"providers.xylem.extra_headers.User-Agent", "hermes-agent"},
+		// A session-affinity header lets the gateway pin this conversation to one upstream
+		// backend, so its prompt prefix cache stays warm across turns. Without it the
+		// gateway has to derive a coarser key from the first user message.
+		{"providers.xylem.session_affinity_header", "x-opencode-session"},
 		{"model.provider", "xylem"},
 		{"model.base_url", baseURL},
 		{"model.default", alias},
@@ -143,6 +147,7 @@ func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
 		"model.provider = xylem",
 		"providers.xylem.api = "+baseURL,
 		"providers.xylem.extra_headers.User-Agent = hermes-agent",
+		"providers.xylem.session_affinity_header = x-opencode-session",
 		"model.api_mode = chat_completions")
 	if opts.APIKey != "" {
 		changes = append(changes, "providers.xylem.key_env = XYLEM_GATEWAY_KEY", i18n.Tf("agents.hermes_env", hermesEnvPath()))

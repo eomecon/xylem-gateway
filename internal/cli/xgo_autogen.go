@@ -1279,86 +1279,86 @@ func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
 //line internal/cli/hermes.xgo:116:1
 	keyRef := "$" + "{XYLEM_GATEWAY_KEY}"
 //line internal/cli/hermes.xgo:121:1
-	sets := [][2]string{[2]string{"providers.xylem.api", baseURL}, [2]string{"providers.xylem.key_env", "XYLEM_GATEWAY_KEY"}, [2]string{"providers.xylem.extra_headers.User-Agent", "hermes-agent"}, [2]string{"model.provider", "xylem"}, [2]string{"model.base_url", baseURL}, [2]string{"model.default", alias}, [2]string{"model.api_mode", "chat_completions"}}
-//line internal/cli/hermes.xgo:130:1
+	sets := [][2]string{[2]string{"providers.xylem.api", baseURL}, [2]string{"providers.xylem.key_env", "XYLEM_GATEWAY_KEY"}, [2]string{"providers.xylem.extra_headers.User-Agent", "hermes-agent"}, [2]string{"providers.xylem.session_affinity_header", "x-opencode-session"}, [2]string{"model.provider", "xylem"}, [2]string{"model.base_url", baseURL}, [2]string{"model.default", alias}, [2]string{"model.api_mode", "chat_completions"}}
+//line internal/cli/hermes.xgo:134:1
 	if opts.APIKey != "" {
-//line internal/cli/hermes.xgo:131:1
+//line internal/cli/hermes.xgo:135:1
 		sets = append(sets, [2]string{"model.api_key", keyRef})
 	}
-//line internal/cli/hermes.xgo:134:1
+//line internal/cli/hermes.xgo:138:1
 	var changes []string
-//line internal/cli/hermes.xgo:135:1
+//line internal/cli/hermes.xgo:139:1
 	oldModel, oldBase := hermesCurrent()
-//line internal/cli/hermes.xgo:136:1
+//line internal/cli/hermes.xgo:140:1
 	if oldBase != baseURL {
-//line internal/cli/hermes.xgo:137:1
+//line internal/cli/hermes.xgo:141:1
 		changes = append(changes, "model.base_url: "+oldBase+" → "+baseURL)
 	}
-//line internal/cli/hermes.xgo:139:1
+//line internal/cli/hermes.xgo:143:1
 	if oldModel != alias {
-//line internal/cli/hermes.xgo:140:1
+//line internal/cli/hermes.xgo:144:1
 		changes = append(changes, "model.default: "+oldModel+" → "+alias)
 	}
-//line internal/cli/hermes.xgo:142:1
-	changes = append(changes, "model.provider = xylem", "providers.xylem.api = "+baseURL, "providers.xylem.extra_headers.User-Agent = hermes-agent", "model.api_mode = chat_completions")
-//line internal/cli/hermes.xgo:147:1
+//line internal/cli/hermes.xgo:146:1
+	changes = append(changes, "model.provider = xylem", "providers.xylem.api = "+baseURL, "providers.xylem.extra_headers.User-Agent = hermes-agent", "providers.xylem.session_affinity_header = x-opencode-session", "model.api_mode = chat_completions")
+//line internal/cli/hermes.xgo:152:1
 	if opts.APIKey != "" {
 //line internal/cli/hermes.xgo:30:1
 		changes = append(changes, "providers.xylem.key_env = XYLEM_GATEWAY_KEY", i18n.Tf("agents.hermes_env", hermesEnvPath()))
 	}
-//line internal/cli/hermes.xgo:151:1
+//line internal/cli/hermes.xgo:156:1
 	var preview strings.Builder
 	for
-//line internal/cli/hermes.xgo:152:1
+//line internal/cli/hermes.xgo:157:1
 	_, kv := range sets {
-//line internal/cli/hermes.xgo:153:1
+//line internal/cli/hermes.xgo:158:1
 		preview.WriteString("hermes config set " + kv[0] + " " + kv[1] + "\n")
 	}
-//line internal/cli/hermes.xgo:155:1
+//line internal/cli/hermes.xgo:160:1
 	if opts.APIKey != "" {
-//line internal/cli/hermes.xgo:156:1
+//line internal/cli/hermes.xgo:161:1
 		preview.WriteString(hermesEnvPath() + ": XYLEM_GATEWAY_KEY=" + i18n.T("common.hidden") + "\n")
 	}
-//line internal/cli/hermes.xgo:159:1
+//line internal/cli/hermes.xgo:164:1
 	res := &ApplyResult{Path: configPath, Changes: changes, Content: preview.String(), Verify: i18n.T("verify.hermes")}
-//line internal/cli/hermes.xgo:165:1
+//line internal/cli/hermes.xgo:170:1
 	if opts.DryRun {
-//line internal/cli/hermes.xgo:166:1
+//line internal/cli/hermes.xgo:171:1
 		return res, nil
 	}
-//line internal/cli/hermes.xgo:169:1
+//line internal/cli/hermes.xgo:174:1
 	if
-//line internal/cli/hermes.xgo:169:1
+//line internal/cli/hermes.xgo:174:1
 	_, err := backupFile(configPath); err != nil {
-//line internal/cli/hermes.xgo:170:1
+//line internal/cli/hermes.xgo:175:1
 		return nil, err
 	}
-//line internal/cli/hermes.xgo:172:1
+//line internal/cli/hermes.xgo:177:1
 	if opts.APIKey != "" {
-//line internal/cli/hermes.xgo:173:1
+//line internal/cli/hermes.xgo:178:1
 		if
-//line internal/cli/hermes.xgo:173:1
+//line internal/cli/hermes.xgo:178:1
 		err := upsertEnv(hermesEnvPath(), "XYLEM_GATEWAY_KEY", opts.APIKey); err != nil {
-//line internal/cli/hermes.xgo:174:1
+//line internal/cli/hermes.xgo:179:1
 			return nil, err
 		}
 	}
 	for
-//line internal/cli/hermes.xgo:177:1
-	_, kv := range sets {
-//line internal/cli/hermes.xgo:178:1
-		cmd := exec.Command("hermes", "config", "set", kv[0], kv[1])
-//line internal/cli/hermes.xgo:179:1
-		cmd.Env = append(os.Environ(), "HERMES_HOME="+hermesDir())
-//line internal/cli/hermes.xgo:180:1
-		out, err := cmd.CombinedOutput()
-//line internal/cli/hermes.xgo:181:1
-		if err != nil {
 //line internal/cli/hermes.xgo:182:1
+	_, kv := range sets {
+//line internal/cli/hermes.xgo:183:1
+		cmd := exec.Command("hermes", "config", "set", kv[0], kv[1])
+//line internal/cli/hermes.xgo:184:1
+		cmd.Env = append(os.Environ(), "HERMES_HOME="+hermesDir())
+//line internal/cli/hermes.xgo:185:1
+		out, err := cmd.CombinedOutput()
+//line internal/cli/hermes.xgo:186:1
+		if err != nil {
+//line internal/cli/hermes.xgo:187:1
 			return nil, fmt.Errorf("hermes config set %s: %s", kv[0], strings.TrimSpace(string(out)))
 		}
 	}
-//line internal/cli/hermes.xgo:185:1
+//line internal/cli/hermes.xgo:190:1
 	return res, nil
 }
 //line internal/cli/hermes.xgo:30:1

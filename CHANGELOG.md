@@ -19,6 +19,11 @@
 ### 新增
 - 统计页新增「缓存命中」卡片，`/api/stats` 与 `stats.jsonl` 记录每条请求的 `cached_in`；
   Anthropic / Responses 入口的响应也会回传 `cache_read_input_tokens` / `input_tokens_details.cached_tokens`
+- 上下文守卫：`routing.context_guard_percent`（控制台「路由规则」页可配）在估算 prompt 达到模型窗口的该比例时
+  返回 400 `context_length_exceeded`，交给 Agent 自己的 auto-compact 压缩历史，避免上游截断或中途报错。
+  三个入口都按各自协议封装错误：OpenAI / Responses 用 `code`，Anthropic 用 `invalid_request_error`
+- `xylem setup --agent hermes` 现在写入 `providers.xylem.session_affinity_header`，让 Hermes 用自己更精确的
+  会话 id（此前只能由网关按首条 user 消息推导）
 
 
 ## [0.5.0] - 2026-12-06

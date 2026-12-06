@@ -1,15 +1,17 @@
 package protocol
 
 import (
-	"github.com/eomecon/xylem-gateway/internal/core"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/core"
 )
 
 // ---------- OpenAI Responses API (used by Codex CLI) -> core.Chat Completions bridge ----------
@@ -369,7 +371,16 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(core.ErrStatus(err))
-		b, _ := json.Marshal(core.ErrorBody("gateway_error", err.Error()))
+		code := "gateway_error"
+		if core.ErrStatus(err) == http.StatusBadRequest {
+			// Codex matches context_length_exceeded to run its auto-compact
+			code = "bad_request"
+			var ce *core.ContextOverflowError
+			if errors.As(err, &ce) {
+				code = "context_length_exceeded"
+			}
+		}
+		b, _ := json.Marshal(core.ErrorBody(code, err.Error()))
 		w.Write(b)
 		return
 	}

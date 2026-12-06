@@ -9,12 +9,13 @@ import (
 )
 
 type RouteDecision struct {
-	Provider  string
-	Model     string
-	Display   string
-	Quality   float64
-	Cost      float64
-	LatencyMs int
+	Provider   string
+	Model      string
+	Display    string
+	Quality    float64
+	Cost       float64
+	LatencyMs  int
+	MaxContext int
 }
 
 // parseModelRef parses a model reference:
@@ -127,12 +128,13 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 				continue
 			}
 			candidates = append(candidates, RouteDecision{
-				Provider:  p.Name,
-				Model:     m.Name,
-				Display:   m.Display,
-				Quality:   m.Quality,
-				Cost:      m.Cost,
-				LatencyMs: m.LatencyMs,
+				Provider:   p.Name,
+				Model:      m.Name,
+				Display:    m.Display,
+				Quality:    m.Quality,
+				Cost:       m.Cost,
+				LatencyMs:  m.LatencyMs,
+				MaxContext: m.MaxContext,
 			})
 		}
 	}

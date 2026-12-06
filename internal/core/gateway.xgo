@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sort"
@@ -133,6 +134,9 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	if err != nil {
 		return nil, err
 	}
+	if cerr := r.guardContext(req, candidates); cerr != nil {
+		return nil, cerr
+	}
 	// Provider attempt order: with a provider specified use only it; otherwise preferred provider (best model) -> fallback chain (deduped)
 	providerFilter, _ := r.parseModelRef(req)
 	order := []string{providerFilter}
@@ -199,6 +203,30 @@ func chatVia(client ProviderClient, model string, req *ChatRequest, apiKey strin
 	return client.Chat(context.Background(), model, req.Messages, req.MaxTokens, req.Temperature, req.Headers, apiKey)
 }
 
+// guardContext hands context control back to the agent once the prompt gets close to the
+// selected model's window. Compaction is the AGENT's job (Claude Code / Codex / OpenCode / omp
+// all run their own auto-compact on a context_length_exceeded error); the gateway's job is to
+// raise that error at a predictable threshold instead of letting the upstream truncate history
+// or fail mid-turn. Disabled unless routing.context_guard_percent is set.
+func (r *ModelRegistry) guardContext(req *ChatRequest, candidates []RouteDecision) error {
+	pct := 0
+	if r.Routing.ContextGuardPercent != nil {
+		pct = *r.Routing.ContextGuardPercent
+	}
+	if pct <= 0 || pct > 100 || len(candidates) == 0 {
+		return nil
+	}
+	limit := candidates[0].MaxContext
+	if limit <= 0 {
+		return nil // unknown window: nothing to guard against
+	}
+	est := estimateContextLength(req)
+	if est*100 < limit*pct {
+		return nil
+	}
+	return &ContextOverflowError{Requested: est, Limit: limit, Percent: pct}
+}
+
 // attachRoute attaches the provider/model actually hit to the response, for stats and debugging.
 func attachRoute(resp *ChatResponse, cand RouteDecision) {
 	if resp == nil {
@@ -231,12 +259,13 @@ func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates [
 	}
 	m := ranked[0]
 	return RouteDecision{
-		Provider:  p.Name,
-		Model:     m.Name,
-		Display:   m.Display,
-		Quality:   m.Quality,
-		Cost:      m.Cost,
-		LatencyMs: m.LatencyMs,
+		Provider:   p.Name,
+		Model:      m.Name,
+		Display:    m.Display,
+		Quality:    m.Quality,
+		Cost:       m.Cost,
+		LatencyMs:  m.LatencyMs,
+		MaxContext: m.MaxContext,
 	}, nil
 }
 
@@ -256,6 +285,12 @@ func ErrorResponse(err error) map[string]any {
 	if errors.As(err, &nf) {
 		code = "not_found"
 	}
+	// ContextOverflowError uses the code every coding agent looks for (Claude Code, Codex,
+	// OpenCode, omp all match context_length_exceeded) so it compacts instead of dying.
+	var ce *ContextOverflowError
+	if errors.As(err, &ce) {
+		code = "context_length_exceeded"
+	}
 	var br *BadRequestError
 	if errors.As(err, &br) {
 		code = "bad_request"
@@ -268,6 +303,10 @@ func ErrStatus(err error) int {
 	if errors.As(err, &nf) {
 		return http.StatusNotFound
 	}
+	var ce *ContextOverflowError
+	if errors.As(err, &ce) {
+		return http.StatusBadRequest
+	}
 	var br *BadRequestError
 	if errors.As(err, &br) {
 		return http.StatusBadRequest
@@ -279,6 +318,21 @@ func ErrStatus(err error) int {
 type BadRequestError struct{ Message string }
 
 func (e *BadRequestError) Error() string { return e.Message }
+
+// ContextOverflowError marks a prompt that the gateway refused because it would exceed the
+// selected model's context window. Every coding agent recognizes this condition and reacts by
+// compacting its own conversation, so the gateway raises it slightly BEFORE the real limit
+// instead of letting the upstream fail mid-turn (or silently truncate the oldest history).
+type ContextOverflowError struct {
+	Requested int // estimated prompt tokens
+	Limit     int // the model's max_context
+	Percent   int // the guard threshold that fired
+}
+
+func (e *ContextOverflowError) Error() string {
+	return fmt.Sprintf("prompt is too long: %d tokens > %d maximum (gateway context guard at %d%%)",
+		e.Requested, e.Limit, e.Percent)
+}
 
 // NotFoundError marks a missing resource (HTTP 404).
 type NotFoundError struct{ Message string }
