@@ -10,15 +10,13 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-- `xylem setup --agent omp`: writes omp `models.yml` (providers.xylem) and `config.yml` (modelRoles.default)
-- `message.content` accepts part arrays (`[{"type":"text","text":...}]`), so clients like omp work out of the box
-
+## [0.4.0] - 2026-12-06
 
 ### Added
 - `xylem setup --agent opencode`: writes OpenCode v2 `opencode.json(c)` (`providers.xylem` + `model`); also available in the TUI
-- `/v1/chat/completions` accepts `stream: true`: wraps the non-streaming upstream result as OpenAI SSE (tool calls included), so opencode can connect directly
-
+- `xylem setup --agent omp`: writes omp `models.yml` (`providers.xylem`) and `config.yml` (`modelRoles.default`)
+- `/v1/chat/completions` accepts `stream: true`: wraps the non-streaming upstream result as OpenAI SSE (tool calls and `[DONE]` included), so opencode connects directly
+- `message.content` accepts part arrays (`[{"type":"text","text":...}]`), so clients like omp work out of the box
 
 ## [0.3.0] - 2026-12-06
 

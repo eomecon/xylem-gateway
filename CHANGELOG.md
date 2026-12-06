@@ -9,15 +9,13 @@
 
 ## [Unreleased]
 
-### 新增
-- `xylem setup --agent omp`：写入 omp 的 `models.yml`（providers.xylem）与 `config.yml`（modelRoles.default）
-- `message.content` 支持分块数组（`[{"type":"text","text":...}]`），omp 等客户端可直接接入
-
+## [0.4.0] - 2026-12-06
 
 ### 新增
 - `xylem setup --agent opencode`：写入 OpenCode v2 的 `opencode.json(c)`（`providers.xylem` + `model`），TUI 同步支持
-- `/v1/chat/completions` 支持 `stream: true`：把非流式上游结果包装为 OpenAI SSE（含工具调用），opencode 可直接接入
-
+- `xylem setup --agent omp`：写入 omp 的 `models.yml`（`providers.xylem`）与 `config.yml`（`modelRoles.default`）
+- `/v1/chat/completions` 支持 `stream: true`：非流式调用上游后包装为 OpenAI SSE（含工具调用与 `[DONE]`），opencode 可直接接入
+- `message.content` 支持分块数组（`[{"type":"text","text":...}]`），omp 等客户端可直接接入
 
 ## [0.3.0] - 2026-12-06
 
