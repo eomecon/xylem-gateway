@@ -32,7 +32,13 @@ Listens on `:10178` by default, console at `http://127.0.0.1:10178/ui/`.
 **1. Install**
 
 ```bash
+# macOS / Linux
 curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
+```
+
+```powershell
+# Windows (PowerShell; unpacks with the tar.exe shipped since Windows 10 1803)
+irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
 ```
 
 Installs to `~/.local/bin/xylem`. Use `XYLEM_VERSION=vX.Y.Z` to pin a version and `XYLEM_INSTALL_DIR` to change the target.
@@ -90,7 +96,7 @@ npx skills add eomecon/xgo-dev -g -a claude-code   # or -a cursor
 
 ## Release
 
-Pushing a `v*` tag triggers Actions, cross-compiling darwin/linux × amd64/arm64 into
+Pushing a `v*` tag triggers Actions, cross-compiling darwin/linux/windows × amd64/arm64 into
 `xylem_<os>_<arch>.tar.gz` plus `checksums.txt`. Full flow: [docs/release.md](../dev/release.md);
 changes: [CHANGELOG.en.md](CHANGELOG.md).
 

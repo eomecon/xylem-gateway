@@ -32,10 +32,17 @@
 **1. 安装**
 
 ```bash
+# macOS / Linux
 curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
 ```
 
-装到 `~/.local/bin/xylem`。可用 `XYLEM_VERSION=vX.Y.Z` 指定版本、`XYLEM_INSTALL_DIR` 指定目录。
+```powershell
+# Windows（PowerShell，10 1803+ 自带的 tar.exe 解包）
+irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
+```
+
+Unix 装到 `~/.local/bin/xylem`，Windows 装到 `%LOCALAPPDATA%\xylem\bin\xylem.exe` 并加入用户 PATH。
+可用 `XYLEM_VERSION=vX.Y.Z` 指定版本、`XYLEM_INSTALL_DIR` 指定目录。
 
 **2. 准备配置并启动**
 
@@ -89,7 +96,7 @@ npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor
 
 ## 发布
 
-打 `v*` tag 触发 Actions，交叉编译 darwin/linux × amd64/arm64，产出 `xylem_<os>_<arch>.tar.gz`
+打 `v*` tag 触发 Actions，交叉编译 darwin/linux/windows × amd64/arm64，产出 `xylem_<os>_<arch>.tar.gz`
 与 `checksums.txt`。完整流程见 [docs/dev/release.md](docs/dev/release.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## License

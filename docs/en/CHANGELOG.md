@@ -10,6 +10,13 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Windows support: `xylem_windows_amd64/arm64.tar.gz` release assets and `scripts/install.ps1`
+  (installs to `%LOCALAPPDATA%\xylem\bin` and appends it to the user PATH); `xylem version` self-update now
+  moves the running binary aside before writing on Windows, and codex app-server shutdown uses `taskkill`
+- CI gained a Windows cross-compile job
+
+
 ### Fixed
 - Hermes Agent requests showed up as `OpenAI SDK` in stats: the setup now registers a named `providers.xylem`
   with a `User-Agent: hermes-agent` header, so the gateway attributes them to Hermes Agent

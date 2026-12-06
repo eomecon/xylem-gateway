@@ -21,13 +21,15 @@ gh release edit vX.Y.Z --notes-file notes.md
 
 ## 制品
 
-`.github/workflows/release.yml` 交叉编译 darwin/linux × amd64/arm64，产出：
+`.github/workflows/release.yml` 交叉编译 darwin/linux/windows × amd64/arm64，产出：
 
 ```
 xylem_darwin_arm64.tar.gz
 xylem_darwin_amd64.tar.gz
 xylem_linux_arm64.tar.gz
 xylem_linux_amd64.tar.gz
+xylem_windows_amd64.tar.gz
+xylem_windows_arm64.tar.gz
 checksums.txt
 ```
 

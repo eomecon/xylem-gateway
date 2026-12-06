@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -382,6 +383,13 @@ func stopStaleAppServer(cfgPath string) string {
 	}
 	if json.Unmarshal(b, &v) != nil || v.PID <= 0 {
 		return ""
+	}
+	if runtime.GOOS == "windows" {
+		// Windows cannot signal arbitrary PIDs; taskkill is the supported path.
+		if err := exec.Command("taskkill", "/PID", fmt.Sprint(v.PID), "/F").Run(); err != nil {
+			return ""
+		}
+		return i18n.Tf("codex.stopped_appserver", v.PID)
 	}
 	p, err := os.FindProcess(v.PID)
 	if err != nil {

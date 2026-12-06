@@ -25,7 +25,8 @@ case "$ARCH" in
 esac
 case "$OS" in
   darwin|linux) ;;
-  *) err "不支持的系统: $OS（支持 macOS / Linux）"; exit 1 ;;
+  mingw*|msys*|cygwin*) err "Windows 请用 PowerShell 安装：irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex"; exit 1 ;;
+  *) err "不支持的系统: $OS（支持 macOS / Linux；Windows 用 install.ps1）"; exit 1 ;;
 esac
 
 ASSET="xylem_${OS}_${ARCH}.tar.gz"

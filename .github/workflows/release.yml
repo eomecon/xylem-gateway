@@ -20,6 +20,8 @@ jobs:
           - { goos: darwin, goarch: amd64 }
           - { goos: linux, goarch: amd64 }
           - { goos: linux, goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -34,11 +36,17 @@ jobs:
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME#v}"
           case "$GITHUB_REF_TYPE" in tag) ;; *) VERSION="0.0.0-dev" ;; esac
-          go build -trimpath -ldflags "-s -w -X github.com/eomecon/xylem-gateway/internal/cli.version=${VERSION}" -o dist/xylem ./app
+          OUT="dist/xylem"
+          if [ "$GOOS" = "windows" ]; then OUT="dist/xylem.exe"; fi
+          go build -trimpath -ldflags "-s -w -X github.com/eomecon/xylem-gateway/internal/cli.version=${VERSION}" -o "$OUT" ./app
       - name: Package
         run: |
           cd dist
-          tar -czf "xylem_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" xylem
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            tar -czf "xylem_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" xylem.exe
+          else
+            tar -czf "xylem_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" xylem
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: xylem-${{ matrix.goos }}-${{ matrix.goarch }}

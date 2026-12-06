@@ -60,6 +60,27 @@ func TestExtractXylem(t *testing.T) {
 	}
 }
 
+func TestExtractXylemWindows(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	content := []byte("MZ fake pe")
+	if err := tw.WriteHeader(&tar.Header{Name: "xylem.exe", Mode: 0o755, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	tw.Write(content)
+	tw.Close()
+	gz.Close()
+
+	got, err := extractXylem(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, content) {
+		t.Fatalf("unexpected content: %q", got)
+	}
+}
+
 func TestExtractXylemMissingBinary(t *testing.T) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)

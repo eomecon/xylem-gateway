@@ -7,6 +7,20 @@ on:
   workflow_dispatch:
 
 jobs:
+  windows-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile for Windows
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: go build -o /tmp/xylem.exe ./app
+
   test:
     runs-on: ubuntu-latest
     steps:

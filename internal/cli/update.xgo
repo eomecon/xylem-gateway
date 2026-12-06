@@ -238,21 +238,37 @@ func runUpgrade(rel *releaseInfo) int {
 		exe = resolved
 	}
 	backup := exe + ".bak-" + time.Now().Format("20060102150405")
-	if data, err := os.ReadFile(exe); err == nil {
-		if err := os.WriteFile(backup, data, 0o755); err != nil {
-			fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
-			return 1
-		}
-	}
 	tmp := exe + ".new"
 	if err := os.WriteFile(tmp, binary, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
 		return 1
 	}
-	if err := os.Rename(tmp, exe); err != nil {
-		_ = os.Remove(tmp)
-		fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
-		return 1
+	// Windows cannot rename over an existing executable: move the running binary
+	// aside first (a running image may be renamed) and keep it as the backup.
+	if runtime.GOOS == "windows" {
+		if err := os.Rename(exe, backup); err != nil {
+			_ = os.Remove(tmp)
+			fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+			return 1
+		}
+		if err := os.Rename(tmp, exe); err != nil {
+			_ = os.Rename(backup, exe)
+			_ = os.Remove(tmp)
+			fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+			return 1
+		}
+	} else {
+		if data, err := os.ReadFile(exe); err == nil {
+			if err := os.WriteFile(backup, data, 0o755); err != nil {
+				fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+				return 1
+			}
+		}
+		if err := os.Rename(tmp, exe); err != nil {
+			_ = os.Remove(tmp)
+			fmt.Fprintln(os.Stderr, i18n.Tf("update.install_failed", err))
+			return 1
+		}
 	}
 	fmt.Println(i18n.Tf("update.done", rel.TagName, exe))
 	return 0
@@ -277,7 +293,8 @@ func extractXylem(r io.Reader) ([]byte, error) {
 		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
-		if filepath.Base(hdr.Name) != "xylem" {
+		name := filepath.Base(hdr.Name)
+		if name != "xylem" && name != "xylem.exe" {
 			continue
 		}
 		return io.ReadAll(io.LimitReader(tr, 64<<20))

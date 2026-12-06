@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### 新增
+- Windows 支持：发布 `xylem_windows_amd64/arm64.tar.gz`，新增 `scripts/install.ps1`
+  （装到 `%LOCALAPPDATA%\xylem\bin` 并写入用户 PATH）；`xylem version` 自更新在 Windows 上
+  改为「移走旧二进制再写入」，结束 codex app-server 改用 `taskkill`
+- CI 增加 Windows 交叉编译检查
+
+
 ### 修复
 - Hermes Agent 请求在统计里显示为 `OpenAI SDK`：改为注册带 `User-Agent: hermes-agent` 头的
   `providers.xylem` 命名 provider，网关按 UA 识别为 `Hermes Agent`
