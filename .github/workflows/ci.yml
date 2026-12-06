@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -13,20 +14,32 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Install xgo
-        run: go install github.com/goplus/xgo/cmd/xgo@v1.8.0
       - name: Routes manifest check
         run: python3 scripts/gen_routes.py --check
-      - name: Regenerate xgo output
-        run: |
-          for pkg in ./internal/core ./internal/protocol ./internal/httpapi ./internal/install ./internal/web ./internal/cli; do
-            xgo build "$pkg"
-          done
-          # 两个 main 包显式指定输出，避免与同名目录冲突
-          xgo build -o /tmp/xylem-ci ./app
-      - name: Generated code must be in sync
-        run: git diff --exit-code
       - name: Build
         run: go build ./...
+      - name: Vet
+        run: go vet ./...
       - name: Test
         run: go test ./...
+
+  # XGo 生成物（xgo_autogen.go）已入库，CI 只校验存在与可编译。
+  # 上游 xgo 模块含 replace 指令，无法在 CI 里 go install，因此「改 .xgo 后重新生成」
+  # 由开发者在本地执行（见 AGENTS.md），提交时带上生成物。
+  generated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Generated files present
+        run: |
+          for f in app/xgo_autogen.go app/serve_gen.xgo \
+                   internal/core/xgo_autogen.go internal/protocol/xgo_autogen.go \
+                   internal/httpapi/xgo_autogen.go internal/install/xgo_autogen.go \
+                   internal/web/xgo_autogen.go internal/cli/xgo_autogen.go; do
+            test -f "$f" || { echo "missing generated file: $f"; exit 1; }
+          done
+      - name: Route files match manifest
+        run: python3 scripts/gen_routes.py --check
