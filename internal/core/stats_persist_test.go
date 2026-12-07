@@ -44,7 +44,7 @@ func TestStatsPersistAcrossReload(t *testing.T) {
 	t.Setenv("XYLEM_STATS", p)
 	resetStatsForTest()
 
-	RecordRequest(&ChatRequest{Model: "xylem-v1", Source: "anthropic", Client: "Claude Code"},
+	RecordRequest(&ChatRequest{Model: "xylem-auto-1.1", Source: "anthropic", Client: "Claude Code"},
 		&ChatResponse{Model: "m1", Route: &RouteDecision{Provider: "p", Model: "m1"}}, nil, 120*time.Millisecond)
 	RecordRejected("openai", "curl", "auto", "missing key")
 

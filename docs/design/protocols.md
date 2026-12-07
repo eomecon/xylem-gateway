@@ -5,7 +5,7 @@
 | 入口 | 路径 | 使用方 | 上游要求 |
 |---|---|---|---|
 | OpenAI Chat Completions | `POST /v1/chat/completions` | Cursor、各类 SDK、curl | `api_type: openai` |
-| Anthropic Messages | `POST /v1/messages` | Claude Code | `api_type: anthropic` 或 openai 兼容上游 |
+| Anthropic Messages | `POST /v1/messages` | Claude Code | `api_type: anthropic` 或 openai 兼容上游；支持 tools / tool_use |
 | OpenAI Responses | `POST /v1/responses` | Codex CLI | 同上，支持 tools 与 SSE |
 
 辅助接口：
@@ -31,8 +31,25 @@
 
 - `system` 字段合并成内部 `system` 消息；`content` 支持字符串或分块数组
 - `stop_sequences` → `stop`；`max_tokens` 必填透传
+- `tools` 的 `{name, description, input_schema}` → OpenAI `{type:"function", function:{name, description, parameters}}`；
+  没有 `name` 的服务端工具（`web_search` 等）跳过，`tool_choice` 的 `auto`/`any`/`tool`/`none` 分别映射为
+  `"auto"`/`"required"`/`{"type":"function",...}`/`"none"`
+- 多轮工具：assistant 的 `tool_use` 分块还原成 `tool_calls`，user 的 `tool_result` 分块还原成 `role=tool`
+  消息（同一轮里排在文本之前），`is_error` 前缀 `[tool error]`
+- 回程：上游 `tool_calls` → `tool_use` 分块（`input` 用解析后的参数，非法 JSON 退化为 `{}`），
+  `finish_reason: tool_calls` → `stop_reason: tool_use`
+- `reasoning_content` / `thinking`：有正文时思考不进 `content`（只在 OpenAI 入口按原字段回给客户端）；
+  正文为空（`max_tokens` 全被思考吃掉，上游常见 `content:""` + `finish_reason=length`）时把思考作为 text 分块回，
+  不再返回空 `content`；不伪造 `thinking` 分块（那需要上游签名）。客户端回传的 `thinking` 分块会作为
+  `reasoning_content` 还给上游，DeepSeek 一类推理模型的多轮工具调用需要它
+- 跨协议回程：`api_type: anthropic` 的上游同样收发工具——内部 OpenAI 形状的 `tools` 反解成
+  `{name, description, input_schema}`（无 `parameters` 的补空 object schema），`tool_choice` 反向映射
+  `auto/required/none/具名函数` → `{type:auto}/{type:any}/{type:none}/{type:tool,name}`；assistant 的
+  `tool_calls` 变 `tool_use` 分块、`role=tool` 变 `tool_result` 分块并与相邻 user 轮合并（tool_result 置于该轮首位），
+  上游 `stop_reason` 归一为 `stop/length/tool_calls/content_filter`；带签名的 `thinking` 分块原样回传
 - 响应转回 `content[]` 分块与 `usage.input_tokens / output_tokens`
-- 流式：`message_start` → `content_block_delta` → `message_stop`
+- 流式：`/v1/messages` 目前整包返回（不解析客户端传来的 `stream`），Claude Code 接受这种非 SSE 响应，
+  工具调用照常往返；真正的 SSE（`message_start` → `content_block_delta` → `message_stop`）尚未实现
 
 **OpenAI Responses**
 

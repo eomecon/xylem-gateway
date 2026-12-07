@@ -27,11 +27,13 @@ const _ = true
 const accountCooldown = 60 * time.Second
 
 type Message struct {
-	Role       string     `json:"role"`
-	Content    string     `json:"content"`
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string     `json:"tool_call_id,omitempty"`
-	Name       string     `json:"name,omitempty"`
+	Role               string     `json:"role"`
+	Content            string     `json:"content"`
+	ToolCalls          []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID         string     `json:"tool_call_id,omitempty"`
+	Name               string     `json:"name,omitempty"`
+	ReasoningContent   string     `json:"reasoning_content,omitempty"`
+	ReasoningSignature string     `json:"-"`
 }
 // ToolCall is a tool call in OpenAI Chat format.
 type ToolCall struct {
@@ -92,9 +94,10 @@ type ChoiceUp struct {
 	FinishReason string    `json:"finish_reason"`
 }
 type MessageUp struct {
-	Role      string     `json:"role"`
-	Content   string     `json:"content"`
-	ToolCalls []ToolCall `json:"tool_calls"`
+	Role             string     `json:"role"`
+	Content          string     `json:"content"`
+	ToolCalls        []ToolCall `json:"tool_calls"`
+	ReasoningContent string     `json:"reasoning_content"`
 }
 type UsageUp struct {
 	PromptTokens     int `json:"prompt_tokens"`
@@ -106,7 +109,8 @@ type OpenAIChatClient struct {
 	BaseURL string
 	Client  *http.Client
 }
-// ToolChatClient is a client that can pass through tools / tool_calls (currently OpenAI protocol only).
+// ToolChatClient is a client that can pass through tools / tool_calls (implemented by both the
+// OpenAI-compatible and the Anthropic-protocol upstream clients).
 type ToolChatClient interface {
 	ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error)
 }
@@ -122,8 +126,13 @@ type AnthropicResponseUpstream struct {
 	Usage      UsageUp        `json:"usage"`
 }
 type ContentBlock struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
+	Signature string          `json:"signature"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
 }
 type configFile struct {
 	APIKey    string           `json:"api_key,omitempty"`
@@ -891,86 +900,89 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 //line internal/core/router.xgo:125:1
 	return candidates
 }
-//line internal/core/chat_types.xgo:17:1
+//line internal/core/chat_types.xgo:25:1
 // UnmarshalJSON accepts both shapes clients send for message content:
 // a plain string, or an array of parts such as [{"type":"text","text":"..."}].
 // Text parts are concatenated; non-text parts (images, files) are ignored.
 func (m *Message) UnmarshalJSON(data []byte) error {
-//line internal/core/chat_types.xgo:21:1
-	var raw struct {
-		Role       string          `json:"role"`
-		Content    json.RawMessage `json:"content"`
-		ToolCalls  []ToolCall      `json:"tool_calls"`
-		ToolCallID string          `json:"tool_call_id"`
-		Name       string          `json:"name"`
-	}
-//line internal/core/chat_types.xgo:28:1
-	if
-//line internal/core/chat_types.xgo:28:1
-	err := json.Unmarshal(data, &raw); err != nil {
 //line internal/core/chat_types.xgo:29:1
+	var raw struct {
+		Role             string          `json:"role"`
+		Content          json.RawMessage `json:"content"`
+		ToolCalls        []ToolCall      `json:"tool_calls"`
+		ToolCallID       string          `json:"tool_call_id"`
+		Name             string          `json:"name"`
+		ReasoningContent string          `json:"reasoning_content"`
+	}
+//line internal/core/chat_types.xgo:37:1
+	if
+//line internal/core/chat_types.xgo:37:1
+	err := json.Unmarshal(data, &raw); err != nil {
+//line internal/core/chat_types.xgo:38:1
 		return err
 	}
-//line internal/core/chat_types.xgo:31:1
+//line internal/core/chat_types.xgo:40:1
 	m.Role = raw.Role
-//line internal/core/chat_types.xgo:32:1
+//line internal/core/chat_types.xgo:41:1
 	m.ToolCalls = raw.ToolCalls
-//line internal/core/chat_types.xgo:33:1
+//line internal/core/chat_types.xgo:42:1
 	m.ToolCallID = raw.ToolCallID
-//line internal/core/chat_types.xgo:34:1
+//line internal/core/chat_types.xgo:43:1
 	m.Name = raw.Name
-//line internal/core/chat_types.xgo:35:1
+//line internal/core/chat_types.xgo:44:1
+	m.ReasoningContent = raw.ReasoningContent
+//line internal/core/chat_types.xgo:45:1
 	m.Content = decodeContent(raw.Content)
-//line internal/core/chat_types.xgo:36:1
+//line internal/core/chat_types.xgo:46:1
 	return nil
 }
-//line internal/core/chat_types.xgo:39:1
+//line internal/core/chat_types.xgo:49:1
 // decodeContent flattens string or part-array content into plain text.
 func decodeContent(raw json.RawMessage) string {
-//line internal/core/chat_types.xgo:41:1
+//line internal/core/chat_types.xgo:51:1
 	trimmed := bytes.TrimSpace(raw)
-//line internal/core/chat_types.xgo:42:1
+//line internal/core/chat_types.xgo:52:1
 	if len(trimmed) == 0 || string(trimmed) == "null" {
-//line internal/core/chat_types.xgo:43:1
+//line internal/core/chat_types.xgo:53:1
 		return ""
 	}
-//line internal/core/chat_types.xgo:45:1
+//line internal/core/chat_types.xgo:55:1
 	if trimmed[0] == '"' {
-//line internal/core/chat_types.xgo:46:1
+//line internal/core/chat_types.xgo:56:1
 		var s string
-//line internal/core/chat_types.xgo:47:1
+//line internal/core/chat_types.xgo:57:1
 		if json.Unmarshal(trimmed, &s) == nil {
-//line internal/core/chat_types.xgo:48:1
+//line internal/core/chat_types.xgo:58:1
 			return s
 		}
-//line internal/core/chat_types.xgo:50:1
+//line internal/core/chat_types.xgo:60:1
 		return ""
 	}
-//line internal/core/chat_types.xgo:52:1
+//line internal/core/chat_types.xgo:62:1
 	if trimmed[0] == '[' {
-//line internal/core/chat_types.xgo:53:1
+//line internal/core/chat_types.xgo:63:1
 		var parts []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-//line internal/core/chat_types.xgo:57:1
+//line internal/core/chat_types.xgo:67:1
 		if json.Unmarshal(trimmed, &parts) == nil {
-//line internal/core/chat_types.xgo:58:1
+//line internal/core/chat_types.xgo:68:1
 			var b strings.Builder
 			for
-//line internal/core/chat_types.xgo:59:1
+//line internal/core/chat_types.xgo:69:1
 			_, part := range parts {
-//line internal/core/chat_types.xgo:60:1
+//line internal/core/chat_types.xgo:70:1
 				if part.Text != "" {
-//line internal/core/chat_types.xgo:61:1
+//line internal/core/chat_types.xgo:71:1
 					b.WriteString(part.Text)
 				}
 			}
-//line internal/core/chat_types.xgo:64:1
+//line internal/core/chat_types.xgo:74:1
 			return b.String()
 		}
 	}
-//line internal/core/chat_types.xgo:67:1
+//line internal/core/chat_types.xgo:77:1
 	return ""
 }
 //line internal/core/client.xgo:26:1
@@ -978,407 +990,752 @@ func (e *UpstreamError) Error() string {
 //line internal/core/client.xgo:27:1
 	return "upstream error: " + e.Message
 }
-//line internal/core/client.xgo:68:1
-func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
 //line internal/core/client.xgo:69:1
-	if maxTokens <= 0 {
+func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
 //line internal/core/client.xgo:70:1
+	if maxTokens <= 0 {
+//line internal/core/client.xgo:71:1
 		maxTokens = 4096
 	}
-//line internal/core/client.xgo:72:1
+//line internal/core/client.xgo:73:1
 	payload := map[string]interface{}{"model": model, "messages": make([]map[string]interface{}, 0, len(messages)), "max_tokens": maxTokens, "temperature": temperature}
 	for
-//line internal/core/client.xgo:78:1
-	_, m := range messages {
 //line internal/core/client.xgo:79:1
+	_, m := range messages {
+//line internal/core/client.xgo:80:1
 		payload["messages"] = append(payload["messages"].([]map[string]interface{}), map[string]interface{}{"role": m.Role, "content": m.Content})
 	}
-//line internal/core/client.xgo:81:1
-	data, err := json.Marshal(payload)
 //line internal/core/client.xgo:82:1
-	if err != nil {
+	data, err := json.Marshal(payload)
 //line internal/core/client.xgo:83:1
-		return nil, err
-	}
-//line internal/core/client.xgo:85:1
-	req, err := http.NewRequest("POST", c.BaseURL+"/chat/completions", bytes.NewReader(data))
-//line internal/core/client.xgo:86:1
 	if err != nil {
-//line internal/core/client.xgo:87:1
+//line internal/core/client.xgo:84:1
 		return nil, err
 	}
-//line internal/core/client.xgo:89:1
-	req.Header.Set("Content-Type", "application/json")
+//line internal/core/client.xgo:86:1
+	req, err := http.NewRequest("POST", c.BaseURL+"/chat/completions", bytes.NewReader(data))
+//line internal/core/client.xgo:87:1
+	if err != nil {
+//line internal/core/client.xgo:88:1
+		return nil, err
+	}
 //line internal/core/client.xgo:90:1
-	req.Header.Set("User-Agent", "xylem-gateway/1.0")
+	req.Header.Set("Content-Type", "application/json")
 //line internal/core/client.xgo:91:1
+	req.Header.Set("User-Agent", "xylem-gateway/1.0")
+//line internal/core/client.xgo:92:1
 	applyHeaders(req, headers)
-//line internal/core/client.xgo:93:1
-	if apiKey != "" {
 //line internal/core/client.xgo:94:1
-		req.Header.Set("Authorization", "Bearer "+apiKey)
+	if apiKey != "" {
 //line internal/core/client.xgo:95:1
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+//line internal/core/client.xgo:96:1
 		req.Header.Del("X-Api-Key")
 	}
-//line internal/core/client.xgo:97:1
-	ensureSessionHeader(req)
 //line internal/core/client.xgo:98:1
-	req = req.WithContext(ctx)
+	ensureSessionHeader(req)
 //line internal/core/client.xgo:99:1
-	resp, err := c.Client.Do(req)
+	req = req.WithContext(ctx)
 //line internal/core/client.xgo:100:1
-	if err != nil {
+	resp, err := c.Client.Do(req)
 //line internal/core/client.xgo:101:1
+	if err != nil {
+//line internal/core/client.xgo:102:1
 		return nil, err
 	}
-//line internal/core/client.xgo:103:1
-	defer resp.Body.Close()
 //line internal/core/client.xgo:104:1
-	if resp.StatusCode != http.StatusOK {
+	defer resp.Body.Close()
 //line internal/core/client.xgo:105:1
+	if resp.StatusCode != http.StatusOK {
+//line internal/core/client.xgo:106:1
 		return nil, upstreamError(resp)
 	}
-//line internal/core/client.xgo:107:1
+//line internal/core/client.xgo:108:1
 	up := &ChatResponseUpstream{}
-//line internal/core/client.xgo:108:1
-	if
-//line internal/core/client.xgo:108:1
-	err := json.NewDecoder(resp.Body).Decode(up); err != nil {
 //line internal/core/client.xgo:109:1
+	if
+//line internal/core/client.xgo:109:1
+	err := json.NewDecoder(resp.Body).Decode(up); err != nil {
+//line internal/core/client.xgo:110:1
 		return nil, err
 	}
-//line internal/core/client.xgo:111:1
-	if len(up.Choices) == 0 {
 //line internal/core/client.xgo:112:1
+	if len(up.Choices) == 0 {
+//line internal/core/client.xgo:113:1
 		return nil, errors.New("upstream returned no choices")
 	}
-//line internal/core/client.xgo:114:1
+//line internal/core/client.xgo:115:1
 	return &ChatResponse{ID: up.ID, Model: up.Model, Choices: []ChatChoice{convertChoice(up.Choices[0])}, Usage: Usage{PromptTokens: up.Usage.PromptTokens, CompletionTokens: up.Usage.CompletionTokens, TotalTokens: up.Usage.PromptTokens + up.Usage.CompletionTokens}}, nil
 }
-//line internal/core/client.xgo:139:1
+//line internal/core/client.xgo:146:1
 // ChatWithTools forwards chat requests carrying tools (used by the Responses bridge and function calling).
 func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
-//line internal/core/client.xgo:141:1
+//line internal/core/client.xgo:148:1
 	maxTokens := req.MaxTokens
-//line internal/core/client.xgo:142:1
+//line internal/core/client.xgo:149:1
 	if maxTokens <= 0 {
-//line internal/core/client.xgo:143:1
+//line internal/core/client.xgo:150:1
 		maxTokens = 4096
 	}
-//line internal/core/client.xgo:145:1
+//line internal/core/client.xgo:152:1
 	msgs := make([]map[string]interface{}, 0, len(req.Messages))
 	for
-//line internal/core/client.xgo:146:1
+//line internal/core/client.xgo:153:1
 	_, m := range req.Messages {
-//line internal/core/client.xgo:147:1
+//line internal/core/client.xgo:154:1
 		item := map[string]interface{}{"role": m.Role}
-//line internal/core/client.xgo:148:1
+//line internal/core/client.xgo:155:1
 		if m.Content != "" || len(m.ToolCalls) == 0 {
-//line internal/core/client.xgo:149:1
+//line internal/core/client.xgo:156:1
 			item["content"] = m.Content
 		}
-//line internal/core/client.xgo:151:1
+//line internal/core/client.xgo:158:1
 		if m.ToolCallID != "" {
-//line internal/core/client.xgo:152:1
+//line internal/core/client.xgo:159:1
 			item["tool_call_id"] = m.ToolCallID
 		}
-//line internal/core/client.xgo:154:1
+//line internal/core/client.xgo:161:1
 		if m.Name != "" {
-//line internal/core/client.xgo:155:1
+//line internal/core/client.xgo:162:1
 			item["name"] = m.Name
 		}
-//line internal/core/client.xgo:157:1
+//line internal/core/client.xgo:164:1
+		if m.ReasoningContent != "" {
+//line internal/core/client.xgo:168:1
+			item["reasoning_content"] = m.ReasoningContent
+		}
+//line internal/core/client.xgo:170:1
 		if len(m.ToolCalls) > 0 {
-//line internal/core/client.xgo:158:1
+//line internal/core/client.xgo:171:1
 			tcs := make([]map[string]interface{}, 0, len(m.ToolCalls))
 			for
-//line internal/core/client.xgo:159:1
+//line internal/core/client.xgo:172:1
 			_, tc := range m.ToolCalls {
-//line internal/core/client.xgo:160:1
+//line internal/core/client.xgo:173:1
 				t := tc.Type
-//line internal/core/client.xgo:161:1
+//line internal/core/client.xgo:174:1
 				if t == "" {
-//line internal/core/client.xgo:162:1
+//line internal/core/client.xgo:175:1
 					t = "function"
 				}
-//line internal/core/client.xgo:164:1
+//line internal/core/client.xgo:177:1
 				tcs = append(tcs, map[string]interface{}{"id": tc.ID, "type": t, "function": map[string]interface{}{"name": tc.Function.Name, "arguments": tc.Function.Arguments}})
 			}
-//line internal/core/client.xgo:173:1
+//line internal/core/client.xgo:186:1
 			item["tool_calls"] = tcs
 		}
-//line internal/core/client.xgo:175:1
+//line internal/core/client.xgo:188:1
 		msgs = append(msgs, item)
 	}
-//line internal/core/client.xgo:177:1
+//line internal/core/client.xgo:190:1
 	payload := map[string]interface{}{"model": model, "messages": msgs, "max_tokens": maxTokens, "temperature": req.Temperature}
-//line internal/core/client.xgo:183:1
+//line internal/core/client.xgo:196:1
 	if len(req.Tools) > 0 {
-//line internal/core/client.xgo:184:1
+//line internal/core/client.xgo:197:1
 		payload["tools"] = json.RawMessage(req.Tools)
 	}
-//line internal/core/client.xgo:186:1
+//line internal/core/client.xgo:199:1
 	if len(req.ToolChoice) > 0 {
-//line internal/core/client.xgo:187:1
+//line internal/core/client.xgo:200:1
 		payload["tool_choice"] = json.RawMessage(req.ToolChoice)
 	}
-//line internal/core/client.xgo:189:1
-	data, err := json.Marshal(payload)
-//line internal/core/client.xgo:190:1
-	if err != nil {
-//line internal/core/client.xgo:191:1
-		return nil, err
-	}
-//line internal/core/client.xgo:193:1
-	hreq, err := http.NewRequest("POST", c.BaseURL+"/chat/completions", bytes.NewReader(data))
-//line internal/core/client.xgo:194:1
-	if err != nil {
-//line internal/core/client.xgo:195:1
-		return nil, err
-	}
-//line internal/core/client.xgo:197:1
-	hreq.Header.Set("Content-Type", "application/json")
-//line internal/core/client.xgo:198:1
-	hreq.Header.Set("User-Agent", "xylem-gateway/1.0")
-//line internal/core/client.xgo:199:1
-	applyHeaders(hreq, req.Headers)
-//line internal/core/client.xgo:200:1
-	if apiKey != "" {
-//line internal/core/client.xgo:201:1
-		hreq.Header.Set("Authorization", "Bearer "+apiKey)
 //line internal/core/client.xgo:202:1
-		hreq.Header.Del("X-Api-Key")
-	}
+	data, err := json.Marshal(payload)
+//line internal/core/client.xgo:203:1
+	if err != nil {
 //line internal/core/client.xgo:204:1
-	ensureSessionHeader(hreq)
-//line internal/core/client.xgo:205:1
-	hreq = hreq.WithContext(ctx)
+		return nil, err
+	}
 //line internal/core/client.xgo:206:1
-	resp, err := c.Client.Do(hreq)
+	hreq, err := http.NewRequest("POST", c.BaseURL+"/chat/completions", bytes.NewReader(data))
 //line internal/core/client.xgo:207:1
 	if err != nil {
 //line internal/core/client.xgo:208:1
 		return nil, err
 	}
 //line internal/core/client.xgo:210:1
-	defer resp.Body.Close()
+	hreq.Header.Set("Content-Type", "application/json")
 //line internal/core/client.xgo:211:1
-	if resp.StatusCode != http.StatusOK {
+	hreq.Header.Set("User-Agent", "xylem-gateway/1.0")
 //line internal/core/client.xgo:212:1
-		return nil, upstreamError(resp)
-	}
+	applyHeaders(hreq, req.Headers)
+//line internal/core/client.xgo:213:1
+	if apiKey != "" {
 //line internal/core/client.xgo:214:1
-	up := &ChatResponseUpstream{}
+		hreq.Header.Set("Authorization", "Bearer "+apiKey)
 //line internal/core/client.xgo:215:1
-	if
-//line internal/core/client.xgo:215:1
-	err := json.NewDecoder(resp.Body).Decode(up); err != nil {
-//line internal/core/client.xgo:216:1
+		hreq.Header.Del("X-Api-Key")
+	}
+//line internal/core/client.xgo:217:1
+	ensureSessionHeader(hreq)
+//line internal/core/client.xgo:218:1
+	hreq = hreq.WithContext(ctx)
+//line internal/core/client.xgo:219:1
+	resp, err := c.Client.Do(hreq)
+//line internal/core/client.xgo:220:1
+	if err != nil {
+//line internal/core/client.xgo:221:1
 		return nil, err
 	}
-//line internal/core/client.xgo:218:1
+//line internal/core/client.xgo:223:1
+	defer resp.Body.Close()
+//line internal/core/client.xgo:224:1
+	if resp.StatusCode != http.StatusOK {
+//line internal/core/client.xgo:225:1
+		return nil, upstreamError(resp)
+	}
+//line internal/core/client.xgo:227:1
+	up := &ChatResponseUpstream{}
+//line internal/core/client.xgo:228:1
+	if
+//line internal/core/client.xgo:228:1
+	err := json.NewDecoder(resp.Body).Decode(up); err != nil {
+//line internal/core/client.xgo:229:1
+		return nil, err
+	}
+//line internal/core/client.xgo:231:1
 	if len(up.Choices) == 0 {
-//line internal/core/client.xgo:219:1
+//line internal/core/client.xgo:232:1
 		return nil, errors.New("upstream returned no choices")
 	}
-//line internal/core/client.xgo:221:1
+//line internal/core/client.xgo:234:1
 	return &ChatResponse{ID: up.ID, Model: up.Model, Choices: []ChatChoice{convertChoice(up.Choices[0])}, Usage: Usage{PromptTokens: up.Usage.PromptTokens, CompletionTokens: up.Usage.CompletionTokens, TotalTokens: up.Usage.PromptTokens + up.Usage.CompletionTokens}}, nil
 }
-//line internal/core/client.xgo:61:1
-func NewOpenAIChatClient(baseURL string, timeoutMs int) *OpenAIChatClient {
 //line internal/core/client.xgo:62:1
+func NewOpenAIChatClient(baseURL string, timeoutMs int) *OpenAIChatClient {
+//line internal/core/client.xgo:63:1
 	return &OpenAIChatClient{BaseURL: baseURL, Client: &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond}}
 }
-//line internal/core/client.xgo:126:1
-func convertChoice(c ChoiceUp) ChatChoice {
 //line internal/core/client.xgo:127:1
-	return ChatChoice{Index: c.Index, Message: Message{Role: "assistant", Content: c.Message.Content, ToolCalls: c.Message.ToolCalls}, FinishReason: c.FinishReason}
+func convertChoice(c ChoiceUp) ChatChoice {
+//line internal/core/client.xgo:128:1
+	return ChatChoice{Index: c.Index, Message: Message{Role: "assistant", Content: c.Message.Content, ToolCalls: c.Message.ToolCalls, ReasoningContent: c.Message.ReasoningContent}, FinishReason: c.FinishReason}
 }
-//line internal/core/client.xgo:265:1
+//line internal/core/client.xgo:283:1
 func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
-//line internal/core/client.xgo:266:1
+//line internal/core/client.xgo:284:1
+	return c.chat(ctx, &ChatRequest{Model: model, Messages: messages, MaxTokens: maxTokens, Temperature: temperature, Headers: headers}, apiKey)
+}
+//line internal/core/client.xgo:293:1
+// ChatWithTools forwards tools / tool_calls to an Anthropic-protocol upstream: the OpenAI-shaped
+// `tools` we carry internally are remapped to Anthropic `{name, description, input_schema}`, assistant
+// tool_calls become `tool_use` blocks and tool results become `tool_result` blocks (both required for
+// a multi-turn loop to survive the hop).
+func (c *AnthropicChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+//line internal/core/client.xgo:298:1
+	return c.chat(ctx, req, apiKey)
+}
+//line internal/core/client.xgo:301:1
+func (c *AnthropicChatClient) chat(ctx context.Context, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+//line internal/core/client.xgo:302:1
+	maxTokens := req.MaxTokens
+//line internal/core/client.xgo:303:1
 	if maxTokens <= 0 {
-//line internal/core/client.xgo:267:1
+//line internal/core/client.xgo:304:1
 		maxTokens = 4096
 	}
-//line internal/core/client.xgo:269:1
-	system, msgs := anthropicMessages(messages)
-//line internal/core/client.xgo:270:1
-	payload := map[string]interface{}{"model": model, "max_tokens": maxTokens, "temperature": temperature, "messages": msgs}
-//line internal/core/client.xgo:276:1
+//line internal/core/client.xgo:306:1
+	system, msgs := anthropicToolMessages(req.Messages)
+//line internal/core/client.xgo:307:1
+	payload := map[string]interface{}{"model": req.Model, "max_tokens": maxTokens, "temperature": req.Temperature, "messages": msgs}
+//line internal/core/client.xgo:313:1
 	if system != "" {
-//line internal/core/client.xgo:277:1
+//line internal/core/client.xgo:314:1
 		payload["system"] = system
 	}
-//line internal/core/client.xgo:279:1
+//line internal/core/client.xgo:316:1
+	if len(req.Tools) > 0 {
+//line internal/core/client.xgo:317:1
+		if
+//line internal/core/client.xgo:317:1
+		tools := anthropicTools(req.Tools); len(tools) > 0 {
+//line internal/core/client.xgo:318:1
+			payload["tools"] = tools
+		}
+	}
+//line internal/core/client.xgo:321:1
+	if len(req.ToolChoice) > 0 {
+//line internal/core/client.xgo:322:1
+		if
+//line internal/core/client.xgo:322:1
+		tc := anthropicToolChoice(req.ToolChoice); tc != nil {
+//line internal/core/client.xgo:323:1
+			payload["tool_choice"] = tc
+		}
+	}
+//line internal/core/client.xgo:326:1
+	up, err := c.post(ctx, payload, req.Headers, apiKey)
+//line internal/core/client.xgo:327:1
+	if err != nil {
+//line internal/core/client.xgo:328:1
+		return nil, err
+	}
+//line internal/core/client.xgo:330:1
+	return anthropicChatResponse(up)
+}
+//line internal/core/client.xgo:333:1
+// post sends a /messages payload and decodes the reply (headers, auth and version handling shared by
+// the plain and tool-carrying paths).
+func (c *AnthropicChatClient) post(ctx context.Context, payload map[string]interface{}, headers map[string]string, apiKey string) (*AnthropicResponseUpstream, error) {
+//line internal/core/client.xgo:336:1
 	data, err := json.Marshal(payload)
-//line internal/core/client.xgo:280:1
+//line internal/core/client.xgo:337:1
 	if err != nil {
-//line internal/core/client.xgo:281:1
+//line internal/core/client.xgo:338:1
 		return nil, err
 	}
-//line internal/core/client.xgo:283:1
+//line internal/core/client.xgo:340:1
 	req, err := http.NewRequest("POST", c.BaseURL+"/messages", bytes.NewReader(data))
-//line internal/core/client.xgo:284:1
+//line internal/core/client.xgo:341:1
 	if err != nil {
-//line internal/core/client.xgo:285:1
+//line internal/core/client.xgo:342:1
 		return nil, err
 	}
-//line internal/core/client.xgo:287:1
+//line internal/core/client.xgo:344:1
 	req.Header.Set("Content-Type", "application/json")
-//line internal/core/client.xgo:288:1
+//line internal/core/client.xgo:345:1
 	req.Header.Set("User-Agent", "xylem-gateway/1.0")
-//line internal/core/client.xgo:289:1
+//line internal/core/client.xgo:346:1
 	applyHeaders(req, headers)
-//line internal/core/client.xgo:291:1
+//line internal/core/client.xgo:348:1
 	if apiKey != "" {
-//line internal/core/client.xgo:292:1
+//line internal/core/client.xgo:349:1
 		req.Header.Set("X-Api-Key", apiKey)
-//line internal/core/client.xgo:293:1
+//line internal/core/client.xgo:350:1
 		req.Header.Del("Authorization")
 	}
-//line internal/core/client.xgo:295:1
+//line internal/core/client.xgo:352:1
 	if req.Header.Get("Anthropic-Version") == "" {
-//line internal/core/client.xgo:296:1
+//line internal/core/client.xgo:353:1
 		req.Header.Set("Anthropic-Version", "2023-06-01")
 	}
-//line internal/core/client.xgo:298:1
+//line internal/core/client.xgo:355:1
 	ensureSessionHeader(req)
-//line internal/core/client.xgo:299:1
+//line internal/core/client.xgo:356:1
 	req = req.WithContext(ctx)
-//line internal/core/client.xgo:300:1
+//line internal/core/client.xgo:357:1
 	resp, err := c.Client.Do(req)
-//line internal/core/client.xgo:301:1
+//line internal/core/client.xgo:358:1
 	if err != nil {
-//line internal/core/client.xgo:302:1
+//line internal/core/client.xgo:359:1
 		return nil, err
 	}
-//line internal/core/client.xgo:304:1
+//line internal/core/client.xgo:361:1
 	defer resp.Body.Close()
-//line internal/core/client.xgo:305:1
+//line internal/core/client.xgo:362:1
 	if resp.StatusCode != http.StatusOK {
-//line internal/core/client.xgo:306:1
+//line internal/core/client.xgo:363:1
 		return nil, upstreamError(resp)
 	}
-//line internal/core/client.xgo:308:1
+//line internal/core/client.xgo:365:1
 	up := &AnthropicResponseUpstream{}
-//line internal/core/client.xgo:309:1
+//line internal/core/client.xgo:366:1
 	if
-//line internal/core/client.xgo:309:1
+//line internal/core/client.xgo:366:1
 	err := json.NewDecoder(resp.Body).Decode(up); err != nil {
-//line internal/core/client.xgo:310:1
+//line internal/core/client.xgo:367:1
 		return nil, err
 	}
-//line internal/core/client.xgo:312:1
-	content := joinText(up.Content)
-//line internal/core/client.xgo:313:1
-	if content == "" {
-//line internal/core/client.xgo:314:1
-		return nil, errors.New("upstream returned no text content")
-	}
-//line internal/core/client.xgo:316:1
-	return &ChatResponse{ID: up.ID, Model: up.Model, Choices: []ChatChoice{ChatChoice{Index: 0, Message: Message{Role: "assistant", Content: content}, FinishReason: up.StopReason}}, Usage: Usage{PromptTokens: up.Usage.InputTokens, CompletionTokens: up.Usage.OutputTokens, TotalTokens: up.Usage.InputTokens + up.Usage.OutputTokens}}, nil
+//line internal/core/client.xgo:369:1
+	return up, nil
 }
-//line internal/core/client.xgo:238:1
+//line internal/core/client.xgo:251:1
 func NewAnthropicChatClient(baseURL string, timeoutMs int) *AnthropicChatClient {
-//line internal/core/client.xgo:239:1
+//line internal/core/client.xgo:252:1
 	return &AnthropicChatClient{BaseURL: baseURL, Client: &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond}}
 }
-//line internal/core/client.xgo:245:1
+//line internal/core/client.xgo:258:1
 func NewProviderClient(apiType string, baseURL string, timeoutMs int) ProviderClient {
-//line internal/core/client.xgo:246:1
+//line internal/core/client.xgo:259:1
 	if apiType == "anthropic" {
-//line internal/core/client.xgo:247:1
+//line internal/core/client.xgo:260:1
 		return NewAnthropicChatClient(baseURL, timeoutMs)
 	}
-//line internal/core/client.xgo:249:1
+//line internal/core/client.xgo:262:1
 	return NewOpenAIChatClient(baseURL, timeoutMs)
 }
-//line internal/core/client.xgo:330:1
-func anthropicMessages(messages []Message) (system string, msgs []map[string]interface{}) {
-//line internal/core/client.xgo:331:1
-	out := make([]map[string]interface{}, 0, len(messages))
-//line internal/core/client.xgo:332:1
-	var sb strings.Builder
-	for
-//line internal/core/client.xgo:333:1
-	_, m := range messages {
-//line internal/core/client.xgo:334:1
-		if m.Role == "system" {
-//line internal/core/client.xgo:335:1
-			if sb.Len() > 0 {
-//line internal/core/client.xgo:336:1
-				sb.WriteString("\n\n")
-			}
-//line internal/core/client.xgo:338:1
-			sb.WriteString(m.Content)
-//line internal/core/client.xgo:339:1
-			continue
-		}
-//line internal/core/client.xgo:341:1
-		out = append(out, map[string]interface{}{"role": m.Role, "content": m.Content})
+//line internal/core/client.xgo:372:1
+func anthropicChatResponse(up *AnthropicResponseUpstream) (*ChatResponse, error) {
+//line internal/core/client.xgo:373:1
+	content := joinText(up.Content)
+//line internal/core/client.xgo:374:1
+	reasoning := joinThinking(up.Content)
+//line internal/core/client.xgo:375:1
+	calls := joinToolUse(up.Content)
+//line internal/core/client.xgo:378:1
+	if content == "" && reasoning == "" && len(calls) == 0 {
+//line internal/core/client.xgo:379:1
+		return nil, errors.New("upstream returned no content")
 	}
-//line internal/core/client.xgo:343:1
-	return sb.String(), out
+//line internal/core/client.xgo:546:1
+	return &ChatResponse{ID: up.ID, Model: up.Model, Choices: []ChatChoice{ChatChoice{Index: 0, Message: Message{Role: "assistant", Content: content, ToolCalls: calls, ReasoningContent: reasoning, ReasoningSignature: joinSignature(up.Content)}, FinishReason: openAIFinishReason(up.StopReason)}}, Usage: Usage{PromptTokens: up.Usage.InputTokens, CompletionTokens: up.Usage.OutputTokens, TotalTokens: up.Usage.InputTokens + up.Usage.OutputTokens}}, nil
 }
-//line internal/core/client.xgo:346:1
+//line internal/core/client.xgo:590:1
 func joinText(blocks []ContentBlock) string {
-//line internal/core/client.xgo:347:1
+//line internal/core/client.xgo:591:1
 	var sb strings.Builder
 	for
-//line internal/core/client.xgo:348:1
+//line internal/core/client.xgo:592:1
 	_, b := range blocks {
-//line internal/core/client.xgo:349:1
+//line internal/core/client.xgo:593:1
 		if b.Type == "text" || b.Type == "textarea" {
-//line internal/core/client.xgo:350:1
+//line internal/core/client.xgo:594:1
 			sb.WriteString(b.Text)
 		}
 	}
-//line internal/core/client.xgo:353:1
+//line internal/core/client.xgo:597:1
 	return sb.String()
 }
-//line internal/core/client.xgo:356:1
+//line internal/core/client.xgo:600:1
+// joinThinking collects thinking blocks (extended thinking) separately from the visible text.
+func joinThinking(blocks []ContentBlock) string {
+//line internal/core/client.xgo:602:1
+	var sb strings.Builder
+	for
+//line internal/core/client.xgo:603:1
+	_, b := range blocks {
+//line internal/core/client.xgo:604:1
+		if b.Type == "thinking" {
+//line internal/core/client.xgo:605:1
+			sb.WriteString(b.Thinking)
+		}
+	}
+//line internal/core/client.xgo:608:1
+	return sb.String()
+}
+//line internal/core/client.xgo:560:1
+// joinToolUse pulls tool_use blocks out as tool calls whose arguments stay JSON text.
+func joinToolUse(blocks []ContentBlock) []ToolCall {
+//line internal/core/client.xgo:562:1
+	var out []ToolCall
+	for
+//line internal/core/client.xgo:563:1
+	_, b := range blocks {
+//line internal/core/client.xgo:564:1
+		if b.Type != "tool_use" {
+//line internal/core/client.xgo:565:1
+			continue
+		}
+//line internal/core/client.xgo:567:1
+		args := strings.TrimSpace(string(b.Input))
+//line internal/core/client.xgo:568:1
+		if args == "" || args == "null" {
+//line internal/core/client.xgo:569:1
+			args = "{}"
+		}
+//line internal/core/client.xgo:571:1
+		out = append(out, ToolCall{ID: b.ID, Type: "function", Function: ToolCallFunction{Name: b.Name, Arguments: args}})
+	}
+//line internal/core/client.xgo:577:1
+	return out
+}
+//line internal/core/client.xgo:580:1
+// joinSignature returns the signature of the first signed thinking block, the one to echo back.
+func joinSignature(blocks []ContentBlock) string {
+	for
+//line internal/core/client.xgo:582:1
+	_, b := range blocks {
+//line internal/core/client.xgo:583:1
+		if b.Type == "thinking" && b.Signature != "" {
+//line internal/core/client.xgo:584:1
+			return b.Signature
+		}
+	}
+//line internal/core/client.xgo:587:1
+	return ""
+}
+//line internal/core/client.xgo:544:1
+// openAIFinishReason maps Anthropic stop_reason onto the finish_reason clients expect.
+func openAIFinishReason(stop string) string {
+//line internal/core/client.xgo:546:1
+	switch stop {
+//line internal/core/client.xgo:547:1
+	case "", "end_turn", "stop_sequence", "pause_turn":
+//line internal/core/client.xgo:548:1
+		return "stop"
+//line internal/core/client.xgo:549:1
+	case "max_tokens":
+//line internal/core/client.xgo:550:1
+		return "length"
+//line internal/core/client.xgo:551:1
+	case "tool_use":
+//line internal/core/client.xgo:552:1
+		return "tool_calls"
+//line internal/core/client.xgo:553:1
+	case "refusal":
+//line internal/core/client.xgo:554:1
+		return "content_filter"
+//line internal/core/client.xgo:555:1
+	default:
+//line internal/core/client.xgo:556:1
+		return stop
+	}
+}
+//line internal/core/client.xgo:403:1
+// anthropicToolMessages converts the internal (OpenAI-shaped) history into Anthropic messages: system
+// turns are hoisted to the top-level `system`, tool results become `tool_result` blocks, and
+// consecutive same-role turns are merged because Anthropic wants strictly alternating roles.
+func anthropicToolMessages(messages []Message) (string, []map[string]interface{}) {
+//line internal/core/client.xgo:407:1
+	type run struct {
+		role   string
+		blocks []map[string]interface{}
+	}
+//line internal/core/client.xgo:411:1
+	var sys []string
+//line internal/core/client.xgo:412:1
+	runs := make([]run, 0, len(messages))
+//line internal/core/client.xgo:413:1
+	add := func(role string, blocks []map[string]interface{}) {
+//line internal/core/client.xgo:414:1
+		if len(blocks) == 0 {
+//line internal/core/client.xgo:415:1
+			return
+		}
+//line internal/core/client.xgo:417:1
+		if
+//line internal/core/client.xgo:417:1
+		n := len(runs); n > 0 && runs[n-1].role == role {
+//line internal/core/client.xgo:418:1
+			runs[n-1].blocks = append(runs[n-1].blocks, blocks...)
+//line internal/core/client.xgo:419:1
+			return
+		}
+//line internal/core/client.xgo:421:1
+		runs = append(runs, run{role: role, blocks: blocks})
+	}
+	for
+//line internal/core/client.xgo:423:1
+	_, m := range messages {
+//line internal/core/client.xgo:424:1
+		switch m.Role {
+//line internal/core/client.xgo:425:1
+		case "system":
+//line internal/core/client.xgo:426:1
+			if m.Content != "" {
+//line internal/core/client.xgo:427:1
+				sys = append(sys, m.Content)
+			}
+//line internal/core/client.xgo:429:1
+		case "assistant":
+//line internal/core/client.xgo:430:1
+			var blocks []map[string]interface{}
+//line internal/core/client.xgo:433:1
+			if m.ReasoningContent != "" && m.ReasoningSignature != "" {
+//line internal/core/client.xgo:434:1
+				blocks = append(blocks, map[string]interface{}{"type": "thinking", "thinking": m.ReasoningContent, "signature": m.ReasoningSignature})
+			}
+//line internal/core/client.xgo:438:1
+			if m.Content != "" {
+//line internal/core/client.xgo:439:1
+				blocks = append(blocks, map[string]interface{}{"type": "text", "text": m.Content})
+			}
+			for
+//line internal/core/client.xgo:441:1
+			_, tc := range m.ToolCalls {
+//line internal/core/client.xgo:442:1
+				input := strings.TrimSpace(tc.Function.Arguments)
+//line internal/core/client.xgo:443:1
+				if input == "" || input == "null" {
+//line internal/core/client.xgo:444:1
+					input = "{}"
+				}
+//line internal/core/client.xgo:446:1
+				blocks = append(blocks, map[string]interface{}{"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": json.RawMessage(input)})
+			}
+//line internal/core/client.xgo:450:1
+			add("assistant", blocks)
+//line internal/core/client.xgo:451:1
+		case "tool":
+//line internal/core/client.xgo:452:1
+			add("user", []map[string]interface{}{map[string]interface{}{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Content}})
+//line internal/core/client.xgo:455:1
+		default:
+//line internal/core/client.xgo:456:1
+			if m.Content != "" {
+//line internal/core/client.xgo:457:1
+				add("user", []map[string]interface{}{map[string]interface{}{"type": "text", "text": m.Content}})
+			}
+		}
+	}
+	for
+//line internal/core/client.xgo:462:1
+	i := range runs {
+//line internal/core/client.xgo:463:1
+		if runs[i].role != "user" {
+//line internal/core/client.xgo:464:1
+			continue
+		}
+//line internal/core/client.xgo:466:1
+		first := make([]map[string]interface{}, 0, len(runs[i].blocks))
+		for
+//line internal/core/client.xgo:467:1
+		_, b := range runs[i].blocks {
+//line internal/core/client.xgo:468:1
+			if b["type"] == "tool_result" {
+//line internal/core/client.xgo:469:1
+				first = append(first, b)
+			}
+		}
+		for
+//line internal/core/client.xgo:472:1
+		_, b := range runs[i].blocks {
+//line internal/core/client.xgo:473:1
+			if b["type"] != "tool_result" {
+//line internal/core/client.xgo:474:1
+				first = append(first, b)
+			}
+		}
+//line internal/core/client.xgo:477:1
+		runs[i].blocks = first
+	}
+//line internal/core/client.xgo:479:1
+	msgs := make([]map[string]interface{}, 0, len(runs))
+	for
+//line internal/core/client.xgo:480:1
+	_, r := range runs {
+//line internal/core/client.xgo:481:1
+		msgs = append(msgs, map[string]interface{}{"role": r.role, "content": r.blocks})
+	}
+//line internal/core/client.xgo:483:1
+	return strings.Join(sys, "\n\n"), msgs
+}
+//line internal/core/client.xgo:486:1
+// anthropicTools remaps OpenAI function schemas to Anthropic tool definitions.
+func anthropicTools(raw json.RawMessage) []map[string]interface{} {
+//line internal/core/client.xgo:488:1
+	var defs []struct {
+		Type     string `json:"type"`
+		Function struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			Parameters  json.RawMessage `json:"parameters"`
+		} `json:"function"`
+	}
+//line internal/core/client.xgo:496:1
+	if
+//line internal/core/client.xgo:496:1
+	err := json.Unmarshal(raw, &defs); err != nil {
+//line internal/core/client.xgo:497:1
+		return nil
+	}
+//line internal/core/client.xgo:499:1
+	out := make([]map[string]interface{}, 0, len(defs))
+	for
+//line internal/core/client.xgo:500:1
+	_, d := range defs {
+//line internal/core/client.xgo:501:1
+		if d.Function.Name == "" {
+//line internal/core/client.xgo:502:1
+			continue
+		}
+//line internal/core/client.xgo:504:1
+		schema := strings.TrimSpace(string(d.Function.Parameters))
+//line internal/core/client.xgo:505:1
+		if schema == "" || schema == "null" {
+//line internal/core/client.xgo:506:1
+			schema = `{"type":"object","properties":{}}`
+		}
+//line internal/core/client.xgo:508:1
+		tool := map[string]interface{}{"name": d.Function.Name, "input_schema": json.RawMessage(schema)}
+//line internal/core/client.xgo:509:1
+		if d.Function.Description != "" {
+//line internal/core/client.xgo:510:1
+			tool["description"] = d.Function.Description
+		}
+//line internal/core/client.xgo:512:1
+		out = append(out, tool)
+	}
+//line internal/core/client.xgo:514:1
+	return out
+}
+//line internal/core/client.xgo:517:1
+// anthropicToolChoice maps OpenAI tool_choice (`auto` / `required` / `none` / a named function) back
+// to the Anthropic shape.
+func anthropicToolChoice(raw json.RawMessage) map[string]interface{} {
+//line internal/core/client.xgo:520:1
+	var s string
+//line internal/core/client.xgo:521:1
+	if
+//line internal/core/client.xgo:521:1
+	err := json.Unmarshal(raw, &s); err == nil {
+//line internal/core/client.xgo:522:1
+		switch s {
+//line internal/core/client.xgo:523:1
+		case "auto":
+//line internal/core/client.xgo:524:1
+			return map[string]interface{}{"type": "auto"}
+//line internal/core/client.xgo:525:1
+		case "required", "any":
+//line internal/core/client.xgo:526:1
+			return map[string]interface{}{"type": "any"}
+//line internal/core/client.xgo:527:1
+		case "none":
+//line internal/core/client.xgo:528:1
+			return map[string]interface{}{"type": "none"}
+		}
+//line internal/core/client.xgo:530:1
+		return nil
+	}
+//line internal/core/client.xgo:532:1
+	var obj struct {
+		Type     string `json:"type"`
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	}
+//line internal/core/client.xgo:538:1
+	if
+//line internal/core/client.xgo:538:1
+	err := json.Unmarshal(raw, &obj); err != nil || obj.Function.Name == "" {
+//line internal/core/client.xgo:539:1
+		return nil
+	}
+//line internal/core/client.xgo:541:1
+	return map[string]interface{}{"type": "tool", "name": obj.Function.Name}
+}
+//line internal/core/client.xgo:611:1
 // upstreamError builds an UpstreamError carrying the upstream HTTP status and,
 // when available, a snippet of the response body (capped to avoid unbounded reads).
 func upstreamError(resp *http.Response) error {
-//line internal/core/client.xgo:359:1
+//line internal/core/client.xgo:614:1
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-//line internal/core/client.xgo:360:1
+//line internal/core/client.xgo:615:1
 	msg := strings.TrimSpace(string(body))
-//line internal/core/client.xgo:361:1
+//line internal/core/client.xgo:616:1
 	if msg == "" {
-//line internal/core/client.xgo:362:1
+//line internal/core/client.xgo:617:1
 		msg = http.StatusText(resp.StatusCode)
 	}
-//line internal/core/client.xgo:364:1
+//line internal/core/client.xgo:619:1
 	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg}
 }
-//line internal/core/client.xgo:367:1
+//line internal/core/client.xgo:622:1
 // applyHeaders applies caller pass-through headers to the outbound request (whitelisted in ExtractAuthHeaders).
 func applyHeaders(req *http.Request, headers map[string]string) {
 	for
-//line internal/core/client.xgo:369:1
+//line internal/core/client.xgo:624:1
 	k, v := range headers {
-//line internal/core/client.xgo:370:1
+//line internal/core/client.xgo:625:1
 		req.Header.Set(k, v)
 	}
 }
-//line internal/core/client.xgo:374:1
+//line internal/core/client.xgo:629:1
 // ensureSessionHeader fills in a session header for upstream: opencode Go returns 400 without x-opencode-session.
 // keep an inbound session header (agent-native session) when present, otherwise the gateway generates one.
 func ensureSessionHeader(req *http.Request) {
-//line internal/core/client.xgo:377:1
+//line internal/core/client.xgo:632:1
 	if req.Header.Get("X-Opencode-Session") != "" || req.Header.Get("X-Claude-Code-Session-Id") != "" || req.Header.Get("X-Claude-Session-Id") != "" {
-//line internal/core/client.xgo:380:1
+//line internal/core/client.xgo:635:1
 		return
 	}
-//line internal/core/client.xgo:382:1
+//line internal/core/client.xgo:637:1
 	b := make([]byte, 16)
-//line internal/core/client.xgo:383:1
+//line internal/core/client.xgo:638:1
 	if
-//line internal/core/client.xgo:383:1
+//line internal/core/client.xgo:638:1
 	_, err := rand.Read(b); err == nil {
-//line internal/core/client.xgo:384:1
+//line internal/core/client.xgo:639:1
 		req.Header.Set("X-Opencode-Session", hex.EncodeToString(b))
 	}
 }

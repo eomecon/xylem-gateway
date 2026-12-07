@@ -10,7 +10,7 @@ import (
 
 func TestResponsesToChatRequest(t *testing.T) {
 	raw := `{
-	  "model": "xylem-v1",
+	  "model": "xylem-auto-1.1",
 	  "instructions": "be brief",
 	  "input": [
 	    {"type":"message","role":"developer","content":[{"type":"input_text","text":"dev rules"}]},
@@ -34,7 +34,7 @@ func TestResponsesToChatRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if chat.Source != "responses" || chat.Model != "xylem-v1" || chat.MaxTokens != 128 {
+	if chat.Source != "responses" || chat.Model != "xylem-auto-1.1" || chat.MaxTokens != 128 {
 		t.Fatalf("bad header fields: %+v", chat)
 	}
 	if len(chat.Messages) != 5 {
@@ -78,7 +78,7 @@ func TestResponsesSSEEmitsToolCalls(t *testing.T) {
 		Usage: core.Usage{PromptTokens: 3, CompletionTokens: 4},
 	}
 	rec := httptest.NewRecorder()
-	writeResponsesSSE(rec, resp, "xylem-v1")
+	writeResponsesSSE(rec, resp, "xylem-auto-1.1")
 	body := rec.Body.String()
 	for _, want := range []string{
 		"event: response.created",
@@ -106,7 +106,7 @@ func TestResponsesNonStreamShape(t *testing.T) {
 		}},
 		Usage: core.Usage{PromptTokens: 5, CompletionTokens: 2},
 	}
-	obj := buildResponseObject(resp, "xylem-v1", "completed")
+	obj := buildResponseObject(resp, "xylem-auto-1.1", "completed")
 	if !strings.HasPrefix(obj["id"].(string), "resp_") {
 		t.Fatalf("response id should be prefixed: %v", obj["id"])
 	}

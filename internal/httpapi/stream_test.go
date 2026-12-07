@@ -11,7 +11,7 @@ import (
 func TestWriteChatSSEEmitsChunksAndDone(t *testing.T) {
 	resp := &core.ChatResponse{
 		ID:    "chatcmpl-test",
-		Model: "xylem-v1",
+		Model: "xylem-auto-1.1",
 		Choices: []core.ChatChoice{{
 			Index:        0,
 			Message:      core.Message{Role: "assistant", Content: "hello"},
@@ -38,7 +38,7 @@ func TestWriteChatSSEEmitsChunksAndDone(t *testing.T) {
 func TestWriteChatSSEIncludesToolCalls(t *testing.T) {
 	resp := &core.ChatResponse{
 		ID:    "chatcmpl-tool",
-		Model: "xylem-v1",
+		Model: "xylem-auto-1.1",
 		Choices: []core.ChatChoice{{
 			Message: core.Message{
 				Role: "assistant",

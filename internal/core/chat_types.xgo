@@ -12,6 +12,14 @@ type Message struct {
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
+	// ReasoningContent carries the provider's thinking (DeepSeek's reasoning_content, Anthropic's
+	// thinking blocks). It is not shown to the user, but providers that reason across turns require it
+	// to be sent back, and without it an all-thinking reply looks like an empty answer.
+	ReasoningContent string `json:"reasoning_content,omitempty"`
+	// ReasoningSignature is the provider signature attached to a thinking block. An Anthropic upstream
+	// rejects thinking blocks that come back without it, so it travels with the reasoning and is never
+	// exposed to clients (they would just echo it back, which is what we are avoiding).
+	ReasoningSignature string `json:"-"`
 }
 
 // UnmarshalJSON accepts both shapes clients send for message content:
@@ -19,11 +27,12 @@ type Message struct {
 // Text parts are concatenated; non-text parts (images, files) are ignored.
 func (m *Message) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Role       string          `json:"role"`
-		Content    json.RawMessage `json:"content"`
-		ToolCalls  []ToolCall      `json:"tool_calls"`
-		ToolCallID string          `json:"tool_call_id"`
-		Name       string          `json:"name"`
+		Role             string          `json:"role"`
+		Content          json.RawMessage `json:"content"`
+		ToolCalls        []ToolCall      `json:"tool_calls"`
+		ToolCallID       string          `json:"tool_call_id"`
+		Name             string          `json:"name"`
+		ReasoningContent string          `json:"reasoning_content"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -32,6 +41,7 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	m.ToolCalls = raw.ToolCalls
 	m.ToolCallID = raw.ToolCallID
 	m.Name = raw.Name
+	m.ReasoningContent = raw.ReasoningContent
 	m.Content = decodeContent(raw.Content)
 	return nil
 }

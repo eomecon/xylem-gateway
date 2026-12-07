@@ -79,6 +79,57 @@ with the repo's absolute path and confirm `/proc/<pid>/exe`. `--version` does no
 size/mtime/`/proc` instead. Do not `pkill -f "xylem serve --addr …"` (it kills the calling shell):
 kill by PID and confirm with `ss -ltn`.
 
+**Go+ interpolation does not take a constant.** `"…= ${claudeBehavesAs}"` fails to compile with
+`claudeBehavesAs.string undefined (type untyped string has no field or method string)`. `${x}` is
+reliable for local variables only; for constants or expressions use `+` concatenation. The compiler
+message names the constant, not the literal, so it looks like a bad field access.
+
+**The auto alias is the value of `ANTHROPIC_MODEL` itself** (`cli.AutoAlias` = `xylem-auto-1.1`).
+Do not borrow a native Claude model ID and rename it through `modelOverrides`/`modelPicker`: the
+config then shows a name the user never picked, and Claude Code gives the alias a default window.
+The window is `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, and `WindowFor` resolves `auto` to the **smallest**
+window among the routable models so no routing decision can overflow. Claude Code still logs one
+`[claude-code:unrecognized_model]` line — expected, the gateway decides per request. Renaming the
+alias is cross-cutting: `AutoAlias`/`legacyAutoAlias` (`agents.xgo`), `alias()` (`tui.xgo`), the
+models map (`opencode.xgo`), `tui.confirm_auto` (`i18n.xgo`), the router comment, the console hint
+plus its `index.html` translation-map key, `AGENTS.md`, `docs/design/routing.md`,
+`docs/guide/troubleshooting.md`, both CHANGELOGs, and the tests.
+
+## Protocol bridge
+
+**The Anthropic bridge must forward tools, block by block.** `anthropicTurn` used to run content
+through `anthropicText` first, which flattens a block array into one string and returns nil — every
+`tool_use` / `tool_result` vanished, upstream never saw `tools`, and DeepSeek then wrote the call as
+prose (`<|DSML|> invoke name="Bash">`), which Claude Code printed instead of running Bash. Dispatch on
+the first byte (`"` = JSON string, `[` = block array), map `tools` to
+`{type:"function",function:{name,description,parameters}}` and `tool_choice` `auto/any/tool/none` to
+`auto/required/{…}/none`, and turn upstream `tool_calls` back into `tool_use` blocks with
+`stop_reason: tool_use`. Tests: `TestAnthropicToolsAndToolResults`,
+`TestV1MessagesForwardsToolsUpstream`.
+
+**Reasoning is part of the message, not noise.** Upstream `reasoning_content` (and Anthropic `thinking`
+blocks) belong in `core.Message.ReasoningContent`: reasoning providers want it echoed on the next
+assistant turn, and when the budget is spent thinking the reply is `content:""` +
+`finish_reason:length` — drop the reasoning and the client shows an empty answer (`max_tokens=60`
+against deepseek returned `content:[]`). Return it as a `text` block when there is no visible text and
+no tool call, and keep `stop_reason: max_tokens`; never fabricate `thinking` blocks, they need a
+provider signature. Forward `reasoning_content` upstream only when non-empty.
+
+**Both upstream kinds must forward tools, not just the OpenAI one.** `chatVia` picks
+`ToolChatClient.ChatWithTools` when the client implements it, and `AnthropicChatClient` originally did
+not — so the same tool worked against an OpenAI-compatible upstream and vanished against an Anthropic
+one (`Chat(ctx, model, messages, …)` sends role+content only). When adding an upstream client,
+implement `ChatWithTools` even if the plain `Chat` looks sufficient: remap tools to
+`{name, description, input_schema}`, `tool_choice` back to `{type:auto|any|none|tool}`,
+`tool_calls`↔`tool_use`, `role=tool`↔`tool_result` (merged into the neighbouring user turn, tool_result
+first), and normalize `stop_reason` to `stop` / `length` / `tool_calls`.
+
+**End-to-end checks must use the binary that is actually listening.** `~/.claude/settings.json` sets
+`ANTHROPIC_BASE_URL`, and that setting beats the env var of the shell you launched `claude` from —
+pointing `ANTHROPIC_BASE_URL` at a debug port silently kept talking to the old process on 10178 (an old
+binary with the tools bug, so the fix "did not work"). Rebuild, restart the process on the configured
+port, confirm that PID owns `:10178`, then run `claude -p "…" --allowedTools Bash`.
+
 ## Verification
 
 ```bash

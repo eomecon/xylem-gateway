@@ -3,6 +3,7 @@
 package protocol
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -24,10 +25,33 @@ type AnthropicIncomingRequest struct {
 	Temperature float64                    `json:"temperature"`
 	System      json.RawMessage            `json:"system"`
 	Messages    []AnthropicIncomingMessage `json:"messages"`
+	Tools       []AnthropicTool            `json:"tools"`
+	ToolChoice  json.RawMessage            `json:"tool_choice"`
+}
+// AnthropicTool is one entry of the Anthropic `tools` array. Server-side tool types (web_search and
+// friends) carry no input_schema and are skipped: only function tools can be forwarded upstream.
+type AnthropicTool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"input_schema"`
 }
 type AnthropicIncomingMessage struct {
 	Role    string          `json:"role"`
 	Content json.RawMessage `json:"content"`
+}
+// anthropicBlock is the union of the content-block shapes that appear in a turn: text, tool_use
+// (assistant calling a tool), tool_result (user returning its output) and thinking (reasoning echo).
+type anthropicBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
+	Signature string          `json:"signature"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+	IsError   bool            `json:"is_error"`
 }
 type ResponsesRequest struct {
 	Model              string                 `json:"model"`
@@ -64,174 +88,442 @@ type responseInputItem struct {
 	ID        string          `json:"id"`
 	Summary   json.RawMessage `json:"summary"`
 }
-//line internal/protocol/anthropic_api.xgo:29:1
+//line internal/protocol/anthropic_api.xgo:56:1
 // ToChatRequest normalizes an Anthropic request into internal core.ChatRequest:
-// the system field collapses into one role=system message; content accepts a string or text-block array.
+// the system field collapses into one role=system message; content accepts a string or a block array;
+// tool_use / tool_result blocks become OpenAI tool_calls / role=tool messages, and `tools` is translated
+// to the OpenAI function schema. Without the last part the upstream model never learns the tools and
+// writes its call as prose (e.g. DeepSeek's <|DSML|> markup), which the client renders as text.
 func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
-//line internal/protocol/anthropic_api.xgo:32:1
+//line internal/protocol/anthropic_api.xgo:62:1
 	if req == nil || len(req.Messages) == 0 {
-//line internal/protocol/anthropic_api.xgo:33:1
+//line internal/protocol/anthropic_api.xgo:63:1
 		return nil, &core.BadRequestError{Message: "messages is required"}
 	}
-//line internal/protocol/anthropic_api.xgo:35:1
-	msgs := make([]core.Message, 0, len(req.Messages)+1)
-//line internal/protocol/anthropic_api.xgo:36:1
+//line internal/protocol/anthropic_api.xgo:65:1
 	sys, err := anthropicText(req.System)
-//line internal/protocol/anthropic_api.xgo:37:1
+//line internal/protocol/anthropic_api.xgo:66:1
 	if err != nil {
-//line internal/protocol/anthropic_api.xgo:38:1
+//line internal/protocol/anthropic_api.xgo:67:1
 		return nil, &core.BadRequestError{Message: "invalid system: " + err.Error()}
 	}
+//line internal/protocol/anthropic_api.xgo:69:1
+	msgs := make([]core.Message, 0, len(req.Messages)+1)
 	for
-//line internal/protocol/anthropic_api.xgo:40:1
+//line internal/protocol/anthropic_api.xgo:70:1
 	_, m := range req.Messages {
-//line internal/protocol/anthropic_api.xgo:41:1
-		content, err := anthropicText(m.Content)
-//line internal/protocol/anthropic_api.xgo:42:1
-		if err != nil {
-//line internal/protocol/anthropic_api.xgo:43:1
-			return nil, &core.BadRequestError{Message: "invalid message content: " + err.Error()}
-		}
-//line internal/protocol/anthropic_api.xgo:47:1
+//line internal/protocol/anthropic_api.xgo:73:1
 		if m.Role == "system" {
-//line internal/protocol/anthropic_api.xgo:48:1
-			if sys != "" {
-//line internal/protocol/anthropic_api.xgo:49:1
-				sys += "\n\n"
+//line internal/protocol/anthropic_api.xgo:74:1
+			text, terr := anthropicText(m.Content)
+//line internal/protocol/anthropic_api.xgo:75:1
+			if terr != nil {
+//line internal/protocol/anthropic_api.xgo:76:1
+				return nil, &core.BadRequestError{Message: "invalid message content: " + terr.Error()}
 			}
-//line internal/protocol/anthropic_api.xgo:51:1
-			sys += content
-//line internal/protocol/anthropic_api.xgo:52:1
+//line internal/protocol/anthropic_api.xgo:78:1
+			if text != "" {
+//line internal/protocol/anthropic_api.xgo:79:1
+				if sys != "" {
+//line internal/protocol/anthropic_api.xgo:80:1
+					sys += "\n\n"
+				}
+//line internal/protocol/anthropic_api.xgo:82:1
+				sys += text
+			}
+//line internal/protocol/anthropic_api.xgo:84:1
 			continue
 		}
-//line internal/protocol/anthropic_api.xgo:54:1
+//line internal/protocol/anthropic_api.xgo:86:1
 		if m.Role != "user" && m.Role != "assistant" {
-//line internal/protocol/anthropic_api.xgo:55:1
+//line internal/protocol/anthropic_api.xgo:87:1
 			return nil, &core.BadRequestError{Message: "invalid role: " + m.Role}
 		}
-//line internal/protocol/anthropic_api.xgo:57:1
-		msgs = append(msgs, core.Message{Role: m.Role, Content: content})
+//line internal/protocol/anthropic_api.xgo:89:1
+		turn, terr := anthropicTurn(m)
+//line internal/protocol/anthropic_api.xgo:90:1
+		if terr != nil {
+//line internal/protocol/anthropic_api.xgo:91:1
+			return nil, &core.BadRequestError{Message: "invalid message content: " + terr.Error()}
+		}
+//line internal/protocol/anthropic_api.xgo:93:1
+		msgs = append(msgs, turn...)
 	}
-//line internal/protocol/anthropic_api.xgo:59:1
+//line internal/protocol/anthropic_api.xgo:95:1
 	if sys != "" {
-//line internal/protocol/anthropic_api.xgo:60:1
+//line internal/protocol/anthropic_api.xgo:96:1
 		msgs = append([]core.Message{core.Message{Role: "system", Content: sys}}, msgs...)
 	}
-//line internal/protocol/anthropic_api.xgo:62:1
-	return &core.ChatRequest{Model: req.Model, Messages: msgs, MaxTokens: req.MaxTokens, Temperature: req.Temperature}, nil
+//line internal/protocol/anthropic_api.xgo:98:1
+	tools, err := anthropicTools(req.Tools)
+//line internal/protocol/anthropic_api.xgo:99:1
+	if err != nil {
+//line internal/protocol/anthropic_api.xgo:100:1
+		return nil, &core.BadRequestError{Message: "invalid tools: " + err.Error()}
+	}
+//line internal/protocol/anthropic_api.xgo:253:1
+	return &core.ChatRequest{Model: req.Model, Messages: msgs, MaxTokens: req.MaxTokens, Temperature: req.Temperature, Tools: tools, ToolChoice: anthropicToolChoice(req.ToolChoice)}, nil
 }
-//line internal/protocol/anthropic_api.xgo:70:1
+//line internal/protocol/anthropic_api.xgo:256:1
 // anthropicText parses the Anthropic content/system fields: accepts a plain string or
 // a [{type:"text",text:...}] text-block array.
 func anthropicText(raw json.RawMessage) (string, error) {
-//line internal/protocol/anthropic_api.xgo:73:1
+//line internal/protocol/anthropic_api.xgo:259:1
 	if len(raw) == 0 || string(raw) == "null" {
-//line internal/protocol/anthropic_api.xgo:74:1
+//line internal/protocol/anthropic_api.xgo:260:1
 		return "", nil
 	}
-//line internal/protocol/anthropic_api.xgo:76:1
+//line internal/protocol/anthropic_api.xgo:262:1
 	var s string
-//line internal/protocol/anthropic_api.xgo:77:1
+//line internal/protocol/anthropic_api.xgo:263:1
 	if
-//line internal/protocol/anthropic_api.xgo:77:1
+//line internal/protocol/anthropic_api.xgo:263:1
 	err := json.Unmarshal(raw, &s); err == nil {
-//line internal/protocol/anthropic_api.xgo:78:1
+//line internal/protocol/anthropic_api.xgo:264:1
 		return s, nil
 	}
-//line internal/protocol/anthropic_api.xgo:80:1
+//line internal/protocol/anthropic_api.xgo:266:1
 	var blocks []core.ContentBlock
-//line internal/protocol/anthropic_api.xgo:81:1
+//line internal/protocol/anthropic_api.xgo:267:1
 	if
-//line internal/protocol/anthropic_api.xgo:81:1
+//line internal/protocol/anthropic_api.xgo:267:1
 	err := json.Unmarshal(raw, &blocks); err != nil {
-//line internal/protocol/anthropic_api.xgo:82:1
+//line internal/protocol/anthropic_api.xgo:268:1
 		return "", errors.New("expected string or text block array")
 	}
-//line internal/protocol/anthropic_api.xgo:84:1
+//line internal/protocol/anthropic_api.xgo:270:1
 	var sb strings.Builder
 	for
-//line internal/protocol/anthropic_api.xgo:85:1
+//line internal/protocol/anthropic_api.xgo:271:1
 	_, b := range blocks {
-//line internal/protocol/anthropic_api.xgo:86:1
+//line internal/protocol/anthropic_api.xgo:272:1
 		if b.Type == "text" || b.Type == "textarea" {
-//line internal/protocol/anthropic_api.xgo:87:1
+//line internal/protocol/anthropic_api.xgo:273:1
 			sb.WriteString(b.Text)
 		}
 	}
-//line internal/protocol/anthropic_api.xgo:90:1
+//line internal/protocol/anthropic_api.xgo:276:1
 	return sb.String(), nil
 }
-//line internal/protocol/anthropic_api.xgo:93:1
+//line internal/protocol/anthropic_api.xgo:112:1
+// anthropicTurn expands one Anthropic turn into the messages OpenAI expects: a plain user/assistant
+// text message, an assistant message carrying tool_calls, and one role=tool message per tool_result.
+func anthropicTurn(m AnthropicIncomingMessage) ([]core.Message, error) {
+//line internal/protocol/anthropic_api.xgo:115:1
+	trimmed := bytes.TrimSpace(m.Content)
+//line internal/protocol/anthropic_api.xgo:116:1
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+//line internal/protocol/anthropic_api.xgo:117:1
+		return nil, nil
+	}
+//line internal/protocol/anthropic_api.xgo:121:1
+	if trimmed[0] == '"' {
+//line internal/protocol/anthropic_api.xgo:122:1
+		var s string
+//line internal/protocol/anthropic_api.xgo:123:1
+		if
+//line internal/protocol/anthropic_api.xgo:123:1
+		err := json.Unmarshal(trimmed, &s); err != nil {
+//line internal/protocol/anthropic_api.xgo:124:1
+			return nil, errors.New("expected string content")
+		}
+//line internal/protocol/anthropic_api.xgo:126:1
+		if s == "" {
+//line internal/protocol/anthropic_api.xgo:127:1
+			return nil, nil
+		}
+//line internal/protocol/anthropic_api.xgo:129:1
+		return []core.Message{core.Message{Role: m.Role, Content: s}}, nil
+	}
+//line internal/protocol/anthropic_api.xgo:131:1
+	if trimmed[0] != '[' {
+//line internal/protocol/anthropic_api.xgo:132:1
+		return nil, errors.New("expected string or content block array")
+	}
+//line internal/protocol/anthropic_api.xgo:134:1
+	var blocks []anthropicBlock
+//line internal/protocol/anthropic_api.xgo:135:1
+	if
+//line internal/protocol/anthropic_api.xgo:135:1
+	err := json.Unmarshal(trimmed, &blocks); err != nil {
+//line internal/protocol/anthropic_api.xgo:136:1
+		return nil, errors.New("invalid content block array")
+	}
+//line internal/protocol/anthropic_api.xgo:138:1
+	var text strings.Builder
+//line internal/protocol/anthropic_api.xgo:139:1
+	var reasoning strings.Builder
+//line internal/protocol/anthropic_api.xgo:140:1
+	var signature string
+//line internal/protocol/anthropic_api.xgo:141:1
+	var calls []core.ToolCall
+//line internal/protocol/anthropic_api.xgo:142:1
+	var results []core.Message
+	for
+//line internal/protocol/anthropic_api.xgo:143:1
+	_, b := range blocks {
+//line internal/protocol/anthropic_api.xgo:144:1
+		switch b.Type {
+//line internal/protocol/anthropic_api.xgo:145:1
+		case "text", "textarea":
+//line internal/protocol/anthropic_api.xgo:146:1
+			text.WriteString(b.Text)
+//line internal/protocol/anthropic_api.xgo:147:1
+		case "thinking":
+//line internal/protocol/anthropic_api.xgo:149:1
+			reasoning.WriteString(b.Thinking)
+//line internal/protocol/anthropic_api.xgo:152:1
+			if b.Signature != "" {
+//line internal/protocol/anthropic_api.xgo:153:1
+				signature = b.Signature
+			}
+//line internal/protocol/anthropic_api.xgo:155:1
+		case "tool_use":
+//line internal/protocol/anthropic_api.xgo:156:1
+			args := strings.TrimSpace(string(b.Input))
+//line internal/protocol/anthropic_api.xgo:157:1
+			if args == "" || args == "null" {
+//line internal/protocol/anthropic_api.xgo:158:1
+				args = "{}"
+			}
+//line internal/protocol/anthropic_api.xgo:160:1
+			id := b.ID
+//line internal/protocol/anthropic_api.xgo:161:1
+			if id == "" {
+//line internal/protocol/anthropic_api.xgo:162:1
+				id = fmt.Sprintf("call_%d", len(calls)+1)
+			}
+//line internal/protocol/anthropic_api.xgo:164:1
+			calls = append(calls, core.ToolCall{ID: id, Type: "function", Function: core.ToolCallFunction{Name: b.Name, Arguments: args}})
+//line internal/protocol/anthropic_api.xgo:172:1
+		case "tool_result":
+//line internal/protocol/anthropic_api.xgo:173:1
+			out, terr := anthropicText(b.Content)
+//line internal/protocol/anthropic_api.xgo:174:1
+			if terr != nil {
+//line internal/protocol/anthropic_api.xgo:175:1
+				return nil, errors.New("invalid tool_result content: " + terr.Error())
+			}
+//line internal/protocol/anthropic_api.xgo:177:1
+			if b.IsError && out != "" {
+//line internal/protocol/anthropic_api.xgo:178:1
+				out = "[tool error] " + out
+			}
+//line internal/protocol/anthropic_api.xgo:180:1
+			results = append(results, core.Message{Role: "tool", ToolCallID: b.ToolUseID, Content: out})
+		}
+	}
+//line internal/protocol/anthropic_api.xgo:185:1
+	out := make([]core.Message, 0, len(results)+1)
+//line internal/protocol/anthropic_api.xgo:186:1
+	out = append(out, results...)
+//line internal/protocol/anthropic_api.xgo:187:1
+	if text.Len() > 0 || len(calls) > 0 {
+//line internal/protocol/anthropic_api.xgo:188:1
+		out = append(out, core.Message{Role: m.Role, Content: text.String(), ToolCalls: calls, ReasoningContent: reasoning.String(), ReasoningSignature: signature})
+	}
+//line internal/protocol/anthropic_api.xgo:191:1
+	if len(out) == 0 && len(results) == 0 {
+//line internal/protocol/anthropic_api.xgo:192:1
+		return nil, nil
+	}
+//line internal/protocol/anthropic_api.xgo:194:1
+	return out, nil
+}
+//line internal/protocol/anthropic_api.xgo:197:1
+// anthropicTools translates Anthropic tools (input_schema) into the OpenAI function schema.
+func anthropicTools(in []AnthropicTool) (json.RawMessage, error) {
+//line internal/protocol/anthropic_api.xgo:199:1
+	if len(in) == 0 {
+//line internal/protocol/anthropic_api.xgo:200:1
+		return nil, nil
+	}
+//line internal/protocol/anthropic_api.xgo:202:1
+	out := make([]map[string]interface{}, 0, len(in))
+	for
+//line internal/protocol/anthropic_api.xgo:203:1
+	_, t := range in {
+//line internal/protocol/anthropic_api.xgo:204:1
+		if t.Name == "" {
+//line internal/protocol/anthropic_api.xgo:205:1
+			continue
+		}
+//line internal/protocol/anthropic_api.xgo:207:1
+		params := json.RawMessage(t.InputSchema)
+//line internal/protocol/anthropic_api.xgo:208:1
+		if len(strings.TrimSpace(string(params))) == 0 || string(params) == "null" {
+//line internal/protocol/anthropic_api.xgo:209:1
+			params = json.RawMessage(`{"type":"object","properties":{}}`)
+		}
+//line internal/protocol/anthropic_api.xgo:211:1
+		fn := map[string]interface{}{"name": t.Name, "parameters": params}
+//line internal/protocol/anthropic_api.xgo:212:1
+		if t.Description != "" {
+//line internal/protocol/anthropic_api.xgo:213:1
+			fn["description"] = t.Description
+		}
+//line internal/protocol/anthropic_api.xgo:215:1
+		out = append(out, map[string]interface{}{"type": "function", "function": fn})
+	}
+//line internal/protocol/anthropic_api.xgo:217:1
+	if len(out) == 0 {
+//line internal/protocol/anthropic_api.xgo:218:1
+		return nil, nil
+	}
+//line internal/protocol/anthropic_api.xgo:220:1
+	return json.Marshal(out)
+}
+//line internal/protocol/anthropic_api.xgo:223:1
+// anthropicToolChoice maps an Anthropic tool_choice onto the OpenAI one. Anthropic spells forced
+// choice as {"type":"tool","name":X} and "any"; OpenAI wants {"type":"function",...} and "required".
+func anthropicToolChoice(raw json.RawMessage) json.RawMessage {
+//line internal/protocol/anthropic_api.xgo:226:1
+	if len(raw) == 0 || string(raw) == "null" {
+//line internal/protocol/anthropic_api.xgo:227:1
+		return nil
+	}
+//line internal/protocol/anthropic_api.xgo:229:1
+	var tc struct {
+		Type string `json:"type"`
+		Name string `json:"name"`
+	}
+//line internal/protocol/anthropic_api.xgo:233:1
+	if json.Unmarshal(raw, &tc) != nil {
+//line internal/protocol/anthropic_api.xgo:234:1
+		return nil
+	}
+//line internal/protocol/anthropic_api.xgo:236:1
+	switch tc.Type {
+//line internal/protocol/anthropic_api.xgo:237:1
+	case "auto":
+//line internal/protocol/anthropic_api.xgo:238:1
+		return json.RawMessage(`"auto"`)
+//line internal/protocol/anthropic_api.xgo:239:1
+	case "any":
+//line internal/protocol/anthropic_api.xgo:240:1
+		return json.RawMessage(`"required"`)
+//line internal/protocol/anthropic_api.xgo:241:1
+	case "none":
+//line internal/protocol/anthropic_api.xgo:242:1
+		return json.RawMessage(`"none"`)
+//line internal/protocol/anthropic_api.xgo:243:1
+	case "tool":
+//line internal/protocol/anthropic_api.xgo:244:1
+		if tc.Name == "" {
+//line internal/protocol/anthropic_api.xgo:245:1
+			return nil
+		}
+//line internal/protocol/anthropic_api.xgo:247:1
+		b, err := json.Marshal(map[string]interface{}{"type": "function", "function": map[string]interface{}{"name": tc.Name}})
+//line internal/protocol/anthropic_api.xgo:248:1
+		if err != nil {
+//line internal/protocol/anthropic_api.xgo:249:1
+			return nil
+		}
+//line internal/protocol/anthropic_api.xgo:251:1
+		return b
+	}
+//line internal/protocol/anthropic_api.xgo:253:1
+	return nil
+}
+//line internal/protocol/anthropic_api.xgo:279:1
 // ToAnthropicResponse converts the internal unified response into Anthropic Messages API format.
 func ToAnthropicResponse(resp *core.ChatResponse) map[string]interface{} {
-//line internal/protocol/anthropic_api.xgo:95:1
+//line internal/protocol/anthropic_api.xgo:281:1
 	content := []map[string]interface{}{}
-//line internal/protocol/anthropic_api.xgo:96:1
+//line internal/protocol/anthropic_api.xgo:282:1
 	stopReason := "end_turn"
-//line internal/protocol/anthropic_api.xgo:97:1
+//line internal/protocol/anthropic_api.xgo:283:1
 	if len(resp.Choices) > 0 {
-//line internal/protocol/anthropic_api.xgo:98:1
+//line internal/protocol/anthropic_api.xgo:284:1
 		c := resp.Choices[0]
-//line internal/protocol/anthropic_api.xgo:99:1
+//line internal/protocol/anthropic_api.xgo:285:1
 		if c.Message.Content != "" {
-//line internal/protocol/anthropic_api.xgo:100:1
+//line internal/protocol/anthropic_api.xgo:286:1
 			content = append(content, map[string]interface{}{"type": "text", "text": c.Message.Content})
+		} else
+//line internal/protocol/anthropic_api.xgo:287:1
+		if len(c.Message.ToolCalls) == 0 && c.Message.ReasoningContent != "" {
+//line internal/protocol/anthropic_api.xgo:292:1
+			content = append(content, map[string]interface{}{"type": "text", "text": c.Message.ReasoningContent})
 		}
-//line internal/protocol/anthropic_api.xgo:118:1
+		for
+//line internal/protocol/anthropic_api.xgo:294:1
+		_, tc := range c.Message.ToolCalls {
+//line internal/protocol/anthropic_api.xgo:295:1
+			input := json.RawMessage(tc.Function.Arguments)
+//line internal/protocol/anthropic_api.xgo:296:1
+			if !json.Valid(input) || string(input) == "null" {
+//line internal/protocol/anthropic_api.xgo:297:1
+				input = json.RawMessage(`{}`)
+			}
+//line internal/protocol/anthropic_api.xgo:299:1
+			content = append(content, map[string]interface{}{"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": input})
+		}
+//line internal/protocol/anthropic_api.xgo:326:1
 		stopReason = anthropicStopReason(c.FinishReason)
+//line internal/protocol/anthropic_api.xgo:308:1
+		if len(c.Message.ToolCalls) > 0 && stopReason == "end_turn" {
+//line internal/protocol/anthropic_api.xgo:309:1
+			stopReason = "tool_use"
+		}
 	}
-//line internal/protocol/anthropic_api.xgo:104:1
+//line internal/protocol/anthropic_api.xgo:312:1
 	return map[string]interface{}{"id": resp.ID, "model": resp.Model, "content": content, "stop_reason": stopReason, "usage": map[string]interface{}{"input_tokens": resp.Usage.PromptTokens, "output_tokens": resp.Usage.CompletionTokens}}
 }
-//line internal/protocol/anthropic_api.xgo:116:1
+//line internal/protocol/anthropic_api.xgo:324:1
 // anthropicStopReason maps OpenAI finish_reason to Anthropic stop_reason.
 func anthropicStopReason(finishReason string) string {
-//line internal/protocol/anthropic_api.xgo:118:1
+//line internal/protocol/anthropic_api.xgo:326:1
 	switch finishReason {
-//line internal/protocol/anthropic_api.xgo:119:1
+//line internal/protocol/anthropic_api.xgo:327:1
 	case "stop", "":
-//line internal/protocol/anthropic_api.xgo:120:1
+//line internal/protocol/anthropic_api.xgo:328:1
 		return "end_turn"
-//line internal/protocol/anthropic_api.xgo:121:1
+//line internal/protocol/anthropic_api.xgo:329:1
 	case "length":
-//line internal/protocol/anthropic_api.xgo:122:1
+//line internal/protocol/anthropic_api.xgo:330:1
 		return "max_tokens"
-//line internal/protocol/anthropic_api.xgo:123:1
+//line internal/protocol/anthropic_api.xgo:331:1
+	case "tool_calls", "function_call":
+//line internal/protocol/anthropic_api.xgo:332:1
+		return "tool_use"
+//line internal/protocol/anthropic_api.xgo:333:1
 	case "content_filter":
-//line internal/protocol/anthropic_api.xgo:124:1
+//line internal/protocol/anthropic_api.xgo:334:1
 		return "refusal"
-//line internal/protocol/anthropic_api.xgo:125:1
+//line internal/protocol/anthropic_api.xgo:335:1
 	default:
-//line internal/protocol/anthropic_api.xgo:126:1
+//line internal/protocol/anthropic_api.xgo:336:1
 		return finishReason
 	}
 }
-//line internal/protocol/anthropic_api.xgo:130:1
+//line internal/protocol/anthropic_api.xgo:340:1
 // AnthropicUnauthorized returns an Anthropic-style 401 response body.
 func AnthropicUnauthorized() map[string]interface{} {
-//line internal/protocol/anthropic_api.xgo:132:1
+//line internal/protocol/anthropic_api.xgo:342:1
 	return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": "authentication_error", "message": "invalid api key"}}
 }
-//line internal/protocol/anthropic_api.xgo:138:1
+//line internal/protocol/anthropic_api.xgo:348:1
 // AnthropicError renders an error in Anthropic error format.
 func AnthropicError(err error) map[string]interface{} {
-//line internal/protocol/anthropic_api.xgo:140:1
+//line internal/protocol/anthropic_api.xgo:350:1
 	var ue *core.UpstreamError
-//line internal/protocol/anthropic_api.xgo:141:1
+//line internal/protocol/anthropic_api.xgo:351:1
 	if errors.As(err, &ue) {
-//line internal/protocol/anthropic_api.xgo:142:1
+//line internal/protocol/anthropic_api.xgo:352:1
 		return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": "api_error", "message": err.Error()}}
 	}
-//line internal/protocol/anthropic_api.xgo:147:1
+//line internal/protocol/anthropic_api.xgo:357:1
 	code := "invalid_request_error"
-//line internal/protocol/anthropic_api.xgo:148:1
+//line internal/protocol/anthropic_api.xgo:358:1
 	var nf *core.NotFoundError
-//line internal/protocol/anthropic_api.xgo:149:1
+//line internal/protocol/anthropic_api.xgo:359:1
 	if errors.As(err, &nf) {
-//line internal/protocol/anthropic_api.xgo:150:1
+//line internal/protocol/anthropic_api.xgo:360:1
 		code = "not_found_error"
 	}
-//line internal/protocol/anthropic_api.xgo:152:1
+//line internal/protocol/anthropic_api.xgo:362:1
 	return map[string]interface{}{"type": "error", "error": map[string]interface{}{"type": code, "message": err.Error()}}
 }
 //line internal/protocol/responses_api.xgo:55:1

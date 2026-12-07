@@ -870,7 +870,7 @@ func TestDisabledProviderAndModelSkipped(t *testing.T) {
 	}
 }
 
-// 未知模型名（agent 侧自定义别名，如 xylem-v1）应降级为智能选型，而不是 400；
+// 未知模型名（agent 侧自定义别名，如 xylem-auto-1.1）应降级为智能选型，而不是 400；
 // 但显式 provider:model 指向停用/不存在的模型仍然报错。
 func TestUnknownModelAliasFallsBackToAuto(t *testing.T) {
 	cfg := `{"providers":[
@@ -883,7 +883,7 @@ func TestUnknownModelAliasFallsBackToAuto(t *testing.T) {
 	}
 	InitRegistry(reg)
 
-	cands, err := reg.Select(&ChatRequest{Model: "xylem-v1", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	cands, err := reg.Select(&ChatRequest{Model: "xylem-auto-1.1", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
 	if err != nil {
 		t.Fatalf("unknown alias should fall back to auto, got %v", err)
 	}

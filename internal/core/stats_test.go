@@ -7,7 +7,7 @@ import (
 
 func TestStatsRecordAndSnapshot(t *testing.T) {
 	resetStatsForTest()
-	req := &ChatRequest{Model: "xylem-v1", Source: "anthropic"}
+	req := &ChatRequest{Model: "xylem-auto-1.1", Source: "anthropic"}
 	resp := &ChatResponse{
 		Model: "m1",
 		Usage: Usage{PromptTokens: 10, CompletionTokens: 5},
@@ -38,7 +38,7 @@ func TestStatsRecordAndSnapshot(t *testing.T) {
 		t.Fatalf("recent order wrong: %+v", s.Recent)
 	}
 	ok := s.Recent[2]
-	if ok.Provider != "p" || ok.Model != "m1" || ok.Requested != "xylem-v1" || ok.LatencyMs != 42 {
+	if ok.Provider != "p" || ok.Model != "m1" || ok.Requested != "xylem-auto-1.1" || ok.LatencyMs != 42 {
 		t.Fatalf("route info not recorded: %+v", ok)
 	}
 	if ok.TokensIn != 10 || ok.TokensOut != 5 {

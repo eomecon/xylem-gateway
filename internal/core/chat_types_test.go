@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -23,6 +24,27 @@ func TestMessageContentParts(t *testing.T) {
 	}
 	if m.Content != "hello world" {
 		t.Fatalf("parts should be flattened to text, got %q", m.Content)
+	}
+}
+
+func TestMessageReasoningContent(t *testing.T) {
+	// DeepSeek and friends return the thinking on the assistant message; it must be parsed and kept,
+	// because it has to be echoed back on the next turn and it is the only output when the budget is
+	// spent thinking.
+	var m Message
+	body := `{"role":"assistant","content":"","reasoning_content":"先想一下"}`
+	if err := json.Unmarshal([]byte(body), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.ReasoningContent != "先想一下" || m.Content != "" {
+		t.Fatalf("reasoning_content not parsed: %+v", m)
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"reasoning_content":"先想一下"`) {
+		t.Fatalf("reasoning_content lost on re-marshal: %s", out)
 	}
 }
 

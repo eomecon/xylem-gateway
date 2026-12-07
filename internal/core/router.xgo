@@ -71,7 +71,7 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	}
 	if len(candidates) == 0 && providerFilter == "" && modelFilter != "" {
 		// alias downgrade: agents often send model names the gateway does not know (e.g. custom
-		// IDs like ANTHROPIC_MODEL=xylem-v1 in Claude Code); treat those as smart selection
+		// IDs like ANTHROPIC_MODEL=xylem-auto-1.1 in Claude Code); treat those as smart selection
 		// instead of returning 400. An explicit provider:model stays strict.
 		candidates = r.collectCandidates(req, ctxLen, order, "")
 		if len(candidates) == 0 {

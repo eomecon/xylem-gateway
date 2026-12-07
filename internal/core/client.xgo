@@ -41,9 +41,10 @@ type ChoiceUp struct {
 }
 
 type MessageUp struct {
-	Role      string     `json:"role"`
-	Content   string     `json:"content"`
-	ToolCalls []ToolCall `json:"tool_calls"`
+	Role             string     `json:"role"`
+	Content          string     `json:"content"`
+	ToolCalls        []ToolCall `json:"tool_calls"`
+	ReasoningContent string     `json:"reasoning_content"`
 }
 
 type UsageUp struct {
@@ -125,13 +126,19 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 
 func convertChoice(c ChoiceUp) ChatChoice {
 	return ChatChoice{
-		Index:        c.Index,
-		Message:      Message{Role: "assistant", Content: c.Message.Content, ToolCalls: c.Message.ToolCalls},
+		Index: c.Index,
+		Message: Message{
+			Role:             "assistant",
+			Content:          c.Message.Content,
+			ToolCalls:        c.Message.ToolCalls,
+			ReasoningContent: c.Message.ReasoningContent,
+		},
 		FinishReason: c.FinishReason,
 	}
 }
 
-// ToolChatClient is a client that can pass through tools / tool_calls (currently OpenAI protocol only).
+// ToolChatClient is a client that can pass through tools / tool_calls (implemented by both the
+// OpenAI-compatible and the Anthropic-protocol upstream clients).
 type ToolChatClient interface {
 	ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error)
 }
@@ -153,6 +160,12 @@ func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req 
 		}
 		if m.Name != "" {
 			item["name"] = m.Name
+		}
+		if m.ReasoningContent != "" {
+			// DeepSeek and other reasoning providers want their own thinking echoed back on assistant
+			// turns; dropping it makes multi-turn tool loops lose the chain of thought (and, with
+			// deepseek-reasoner, fail the request outright).
+			item["reasoning_content"] = m.ReasoningContent
 		}
 		if len(m.ToolCalls) > 0 {
 			tcs := make([]map[string]any, 0, len(m.ToolCalls))
@@ -258,24 +271,68 @@ type AnthropicResponseUpstream struct {
 }
 
 type ContentBlock struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
+	Signature string          `json:"signature"` // thinking: provider signature, must be echoed back verbatim
+	ID        string          `json:"id"`        // tool_use
+	Name      string          `json:"name"`      // tool_use
+	Input     json.RawMessage `json:"input"`     // tool_use
 }
 
 func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error) {
+	return c.chat(ctx, &ChatRequest{
+		Model:       model,
+		Messages:    messages,
+		MaxTokens:   maxTokens,
+		Temperature: temperature,
+		Headers:     headers,
+	}, apiKey)
+}
+
+// ChatWithTools forwards tools / tool_calls to an Anthropic-protocol upstream: the OpenAI-shaped
+// `tools` we carry internally are remapped to Anthropic `{name, description, input_schema}`, assistant
+// tool_calls become `tool_use` blocks and tool results become `tool_result` blocks (both required for
+// a multi-turn loop to survive the hop).
+func (c *AnthropicChatClient) ChatWithTools(ctx context.Context, model string, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+	return c.chat(ctx, req, apiKey)
+}
+
+func (c *AnthropicChatClient) chat(ctx context.Context, req *ChatRequest, apiKey string) (*ChatResponse, error) {
+	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
-	system, msgs := anthropicMessages(messages)
+	system, msgs := anthropicToolMessages(req.Messages)
 	payload := map[string]any{
-		"model":       model,
+		"model":       req.Model,
 		"max_tokens":  maxTokens,
-		"temperature": temperature,
+		"temperature": req.Temperature,
 		"messages":    msgs,
 	}
 	if system != "" {
 		payload["system"] = system
 	}
+	if len(req.Tools) > 0 {
+		if tools := anthropicTools(req.Tools); len(tools) > 0 {
+			payload["tools"] = tools
+		}
+	}
+	if len(req.ToolChoice) > 0 {
+		if tc := anthropicToolChoice(req.ToolChoice); tc != nil {
+			payload["tool_choice"] = tc
+		}
+	}
+	up, err := c.post(ctx, payload, req.Headers, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	return anthropicChatResponse(up)
+}
+
+// post sends a /messages payload and decodes the reply (headers, auth and version handling shared by
+// the plain and tool-carrying paths).
+func (c *AnthropicChatClient) post(ctx context.Context, payload map[string]any, headers map[string]string, apiKey string) (*AnthropicResponseUpstream, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -309,16 +366,32 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 	if err := json.NewDecoder(resp.Body).Decode(up); err != nil {
 		return nil, err
 	}
+	return up, nil
+}
+
+func anthropicChatResponse(up *AnthropicResponseUpstream) (*ChatResponse, error) {
 	content := joinText(up.Content)
-	if content == "" {
-		return nil, errors.New("upstream returned no text content")
+	reasoning := joinThinking(up.Content)
+	calls := joinToolUse(up.Content)
+	// a reasoning model can spend the whole budget thinking, and a tool turn has no text at all:
+	// text, thinking and tool calls are each a valid reply, only a truly empty one is an error
+	if content == "" && reasoning == "" && len(calls) == 0 {
+		return nil, errors.New("upstream returned no content")
 	}
 	return &ChatResponse{
 		ID:    up.ID,
 		Model: up.Model,
-		Choices: []ChatChoice{
-			{Index: 0, Message: Message{Role: "assistant", Content: content}, FinishReason: up.StopReason},
-		},
+		Choices: []ChatChoice{{
+			Index: 0,
+			Message: Message{
+				Role:               "assistant",
+				Content:            content,
+				ToolCalls:          calls,
+				ReasoningContent:   reasoning,
+				ReasoningSignature: joinSignature(up.Content),
+			},
+			FinishReason: openAIFinishReason(up.StopReason),
+		}},
 		Usage: Usage{
 			PromptTokens:     up.Usage.InputTokens,
 			CompletionTokens: up.Usage.OutputTokens,
@@ -327,20 +400,191 @@ func (c *AnthropicChatClient) Chat(ctx context.Context, model string, messages [
 	}, nil
 }
 
-func anthropicMessages(messages []Message) (system string, msgs []map[string]any) {
-	out := make([]map[string]any, 0, len(messages))
-	var sb strings.Builder
+// anthropicToolMessages converts the internal (OpenAI-shaped) history into Anthropic messages: system
+// turns are hoisted to the top-level `system`, tool results become `tool_result` blocks, and
+// consecutive same-role turns are merged because Anthropic wants strictly alternating roles.
+func anthropicToolMessages(messages []Message) (string, []map[string]any) {
+	type run struct {
+		role   string
+		blocks []map[string]any
+	}
+	var sys []string
+	runs := make([]run, 0, len(messages))
+	add := func(role string, blocks []map[string]any) {
+		if len(blocks) == 0 {
+			return
+		}
+		if n := len(runs); n > 0 && runs[n-1].role == role {
+			runs[n-1].blocks = append(runs[n-1].blocks, blocks...)
+			return
+		}
+		runs = append(runs, run{role: role, blocks: blocks})
+	}
 	for _, m := range messages {
-		if m.Role == "system" {
-			if sb.Len() > 0 {
-				sb.WriteString("\n\n")
+		switch m.Role {
+		case "system":
+			if m.Content != "" {
+				sys = append(sys, m.Content)
 			}
-			sb.WriteString(m.Content)
+		case "assistant":
+			var blocks []map[string]any
+			// a thinking block needs its signature to be accepted back; without one the provider never
+			// issued it, so it is dropped rather than forged
+			if m.ReasoningContent != "" && m.ReasoningSignature != "" {
+				blocks = append(blocks, map[string]any{
+					"type": "thinking", "thinking": m.ReasoningContent, "signature": m.ReasoningSignature,
+				})
+			}
+			if m.Content != "" {
+				blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
+			}
+			for _, tc := range m.ToolCalls {
+				input := strings.TrimSpace(tc.Function.Arguments)
+				if input == "" || input == "null" {
+					input = "{}"
+				}
+				blocks = append(blocks, map[string]any{
+					"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": json.RawMessage(input),
+				})
+			}
+			add("assistant", blocks)
+		case "tool":
+			add("user", []map[string]any{{
+				"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Content,
+			}})
+		default: // user
+			if m.Content != "" {
+				add("user", []map[string]any{{"type": "text", "text": m.Content}})
+			}
+		}
+	}
+	// Anthropic requires every tool_result to sit at the head of its user turn.
+	for i := range runs {
+		if runs[i].role != "user" {
 			continue
 		}
-		out = append(out, map[string]any{"role": m.Role, "content": m.Content})
+		first := make([]map[string]any, 0, len(runs[i].blocks))
+		for _, b := range runs[i].blocks {
+			if b["type"] == "tool_result" {
+				first = append(first, b)
+			}
+		}
+		for _, b := range runs[i].blocks {
+			if b["type"] != "tool_result" {
+				first = append(first, b)
+			}
+		}
+		runs[i].blocks = first
 	}
-	return sb.String(), out
+	msgs := make([]map[string]any, 0, len(runs))
+	for _, r := range runs {
+		msgs = append(msgs, map[string]any{"role": r.role, "content": r.blocks})
+	}
+	return strings.Join(sys, "\n\n"), msgs
+}
+
+// anthropicTools remaps OpenAI function schemas to Anthropic tool definitions.
+func anthropicTools(raw json.RawMessage) []map[string]any {
+	var defs []struct {
+		Type     string `json:"type"`
+		Function struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			Parameters  json.RawMessage `json:"parameters"`
+		} `json:"function"`
+	}
+	if err := json.Unmarshal(raw, &defs); err != nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(defs))
+	for _, d := range defs {
+		if d.Function.Name == "" {
+			continue
+		}
+		schema := strings.TrimSpace(string(d.Function.Parameters))
+		if schema == "" || schema == "null" {
+			schema = `{"type":"object","properties":{}}`
+		}
+		tool := map[string]any{"name": d.Function.Name, "input_schema": json.RawMessage(schema)}
+		if d.Function.Description != "" {
+			tool["description"] = d.Function.Description
+		}
+		out = append(out, tool)
+	}
+	return out
+}
+
+// anthropicToolChoice maps OpenAI tool_choice (`auto` / `required` / `none` / a named function) back
+// to the Anthropic shape.
+func anthropicToolChoice(raw json.RawMessage) map[string]any {
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		switch s {
+		case "auto":
+			return map[string]any{"type": "auto"}
+		case "required", "any":
+			return map[string]any{"type": "any"}
+		case "none":
+			return map[string]any{"type": "none"}
+		}
+		return nil
+	}
+	var obj struct {
+		Type     string `json:"type"`
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil || obj.Function.Name == "" {
+		return nil
+	}
+	return map[string]any{"type": "tool", "name": obj.Function.Name}
+}
+
+// openAIFinishReason maps Anthropic stop_reason onto the finish_reason clients expect.
+func openAIFinishReason(stop string) string {
+	switch stop {
+	case "", "end_turn", "stop_sequence", "pause_turn":
+		return "stop"
+	case "max_tokens":
+		return "length"
+	case "tool_use":
+		return "tool_calls"
+	case "refusal":
+		return "content_filter"
+	default:
+		return stop
+	}
+}
+
+// joinToolUse pulls tool_use blocks out as tool calls whose arguments stay JSON text.
+func joinToolUse(blocks []ContentBlock) []ToolCall {
+	var out []ToolCall
+	for _, b := range blocks {
+		if b.Type != "tool_use" {
+			continue
+		}
+		args := strings.TrimSpace(string(b.Input))
+		if args == "" || args == "null" {
+			args = "{}"
+		}
+		out = append(out, ToolCall{
+			ID:       b.ID,
+			Type:     "function",
+			Function: ToolCallFunction{Name: b.Name, Arguments: args},
+		})
+	}
+	return out
+}
+
+// joinSignature returns the signature of the first signed thinking block, the one to echo back.
+func joinSignature(blocks []ContentBlock) string {
+	for _, b := range blocks {
+		if b.Type == "thinking" && b.Signature != "" {
+			return b.Signature
+		}
+	}
+	return ""
 }
 
 func joinText(blocks []ContentBlock) string {
@@ -348,6 +592,17 @@ func joinText(blocks []ContentBlock) string {
 	for _, b := range blocks {
 		if b.Type == "text" || b.Type == "textarea" {
 			sb.WriteString(b.Text)
+		}
+	}
+	return sb.String()
+}
+
+// joinThinking collects thinking blocks (extended thinking) separately from the visible text.
+func joinThinking(blocks []ContentBlock) string {
+	var sb strings.Builder
+	for _, b := range blocks {
+		if b.Type == "thinking" {
+			sb.WriteString(b.Thinking)
 		}
 	}
 	return sb.String()
