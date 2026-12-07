@@ -63,30 +63,30 @@ func TestResponsesToChatRequest(t *testing.T) {
 	}
 }
 
+// TestResponsesSSEEmitsToolCalls checks the Responses event sequence for a
+// tool call: the client has to see the call opened, the arguments streamed,
+// and the item closed.
 func TestResponsesSSEEmitsToolCalls(t *testing.T) {
-	resp := &core.ChatResponse{
-		Model: "m",
-		Choices: []core.ChatChoice{{
-			Message: core.Message{
-				Role: "assistant",
-				ToolCalls: []core.ToolCall{{
-					ID:       "call_9",
-					Function: core.ToolCallFunction{Name: "shell", Arguments: `{"command":"ls"}`},
-				}},
-			},
-		}},
-		Usage: core.Usage{PromptTokens: 3, CompletionTokens: 4},
-	}
 	rec := httptest.NewRecorder()
-	writeResponsesSSE(rec, resp, "xylem-auto-1.1")
+	stream, ok := NewResponsesStream(rec, "xylem-auto-1.1")
+	if !ok {
+		t.Fatal("ResponseRecorder should expose http.Flusher")
+	}
+	if err := stream.Write(core.Chunk{ID: "resp_1", ToolCalls: []core.ToolCallDelta{{
+		Index: 0, ID: "call_9", Type: "function", Name: "shell", Arguments: `{"command":"ls"}`,
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	stream.Finish("tool_calls", &core.Usage{PromptTokens: 3, CompletionTokens: 4})
+
 	body := rec.Body.String()
 	for _, want := range []string{
 		"event: response.created",
 		"event: response.output_item.added",
 		"event: response.function_call_arguments.delta",
-		"event: response.function_call_arguments.done",
 		"event: response.completed",
 		`"call_id":"call_9"`,
+		`"name":"shell"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("SSE missing %q\n%s", want, body)

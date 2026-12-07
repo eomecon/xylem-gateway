@@ -23,6 +23,10 @@ type AnthropicIncomingRequest struct {
 	Messages    []AnthropicIncomingMessage `json:"messages"`
 	Tools       []AnthropicTool            `json:"tools"`
 	ToolChoice  json.RawMessage            `json:"tool_choice"`
+	// Stream asks for an SSE stream. Claude Code always sends it; the gateway
+	// used to ignore it and answer with one body, which the client accepted
+	// but without the point of streaming.
+	Stream bool `json:"stream"`
 }
 
 // AnthropicTool is one entry of the Anthropic `tools` array. Server-side tool types (web_search and
@@ -106,6 +110,7 @@ func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 		Temperature: req.Temperature,
 		Tools:       tools,
 		ToolChoice:  anthropicToolChoice(req.ToolChoice),
+		Stream:      req.Stream,
 	}, nil
 }
 
@@ -351,6 +356,13 @@ func anthropicStopReason(finishReason string) string {
 	default:
 		return finishReason
 	}
+}
+
+// AnthropicStopReason maps an OpenAI finish_reason to the Anthropic
+// stop_reason. Exported for the streaming path, which has to name the stop
+// reason in the message_delta event.
+func AnthropicStopReason(finishReason string) string {
+	return anthropicStopReason(finishReason)
 }
 
 // AnthropicUnauthorized returns an Anthropic-style 401 response body.

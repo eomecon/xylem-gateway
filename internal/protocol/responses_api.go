@@ -4,9 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/sse"
 	"io"
 	"net/http"
 	"strings"
@@ -257,65 +257,6 @@ func buildResponseObject(resp *core.ChatResponse, model string, status string) m
 	}
 }
 
-// writeResponsesSSE turns a one-shot core.Chat result into Responses streaming events for Codex to consume.
-func writeResponsesSSE(w http.ResponseWriter, resp *core.ChatResponse, model string) {
-	stream, ok := sse.New(w)
-	if !ok {
-		return
-	}
-
-	seq := 0
-	send := func(event string, payload map[string]any) {
-		payload["type"] = event
-		payload["sequence_number"] = seq
-		seq++
-		stream.SendEvent(event, payload)
-	}
-
-	created := buildResponseObject(resp, model, "in_progress")
-	created["output"] = []any{}
-	send("response.created", map[string]any{"response": created})
-	send("response.in_progress", map[string]any{"response": created})
-
-	final := buildResponseObject(resp, model, "completed")
-	outputs, _ := final["output"].([]map[string]any)
-	for i, item := range outputs {
-		send("response.output_item.added", map[string]any{"output_index": i, "item": item})
-		switch item["type"] {
-		case "message":
-			content := item["content"].([]map[string]any)
-			part := content[0]
-			send("response.content_part.added", map[string]any{
-				"item_id": item["id"], "output_index": i, "content_index": 0, "part": part,
-			})
-			text, _ := part["text"].(string)
-			for _, chunk := range chunkString(text, 600) {
-				send("response.output_text.delta", map[string]any{
-					"item_id": item["id"], "output_index": i, "content_index": 0, "delta": chunk,
-				})
-			}
-			send("response.output_text.done", map[string]any{
-				"item_id": item["id"], "output_index": i, "content_index": 0, "text": text,
-			})
-			send("response.content_part.done", map[string]any{
-				"item_id": item["id"], "output_index": i, "content_index": 0, "part": part,
-			})
-		case "function_call":
-			args, _ := item["arguments"].(string)
-			for _, chunk := range chunkString(args, 600) {
-				send("response.function_call_arguments.delta", map[string]any{
-					"item_id": item["id"], "output_index": i, "delta": chunk,
-				})
-			}
-			send("response.function_call_arguments.done", map[string]any{
-				"item_id": item["id"], "output_index": i, "arguments": args,
-			})
-		}
-		send("response.output_item.done", map[string]any{"output_index": i, "item": item})
-	}
-	send("response.completed", map[string]any{"response": final})
-}
-
 func chunkString(s string, n int) []string {
 	if s == "" {
 		return nil
@@ -358,6 +299,11 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 	client, _ := core.DetectClient(r)
 	chatReq.Client = client
 
+	if req.Stream {
+		handleResponsesStream(w, chatReq, req.Model)
+		return
+	}
+
 	start := time.Now()
 	resp, err := core.HandleChatInner(chatReq)
 	core.RecordRequest(chatReq, resp, err, time.Since(start))
@@ -368,11 +314,82 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 		w.Write(b)
 		return
 	}
-	if req.Stream {
-		writeResponsesSSE(w, resp, req.Model)
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
 	b, _ := json.Marshal(buildResponseObject(resp, req.Model, "completed"))
 	w.Write(b)
+}
+
+// handleResponsesStream answers a streaming Responses request.
+//
+// The upstream is asked for SSE and every chunk becomes the matching
+// Responses event. An upstream that cannot stream is fetched in one shot and
+// the answer is replayed as events, so Codex always gets a well-formed
+// stream.
+func handleResponsesStream(w http.ResponseWriter, chatReq *core.ChatRequest, model string) {
+	stream, ok := NewResponsesStream(w, model)
+	if !ok {
+		resp, err := core.HandleChatInner(chatReq)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(core.ErrStatus(err))
+			b, _ := json.Marshal(core.ErrorBody("gateway_error", err.Error()))
+			w.Write(b)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		b, _ := json.Marshal(buildResponseObject(resp, model, "completed"))
+		w.Write(b)
+		return
+	}
+
+	start := time.Now()
+	res, err := core.StreamChat(chatReq, func(c core.Chunk) error {
+		return stream.Write(c)
+	})
+	if err != nil {
+		if errors.Is(err, core.ErrNotStreamable) {
+			resp, herr := core.HandleChatInner(chatReq)
+			if herr != nil {
+				stream.Finish("failed", nil)
+				core.RecordStreamRequest(chatReq, nil, herr, time.Since(start))
+				return
+			}
+			usage := resp.Usage
+			for _, ch := range resp.Choices {
+				if err := stream.Write(core.Chunk{Content: ch.Message.Content}); err != nil {
+					return
+				}
+			}
+			stream.Finish(respFinishReason(resp), &usage)
+			core.RecordStreamRequest(chatReq, &core.StreamResult{
+				Model: resp.Model,
+				Usage: &usage,
+			}, nil, time.Since(start))
+			return
+		}
+		stream.Finish("failed", nil)
+		core.RecordStreamRequest(chatReq, res, err, time.Since(start))
+		return
+	}
+	core.RecordStreamRequest(chatReq, res, nil, time.Since(start))
+	stream.Finish(resFinishReason(res), res.Usage)
+}
+
+// resFinishReason reports the finish reason of a streamed answer.
+func resFinishReason(res *core.StreamResult) string {
+	if res == nil || res.FinishReason == "" {
+		return "completed"
+	}
+	return res.FinishReason
+}
+
+// respFinishReason reports the finish reason of a completed answer.
+func respFinishReason(resp *core.ChatResponse) string {
+	if resp == nil || len(resp.Choices) == 0 {
+		return "completed"
+	}
+	if fr := resp.Choices[0].FinishReason; fr != "" {
+		return fr
+	}
+	return "completed"
 }

@@ -48,8 +48,10 @@
   `tool_calls` 变 `tool_use` 分块、`role=tool` 变 `tool_result` 分块并与相邻 user 轮合并（tool_result 置于该轮首位），
   上游 `stop_reason` 归一为 `stop/length/tool_calls/content_filter`；带签名的 `thinking` 分块原样回传
 - 响应转回 `content[]` 分块与 `usage.input_tokens / output_tokens`
-- 流式：`/v1/messages` 目前整包返回（不解析客户端传来的 `stream`），Claude Code 接受这种非 SSE 响应，
-  工具调用照常往返；真正的 SSE（`message_start` → `content_block_delta` → `message_stop`）尚未实现
+- 流式：`/v1/messages` 解析客户端传来的 `stream`，按 Anthropic 的事件序列返回
+  （`message_start` → `content_block_start` → `content_block_delta` → `content_block_stop`
+  → `message_delta` → `message_stop`）。工具调用走 `content_block_start`(type=tool_use)
+  → `input_json_delta` → `content_block_stop`
 
 **OpenAI Responses**
 
@@ -63,9 +65,27 @@
 
 ## 流式
 
-`POST /v1/chat/completions` 接受 `"stream": true`：网关仍以非流式方式调用上游，再把完整结果
-包装成 OpenAI SSE（`chat.completion.chunk` + `finish_reason` + `data: [DONE]`）返回，
-满足 opencode 等只接受流式响应的客户端。工具调用会放在 `delta.tool_calls` 中一次性下发。
+三个入口都支持 `stream: true`，且是**真流式**：网关向上游请求 SSE，逐块解析后按客户端协议
+重新组帧并立即 flush。首字延迟因此等于上游的第一块到达时间，而不是完整回答的时间。
+
+上游侧有两种方言，都先解析成协议无关的 `core.Chunk`（`internal/core/stream.go`）：
+
+- OpenAI 兼容上游：`data: {chunk}` 帧，以 `data: [DONE]` 结束
+- Anthropic 上游：具名事件（`event: content_block_delta` 等）
+
+客户端侧三种帧格式在 `internal/protocol/stream.go`：`ChatStream`（`chat.completion.chunk` +
+`data: [DONE]`）、`AnthropicStream`（上面的 Anthropic 事件序列）、`ResponsesStream`
+（Responses 事件序列）。
+
+**工具调用的参数是分片到达的**：上游把 arguments 拆成若干 JSON 文本片段，客户端按
+`index` 拼接。网关原样透传，不提前解析。
+
+**回落**：上游不支持流式（`api_type` 对应的客户端没有实现 `core.StreamClient`，或上游对
+`stream:true` 返回了普通 JSON 体），网关退回一次性调用，再把结果当作分片回放——客户端拿到的
+仍是合法流式响应，只是首字延迟回到完整回答的时间。
+
+**失败边界**：第一块送达之后不再切换 provider 重试——客户端已经看到了部分内容，重放会导致
+文本重复。第一块之前失败则照常按 provider 顺序 failover。
 
 ## 鉴权现状
 

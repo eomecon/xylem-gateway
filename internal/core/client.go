@@ -323,6 +323,23 @@ func NewProviderClient(apiType, baseURL string, timeoutMs int) ProviderClient {
 	return NewOpenAIChatClient(baseURL, timeoutMs)
 }
 
+// Stream calls the upstream with stream=true and parses the SSE it answers
+// with. It is the streaming extension of ProviderClient: the caller checks
+// for it with a type assertion and falls back to Chat when it is absent.
+func (c *OpenAIChatClient) Stream(ctx context.Context, req *ChatRequest, apiKey string, fn func(Chunk) error) error {
+	err := streamOpenAI(ctx, c, req, req.Model, apiKey, fn)
+	if errors.Is(err, errStreamDone) {
+		return nil
+	}
+	return err
+}
+
+// Stream calls the upstream with stream=true and parses the Anthropic event
+// stream it answers with.
+func (c *AnthropicChatClient) Stream(ctx context.Context, req *ChatRequest, apiKey string, fn func(Chunk) error) error {
+	return streamAnthropic(ctx, c, req, apiKey, fn)
+}
+
 type AnthropicResponseUpstream struct {
 	ID         string         `json:"id"`
 	Model      string         `json:"model"`

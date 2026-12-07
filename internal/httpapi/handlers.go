@@ -55,13 +55,13 @@ func ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	req.Source = "openai"
 	req.Client = client
 	req.Headers = core.ExtractAuthHeaders(r)
+	if req.Stream {
+		StreamChatCompletions(w, req)
+		return
+	}
 	resp, err := core.HandleChat(req)
 	if err != nil {
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-		return
-	}
-	if req.Stream {
-		WriteChatSSE(w, resp)
 		return
 	}
 	writeJSON(w, 200, resp)
@@ -90,6 +90,10 @@ func Messages(w http.ResponseWriter, r *http.Request) {
 	chat.Source = "anthropic"
 	chat.Client = client
 	chat.Headers = core.ExtractAuthHeaders(r)
+	if req.Stream {
+		StreamMessages(w, chat, req.Model)
+		return
+	}
 	resp, err := core.HandleChat(chat)
 	if err != nil {
 		writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))

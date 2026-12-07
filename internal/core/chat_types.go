@@ -99,7 +99,7 @@ type ChatRequest struct {
 	Client      string            `json:"-"` // client type (Claude Code / Codex CLI / curl ...), detected from the User-Agent
 	Tools       json.RawMessage   `json:"tools,omitempty"`
 	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
-	Stream      bool              `json:"stream,omitempty"` // client wants SSE; upstream is still called non-streaming
+	Stream      bool              `json:"stream,omitempty"` // client wants SSE; the gateway asks the upstream for a stream and relays it
 	// Intent is the classified task type (chat/code/reasoning/long). Set once by Select before
 	// routing; recorded in the request ledger and never accepted from the client.
 	Intent string `json:"-"`
