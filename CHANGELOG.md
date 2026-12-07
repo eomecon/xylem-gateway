@@ -5,7 +5,10 @@
   <a href="docs/en/CHANGELOG.md"><img alt="English" src="https://img.shields.io/badge/English-%E2%86%92-6e7781?style=flat-square"></a>
 </p>
 
-本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
+本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+版本号是四段式 `MAJOR.MINOR.PATCH.BUILD`：前三段遵循 [SemVer](https://semver.org/lang/zh-CN/)，
+第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
+[`docs/dev/release.md`](docs/dev/release.md)。
 
 ## [未发布]
 

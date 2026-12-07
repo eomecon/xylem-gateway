@@ -31,6 +31,35 @@ func TestCompareVersions(t *testing.T) {
 	}
 }
 
+// TestCompareVersionsFourPart pins the four-part version scheme: the release
+// versions are MAJOR.MINOR.PATCH.BUILD, so the comparison has to read a fourth
+// segment and treat a missing one as 0 (2.1.0 == 2.1.0.0).
+func TestCompareVersionsFourPart(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"2.1.1.0", "2.1.0.0", 1},
+		{"2.1.0.1", "2.1.0.0", 1},
+		{"2.1.0.0", "2.1.0.0", 0},
+		{"2.1.0.0", "2.1.0", 0},
+		{"2.1.0", "2.1.0.0", 0},
+		{"2.1.0.0", "2.1.1.0", -1},
+		{"2.1.0.10", "2.1.0.9", 1},
+		{"2.2.0.0", "2.1.9.9", 1},
+		{"3.0.0.0", "2.9.9.9", 1},
+	}
+	for _, c := range cases {
+		if got := compareVersions(c.a, c.b); got != c.want {
+			t.Fatalf("compare(%s,%s)=%d want %d", c.a, c.b, got, c.want)
+		}
+	}
+	// The build segment alone decides when the first three are equal.
+	if !newerVersion("2.1.1.0", "2.1.1.1") {
+		t.Fatal("2.1.1.1 should be newer than 2.1.1.0")
+	}
+}
+
 func TestExtractXylem(t *testing.T) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)

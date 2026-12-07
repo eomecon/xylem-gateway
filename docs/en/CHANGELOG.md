@@ -5,8 +5,10 @@
   <img alt="English" src="https://img.shields.io/badge/English-%E2%9C%93-2f81f7?style=flat-square">
 </p>
 
-All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-versions follow [SemVer](https://semver.org/).
+All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follow
+[SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
+their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
 ## [2.1.0] - 2026-12-07
 

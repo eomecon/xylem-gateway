@@ -1,4 +1,4 @@
-# vX.Y.Z — <一句话主题>
+# vX.Y.Z.W — <一句话主题>
 
 <!-- 用法：复制本文件为 dist 前的发布正文，或 gh release create --notes-file 引用。
      只写使用者关心的内容；内部折腾（重命名变量、调格式）不必出现在这里。 -->
@@ -28,14 +28,14 @@ xylem version
 ## 校验
 
 ```bash
-curl -fsSL https://github.com/eomecon/xylem-gateway/releases/download/vX.Y.Z/checksums.txt
+curl -fsSL https://github.com/eomecon/xylem-gateway/releases/download/vX.Y.Z.W/checksums.txt
 shasum -a 256 xylem_*.tar.gz
 ```
 
 ## 变更清单
 - <commit 摘要>
-- 详细条目见 [CHANGELOG.md 的 X.Y.Z 段](https://github.com/eomecon/xylem-gateway/blob/vX.Y.Z/CHANGELOG.md#锚点)
+- 详细条目见 [CHANGELOG.md 的 X.Y.Z.W 段](https://github.com/eomecon/xylem-gateway/blob/vX.Y.Z.W/CHANGELOG.md#锚点)
 
 <!-- CHANGELOG 链接：指向 tag（冻结），不要指 main。锚点由标题生成：小写、去标点（方括号/点）、
-     空格转连字符。例：`## [2.0.0] - 2026-12-07` → `#200---2026-12-07`；
+     空格转连字符。例：`## [2.1.1.0] - 2026-12-07` → `#2110---2026-12-07`；
      发布前用 `curl -sL <blob 页> | grep 'id="user-content-'` 核对。 -->

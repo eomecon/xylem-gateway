@@ -206,11 +206,19 @@ When touching agent integration, also verify:
 # 1) Update CHANGELOG.md and docs/en/CHANGELOG.md
 # 2) git commit
 # 3) Tag to trigger .github/workflows/release.yml
-git tag -a vX.Y.Z -m "vX.Y.Z: <theme>" && git push origin main && git push origin vX.Y.Z
-gh release edit vX.Y.Z --notes-file /tmp/notes.md     # six-section template
+git tag -a vX.Y.Z.W -m "vX.Y.Z.W: <theme>" && git push origin main && git push origin vX.Y.Z.W
+gh release edit vX.Y.Z.W --notes-file /tmp/notes.md     # six-section template
 ```
 
-SemVer. Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization: `.github/release.yml`.
+Versioning is **four-part** `MAJOR.MINOR.PATCH.BUILD` (e.g. `v2.1.1.0`), not plain SemVer:
+the first three segments follow SemVer, and the fourth is a build segment that absorbs
+changes which do not deserve their own release (dependency bumps, CI, docs, refactors).
+Decide top-down — MAJOR only for breaking changes, MINOR for new user-visible capability,
+PATCH for a fix that changes a result, BUILD only when the first three stay put. Never
+advance two segments in one release, and never release the same four numbers twice.
+
+Full rule with examples: `docs/dev/release.md`.
+Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization: `.github/release.yml`.
 
 ## Known pitfalls
 

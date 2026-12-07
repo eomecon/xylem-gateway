@@ -204,19 +204,24 @@ must not let the next save overwrite providers it could not parse — the broken
 Feature work and releases are separate commits: `feat(...)` never carries a CHANGELOG rewrite, a
 version bump, a tag, or a push (AGENTS.md). When the user explicitly says commit+push+release:
 
+**版本号是四段式 `MAJOR.MINOR.PATCH.BUILD`**（如 `v2.1.1.0`）：前三段按 SemVer，第四段是「构建段」，
+留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。自上而下判断：MAJOR 只给不兼容改动，
+MINOR 给新增的用户可见能力，PATCH 给改变结果的修复，前三段都不动才动 BUILD。**一次发布只进一段。**
+完整规则见 `docs/dev/release.md`。
+
 1. `feat(scope)!: …` for the work (CHANGELOG untouched), then promote `## [未发布]` /
-   `## [Unreleased]` to `## [X.Y.Z] - <date>` plus a one-line theme and commit
-   `chore(release): vX.Y.Z`. Removing a config field (e.g. `routing.preference`) is breaking →
+   `## [Unreleased]` to `## [X.Y.Z.W] - <date>` plus a one-line theme and commit
+   `chore(release): vX.Y.Z.W`. Removing a config field (e.g. `routing.preference`) is breaking →
    `!` in the feature commit and a MAJOR bump.
-2. `git tag -a vX.Y.Z -m "vX.Y.Z: <theme>"`, push branch, push tag.
+2. `git tag -a vX.Y.Z.W -m "vX.Y.Z.W: <theme>"`, push branch, push tag.
 3. `.github/workflows/release.yml` builds the six tarballs + `checksums.txt` and creates the
    GitHub release itself; poll `gh run list --workflow release.yml`, then replace the body:
-   `gh release edit vX.Y.Z --notes-file <file>` with the six-section template
+   `gh release edit vX.Y.Z.W --notes-file <file>` with the six-section template
    (`.github/RELEASE_NOTES_TEMPLATE.md`).
 4. Verify the artifact, not just the release page: in a scratch dir outside the repo
-   `gh release download vX.Y.Z -R eomecon/xylem-gateway --pattern 'checksums.txt' --pattern
+   `gh release download vX.Y.Z.W -R eomecon/xylem-gateway --pattern 'checksums.txt' --pattern
    'xylem_linux_amd64.tar.gz'` (without `-R` it fails: not a git repo), `sha256sum -c`, then run
-   `./xylem version`; `XYLEM_VERSION=vX.Y.Z XYLEM_INSTALL_DIR=<scratch>/inst bash scripts/install.sh`
+   `./xylem version`; `XYLEM_VERSION=vX.Y.Z.W XYLEM_INSTALL_DIR=<scratch>/inst bash scripts/install.sh`
    exercises the real install path.
 
 ## Shared primitives (use these, do not re-implement)
