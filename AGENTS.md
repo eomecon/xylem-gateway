@@ -217,6 +217,48 @@ SemVer. Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization:
 
 ## Commit conventions
 
-- Commit messages are written in Chinese: a one-line title plus bullets explaining what changed and why
-- Do not `git push` unless the user explicitly asks to release
-- Before committing, confirm no test run dirtied `config.json` (it contains keys)
+**Format**: `type(scope): 中文短句` — the title is Chinese, imperative, one line, no trailing period.
+Multi-line bodies are written to a file and committed with `git commit -F <file>`; never inline
+`-m "…"` with quotes or newlines.
+
+**Type** — choose what the diff actually does, not what sounds most important:
+
+| type | use when |
+|---|---|
+| `feat` | a new user-visible capability or endpoint exists after the commit |
+| `fix` | an input that previously produced the wrong result now produces the right one |
+| `refactor` | structure changes, behavior and tests unchanged |
+| `docs` / `ci` / `build` | documentation only / `.github/` workflows / Makefile, deps, toolchain |
+| `chore` | everything else (release bookkeeping, version bumps, cleanups with no behavior) |
+
+Add `!` after the type (or a `BREAKING CHANGE:` footer) **only** when an existing contract breaks —
+config field removed/renamed, CLI flag changed, wire format changed. A new optional field is not a break.
+
+**Scope** — one lowercase word for the touched area, reuse the existing vocabulary rather than invent:
+`ui` `routing` `router` `protocol` `budget` `window` `guard` `cache` `cli` `tui` `agents` `install`
+`i18n` `config` `docs` `build`. Omit the scope instead of inventing a vague one.
+
+**Body** — blank line after the title, then:
+
+1. One or two sentences on **why**: the failure, limitation, or motive that the diff does not show.
+   Skip it when the title already says everything.
+2. One `- ` bullet per independent change, each saying what changed and its effect.
+3. Quantitative claims carry their evidence: measured numbers, sample counts, thresholds.
+
+Do not restate the diff, list touched files, or write a changelog paragraph — `git show --stat` has
+the files, and CHANGELOG.md has the release prose.
+
+**Split rule** — one commit per reason-to-revert. Two unrelated concerns never share a commit; a doc
+line that describes the same change may ride along. If a message needs "and also", split it.
+
+**Gates before `git commit`**:
+
+- `make check` passes (routes `--check`, `go build`, `go vet`, `go test`) — or the body states what
+  was not run and why
+- no `config.json` and no vendor key is staged; `git status` shows only the intended paths
+- regenerated files (`xgo_autogen.go`, `app/*.yap`) are consistent with their sources — run
+  `make autogen` / `make gen` first, never commit a stale generated file
+- no debug leftovers (`fmt.Println`, `/tmp` paths, commented-out blocks)
+
+**Never** in a feature commit: `git push`, a version bump, a tag, or a CHANGELOG rewrite. Pushing and
+releasing are separate, explicit instructions from the user.
