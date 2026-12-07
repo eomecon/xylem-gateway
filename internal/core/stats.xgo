@@ -35,7 +35,19 @@ type StatsSnapshot struct {
 	ByClient   map[string]int64 `json:"by_client"`
 	ByProvider map[string]int64 `json:"by_provider"`
 	ByModel    map[string]int64 `json:"by_model"`
-	Recent     []RequestLog     `json:"recent"`
+	// Health carries the live per-model error rate and latency estimate that auto selection uses to
+	// order candidates. Empty until the first requests land.
+	Health map[string]HealthView `json:"health"`
+	Recent []RequestLog          `json:"recent"`
+}
+
+// HealthView is the console-facing shape of one model's live health.
+type HealthView struct {
+	Requests  int64   `json:"requests"`
+	Errors    int64   `json:"errors"`
+	ErrorRate float64 `json:"error_rate"`
+	LatencyMs int64   `json:"latency_ms"`
+	Healthy   bool    `json:"healthy"`
 }
 
 const (
@@ -282,6 +294,21 @@ func GetStats() StatsSnapshot {
 	}
 	recent := make([]RequestLog, len(statsRecent))
 	copy(recent, statsRecent)
+	var health map[string]HealthView
+	if reg := registry; reg != nil {
+		raw := reg.getHealthStats()
+		health = make(map[string]HealthView, len(raw))
+		for k, v := range raw {
+			healthy := v.RequestCount < healthMinSamples || v.ErrorRate <= healthMaxErrorRate
+			health[k] = HealthView{
+				Requests:  v.RequestCount,
+				Errors:    v.ErrorCount,
+				ErrorRate: v.ErrorRate,
+				LatencyMs: v.LatencyMs,
+				Healthy:   healthy,
+			}
+		}
+	}
 	return StatsSnapshot{
 		Total:      statsTotal,
 		OK:         statsOK,
@@ -290,6 +317,7 @@ func GetStats() StatsSnapshot {
 		ByClient:   cp(statsClient),
 		ByProvider: cp(statsProv),
 		ByModel:    cp(statsModel),
+		Health:     health,
 		Recent:     recent,
 	}
 }

@@ -511,6 +511,11 @@
           <div class="chip-row" id="statModels"><span class="muted">暂无请求</span></div>
         </div>
         <div class="card">
+          <div class="card-title">模型健康度</div>
+          <div class="card-desc">进程内实时统计：每个模型的请求数、错误率与延迟估计。错误率超过 15% 的模型会在候选排序中排到同厂商健康模型之后（不会被剔除）。延迟只影响排序参考，不参与健康判定。</div>
+          <div id="statHealth"><span class="muted">暂无数据</span></div>
+        </div>
+        <div class="card">
           <div class="card-title">最近请求</div>
           <div class="card-desc">每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。</div>
           <div id="statRecent"><div class="loading">加载中…</div></div>
@@ -776,6 +781,14 @@ const EN = {
   "根据请求的 User-Agent 识别的客户端类型。": "Client type detected from the request User-Agent.",
   "按模型分布": "By model",
   "网关实际选用的厂商/模型计数（含失败请求）。": "Counts of the provider/model actually used, including failures.",
+  "模型健康度": "Model health",
+  "进程内实时统计：每个模型的请求数、错误率与延迟估计。错误率超过 15% 的模型会在候选排序中排到同厂商健康模型之后（不会被剔除）。延迟只影响排序参考，不参与健康判定。": "In-process live metrics per model: request count, error rate and a latency estimate. Models above a 15% error rate are moved behind healthy models of the same provider during ranking; they are never dropped. Latency only informs ordering and never decides health.",
+  "健康": "healthy",
+  "降级": "degraded",
+  "暂无数据": "No data yet",
+  "厂商 / 模型": "Provider / Model",
+  "错误率": "Err rate",
+  "延迟估计": "Latency est.",
   "最近请求": "Recent requests",
   "每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。": "Each row is one request that reached the gateway: the model the client asked for, the provider/model actually used, the outcome and latency. Refreshes every 3 seconds.",
   "暂无请求": "No requests yet",
@@ -1629,6 +1642,43 @@ function renderAgentView() {
 /* ---------- request stats ---------- */
 const STAT_BADGE = { ok: ["ok", "成功"], error: ["err", "失败"], rejected: ["rej", "拒绝"] };
 
+// Health rows come from the gateway's in-process counters (not the ledger), so they cover only the
+// current process lifetime. Degraded rows sort first so a problem is visible without scrolling.
+function renderHealth(h) {
+  const keys = Object.keys(h || {});
+  if (!keys.length) {
+    $("statHealth").innerHTML = '<span class="muted">暂无数据</span>';
+    return;
+  }
+  keys.sort((a, b) => {
+    const ha = h[a].healthy ? 1 : 0, hb = h[b].healthy ? 1 : 0;
+    if (ha !== hb) return ha - hb;
+    return (h[b].requests || 0) - (h[a].requests || 0);
+  });
+  $("statHealth").innerHTML = `
+    <table class="stat-table">
+      <thead><tr>
+        <th>厂商 / 模型</th><th class="num" style="width:80px;">请求</th>
+        <th class="num" style="width:90px;">错误率</th><th class="num" style="width:100px;">延迟估计</th>
+        <th style="width:90px;">状态</th>
+      </tr></thead>
+      <tbody>${keys.map(k => {
+        const v = h[k] || {};
+        const rate = Math.round((v.error_rate || 0) * 100);
+        const badge = v.healthy
+          ? '<span class="badge ok">健康</span>'
+          : '<span class="badge err">降级</span>';
+        return `<tr>
+          <td class="mono" style="white-space:nowrap;">${escapeHtml(k)}</td>
+          <td class="num">${v.requests || 0}</td>
+          <td class="num">${rate}%</td>
+          <td class="num">${v.latency_ms ? v.latency_ms + " ms" : "–"}</td>
+          <td>${badge}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+}
+
 async function loadStats() {
   try {
     const s = await api("/api/stats");
@@ -1662,6 +1712,8 @@ function renderStats(s) {
   $("statModels").innerHTML = modelKeys.length
     ? modelKeys.map(k => `<span class="chip mono">${escapeHtml(k)} <b>${byModel[k]}</b></span>`).join("")
     : '<span class="muted">暂无请求</span>';
+
+  renderHealth(s.health || {});
 
   if (!recent.length) {
     $("statRecent").innerHTML = '<div class="empty-state"><div class="icon">◇</div>还没有请求。把 Agent 指向网关后随便发一条消息，这里就会出现记录。</div>';

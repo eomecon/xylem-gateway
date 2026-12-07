@@ -8,6 +8,18 @@
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Live model health (restored from 0.6.0): the gateway tracks per `provider/model` the request count,
+  error count and latency estimate inside the process. A model with at least 5 samples and an error
+  rate above 15% is moved behind its healthy siblings **of the same provider** when candidates are
+  ranked — reordered only, never dropped, so a full outage still surfaces the upstream error instead
+  of a misleading "no available models". Latency never decides health. The console's request-stats
+  page gains a “Model health” table and `GET /api/stats` gains a `health` field
+  (`requests` / `errors` / `error_rate` / `latency_ms` / `healthy`). Counters live in the process and
+  reset on restart.
+
 ## [1.0.0] - 2026-12-07
 
 1.0 draws a single line: **nothing is lost at the protocol bridge any more**. Both the Anthropic

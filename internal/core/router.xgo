@@ -122,7 +122,46 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 			})
 		}
 	}
-	return candidates
+	// Health-aware ordering: within each provider, move models with a bad live error rate behind the
+	// healthy ones. Stable per provider so provider priority still wins, and nothing is ever dropped
+	// — a full outage must reach the upstream error, not a misleading "no available models".
+	return r.preferHealthy(candidates)
+}
+
+// preferHealthy stably sorts candidates so unhealthy entries move behind healthy ones of the SAME
+// provider, preserving the provider order the caller established.
+func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
+	if len(cands) < 2 {
+		return cands
+	}
+	out := make([]RouteDecision, 0, len(cands))
+	seenProviders := []string{}
+	byProvider := map[string][]RouteDecision{}
+	for _, c := range cands {
+		if _, ok := byProvider[c.Provider]; !ok {
+			seenProviders = append(seenProviders, c.Provider)
+		}
+		byProvider[c.Provider] = append(byProvider[c.Provider], c)
+	}
+	for _, name := range seenProviders {
+		group := byProvider[name]
+		if len(group) < 2 {
+			out = append(out, group...)
+			continue
+		}
+		healthy := make([]RouteDecision, 0, len(group))
+		degraded := make([]RouteDecision, 0, len(group))
+		for _, c := range group {
+			if r.isHealthy(c.Provider, c.Model) {
+				healthy = append(healthy, c)
+			} else {
+				degraded = append(degraded, c)
+			}
+		}
+		out = append(out, healthy...)
+		out = append(out, degraded...)
+	}
+	return out
 }
 
 // rankModels ranks usable models by smart-selection preference (dropping disabled and over-context models).

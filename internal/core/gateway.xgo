@@ -140,7 +140,9 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		accounts := r.accountOrder(p)
 		if len(accounts) == 0 {
 			// no accounts configured: do not pass the platform key, keep only inbound session headers (local mocks etc.)
+			attemptStart := time.Now()
 			resp, err := chatVia(client, cand.Model, req, "")
+			r.updateHealth(name, cand.Model, time.Since(attemptStart).Milliseconds(), err != nil)
 			if err == nil {
 				attachRoute(resp, cand)
 				return resp, nil
@@ -150,7 +152,9 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		}
 		// account-level failover: switch to the next account when one fails
 		for _, acc := range accounts {
+			attemptStart := time.Now()
 			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
+			r.updateHealth(name, cand.Model, time.Since(attemptStart).Milliseconds(), err != nil)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				attachRoute(resp, cand)
