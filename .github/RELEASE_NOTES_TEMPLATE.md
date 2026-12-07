@@ -33,4 +33,9 @@ shasum -a 256 xylem_*.tar.gz
 ```
 
 ## 变更清单
-- <commit 摘要，或指向 CHANGELOG.md 对应段落>
+- <commit 摘要>
+- 详细条目见 [CHANGELOG.md 的 X.Y.Z 段](https://github.com/eomecon/xylem-gateway/blob/vX.Y.Z/CHANGELOG.md#锚点)
+
+<!-- CHANGELOG 链接：指向 tag（冻结），不要指 main。锚点由标题生成：小写、去标点（方括号/点）、
+     空格转连字符。例：`## [2.0.0] - 2026-12-07` → `#200---2026-12-07`；
+     发布前用 `curl -sL <blob 页> | grep 'id="user-content-'` 核对。 -->

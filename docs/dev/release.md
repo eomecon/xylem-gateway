@@ -49,6 +49,19 @@ checksums.txt
 
 自动分类规则见 [`.github/release.yml`](../../.github/release.yml)。
 
+正文支持 Markdown，变更清单末行请链到冻结的 CHANGELOG，而不是 main：
+
+```markdown
+- 详细条目见 [CHANGELOG.md 的 2.0.0 段](https://github.com/eomecon/xylem-gateway/blob/v2.0.0/CHANGELOG.md#200---2026-12-07)
+```
+
+锚点由标题生成：小写、去标点（方括号、点）、空格转连字符。不确定时先核对：
+
+```bash
+curl -sL https://github.com/eomecon/xylem-gateway/blob/vX.Y.Z/CHANGELOG.md | grep 'id="user-content-'
+```
+
+
 ## 验证发布
 
 ```bash
