@@ -10,6 +10,49 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [2.2.0.0] - 2026-12-07
+
+Known tech debt cleared: the stats ledger no longer grows without bound, downloads are verified
+against the published checksums, the toolchain is pinned to the release that fixes the stdlib
+vulnerabilities, versioning is four-part, and the protocol/config regression net is in place.
+
+### Added
+- Versioning is now four-part `MAJOR.MINOR.PATCH.BUILD` (e.g. `v2.2.0.0`): the first three segments
+  follow SemVer, the fourth is a build segment for changes that do not deserve their own release
+  (dependency bumps, CI, docs). With three segments, a "bump a dependency + fix CI" commit had to
+  take a PATCH, squeezing out the fixes users actually feel. See `docs/dev/release.md`
+
+### Fixed
+- The `POST /v1/messages` response now carries the `type: "message"` and `role: "assistant"` fields
+  the Anthropic Messages shape requires. Claude Code tolerates their absence, strict Anthropic SDK
+  clients do not — the response is a valid Messages object now
+- `PUT /api/config` answers 400 on a malformed body (was 500), so a bad config from the console no
+  longer reads as "the server is broken"; the request body is capped at 16MB (it was a bare
+  `io.ReadAll`, so one client could exhaust the process memory)
+- The install scripts and `xylem upgrade` now verify the downloaded artifact: `scripts/install.sh`,
+  `scripts/install.ps1` and the self-updater all fetch the release's `checksums.txt` and compare
+  byte for byte, aborting on a mismatch. The self-updater replaces the running binary, and this
+  step did not exist at all before
+- `~/.xylem/stats.jsonl` rotates while the process runs: once the appended lines pass 5000 the file
+  is rewritten atomically with its tail, and startup reads only the tail instead of the whole file.
+  A long-running process no longer leaves an unbounded ledger
+
+### Changed
+- `go.mod` pins `toolchain go1.27.4`: the 12 standard library vulnerabilities govulncheck reports
+  (net/http, http2, crypto/tls, crypto/x509, mime/multipart) are fixed in that release. Machines on
+  an older toolchain download it automatically (`GOTOOLCHAIN=auto`)
+- CI gained a `govulncheck` step, so standard library vulnerabilities are no longer caught only when
+  someone remembers to run it
+
+### Tests
+- The regression net for protocols and config is filled in: `internal/httpapi` from 14% to 70%
+  coverage (all three protocol entrypoints, auth, model list shape, config CRUD),
+  `internal/protocol` 68% → 87% (Responses entrypoint, SSE event sequence, tool forwarding),
+  `internal/core` 78% → 87% (error code mapping, upstream model list, preserving a broken config),
+  `internal/i18n`, `internal/install`, `internal/web` from 0% to 80–91%
+- New Chinese/English message parity check: both catalogs must carry the same keys and the same
+  placeholders, and a missing one fails the build
+
 ## [2.1.0] - 2026-12-07
 
 The implementation is back on standard Go, the model list speaks the OpenAI/Anthropic shape, and the
