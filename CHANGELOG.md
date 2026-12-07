@@ -7,7 +7,9 @@
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [2.1.0] - 2026-12-07
+
+实现迁回标准 Go，模型清单改用 OpenAI/Anthropic 双形状，落盘与解码路径统一加固。
 
 ### 变更
 - 实现语言从 XGo 迁回标准 Go：36 个 `.xgo`（8,213 行）改名即可编译，只有 1 处无类型列表、1 个未用
@@ -17,6 +19,18 @@
   工具链，`make fmt` 改为 gofmt，CI 去掉「生成物存在」检查、加上 gofmt 门禁
 - 收益：改常量后不必再跑 autogen（此前漏跑会让 `go vet` 在测试里报 undefined）、调试行号不再被
   `//line` 指令改写、二进制小约 400KB；对最终用户没有接口变化
+- 内部去重：原子写（`internal/fsx`）、SSE 组帧（`internal/sse`）、User-Agent 识别表三处各写多份的
+  实现收口为单一来源；上游响应解码改为「整包读取 + 解析」，同负载比流式解码快约 4 倍
+
+### 修复
+- `GET /v1/models` 改为 OpenAI/Anthropic 双形状：`{"object":"list","data":[…],"has_more":false}`，
+  每项带 `id`、`display_name`、`type` 与 `context_length`（等于 `max_context`），并列出 `auto` 与
+  `xylem-auto-1.1` 两条别名，窗口取已启用模型里的最小值（任何选型都不会超）。修复 Hermes 这类按接口
+  探测上下文的客户端把 auto 当成默认 256K 的问题；OpenAI 与 Anthropic SDK 解析同一份清单
+- 上游成功响应解码加上 64MB 上限（此前无上限），超限返回明确错误；一个响应里夹带第二份 JSON 不再被
+  静默接受
+- 配置、agent 配置与 `xylem update` 的写入统一为「临时文件 + rename」：进程在写入中途被杀不再留下
+  半写文件，配置目录权限统一为 0700、文件 0600
 
 ## [2.0.0] - 2026-12-07
 

@@ -8,7 +8,10 @@
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-07
+
+The implementation is back on standard Go, the model list speaks the OpenAI/Anthropic shape, and the
+write/decode paths are hardened.
 
 ### Changed
 - The implementation language moved from XGo back to standard Go: 36 `.xgo` files (8,213 lines)
@@ -22,6 +25,21 @@ versions follow [SemVer](https://semver.org/).
 - Why it was worth it: no autogen after renaming a constant (a stale generated file used to make
   `go vet` report `undefined` in tests), debug line numbers are real again instead of `//line`
   rewrites, and the binary is ~400KB smaller. No user-facing interface change
+- Internal de-duplication: the atomic writer (`internal/fsx`), SSE framing (`internal/sse`) and the
+  User-Agent rule table each had several copies and now have one; upstream bodies are read whole and
+  then unmarshalled, which is ~4x faster than the streaming decoder on the same payload
+
+### Fixed
+- `GET /v1/models` now returns the OpenAI/Anthropic shape: `{"object":"list","data":[…],
+  "has_more":false}`, each entry carrying `id`, `display_name`, `type` and `context_length`
+  (equal to `max_context`), plus `auto` and `xylem-auto-1.1` alias entries whose window is the
+  smallest among enabled models (no routing decision can exceed it). This fixes clients such as
+  Hermes that probe the endpoint for the context window and used to show auto as their default
+  256K; OpenAI and Anthropic SDKs read the same list
+- Upstream success bodies are decoded with a 64MB cap (there was none), returning an explicit error
+  when exceeded; a second JSON document in the same response is no longer silently accepted
+- Config, agent config and `xylem update` writes are all "temp file + rename" now: a process killed
+  mid-write no longer leaves a half-written file, config directories are 0700 and files 0600
 
 ## [2.0.0] - 2026-12-07
 
