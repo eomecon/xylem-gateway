@@ -37,7 +37,7 @@
 ```
 app/                  yap 应用包（.yap 全部生成，勿手改）
 routes/routes.json    路由唯一清单
-scripts/gen_routes.py 路由生成器（--check 供 CI）
+tools/genroutes/      路由生成器（Go 标准库，--check 供 CI）
 internal/             各层实现（.xgo）
 public/               控制台源码 → 内嵌到 internal/web
 ```
@@ -51,7 +51,7 @@ yap 只注册**包目录下**的 `.yap`，子目录与软链都不生效，因�
 | 文件 | 生成者 | 触发时机 |
 |---|---|---|
 | `*/xgo_autogen.go` | `xgo build <pkg>` | 修改了该包的 `.xgo` / `.yap` |
-| `app/*.yap` | `python3 scripts/gen_routes.py` | 修改 `routes/routes.json` |
+| `app/*.yap` | `go run ./tools/genroutes` | 修改 `routes/routes.json` |
 | `app/serve_gen.xgo` | 同上 | 同上 |
 
 CI 校验生成物存在与路由清单一致；「改 `.xgo` 后重新生成」需要本地装有 XGo（见[开发](../dev/development.md)）。

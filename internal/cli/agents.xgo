@@ -20,7 +20,8 @@ type ApplyOptions struct {
 	GatewayURL string
 	APIKey     string
 	Model      string // empty or "auto" means smart selection
-	MaxContext int
+	MaxContext int    // 0 = leave the window to the gateway (auto selection)
+	MaxOutput  int    // 0 = keep the agent's own default
 	DryRun     bool
 }
 
@@ -37,8 +38,8 @@ type Agent struct {
 	Name     string
 	Desc     string
 	Detect   func() (version string, installed bool)
-	Latest   func() string                     // upstream latest version, "" when unknown
-	Install  func() (*exec.Cmd, string)        // command, or a hint when the platform has no CLI installer
+	Latest   func() string              // upstream latest version, "" when unknown
+	Install  func() (*exec.Cmd, string) // command, or a hint when the platform has no CLI installer
 	Current  func() (model, base string)
 	Apply    func(ApplyOptions) (*ApplyResult, error)
 	ConfigAt func() string
@@ -174,6 +175,9 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 	if opts.MaxContext > 0 {
 		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
+	} else if old, ok := env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]; ok {
+		delete(env, "CLAUDE_CODE_MAX_CONTEXT_TOKENS") // auto: the gateway decides, a pinned window would be stale
+		changes = append(changes, i18n.Tf("agents.window_removed", "env.CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(old)))
 	}
 	if old, ok := env["ANTHROPIC_API_KEY"].(string); ok && old == "" {
 		delete(env, "ANTHROPIC_API_KEY") // an empty key makes claude treat the session as logged out

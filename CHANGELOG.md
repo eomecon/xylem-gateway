@@ -9,6 +9,27 @@
 
 ## [Unreleased]
 
+### 变更
+- 模型表不再由仓库手工维护：`xylem models sync` 改为从 [models.dev](https://models.dev/api.json) 拉取，
+  每个模型取一条权威值（厂商条目优先，否则取多数中转站一致的值）后写入 `~/.xylem/models.json`；
+  新增模型只需同步一次，不改代码、不重新打包。`--from URL|路径` 仍可指定自建分发或固定快照，
+  无网且未同步时不写窗口参数
+- 控制台“添加模型”只需填模型名称：窗口、输出、图像能力与显示名由模型表按名称补全，
+  质量 / 成本 / 延迟收进“高级选项”；重复添加与空名称会被拒绝
+- 修复删除带 `/` 的模型（如 `coding-zhipu/glm-5.3`）报 `not_found`：删除接口改为
+  `DELETE /api/models?provider=&name=`，控制台按名称原样提交，不再把 `provider/name` 拼成一串再拆
+- 厂商列表固定按名称排序：`GET /api/config` 之前直接遍历内部 map，每次刷新顺序都不一样；
+  现在排序后再输出，控制台和落盘配置的顺序都稳定了
+- 路由生成器改用 Go 重写（`tools/genroutes`，仅标准库），仓库里不再有 Python 代码：
+  行为与用法不变（`make gen` / `--check`），CI 与本地都只依赖 Go 工具链
+- 生成器开始校验清单（`routes/routes.json`）：`file` 必须是 `app/` 内的裸文件名且以 `.yap` 结尾
+  （`../x.yap` 这类路径会被拒绝，不再写到应用目录外）、同名 `file` 与生成后重名 handler 类型
+  直接报错、`handler` 必须是导出的 Go 标识符；`--check` 也会先跑这层校验，问题在 CI 就暴露，
+  不必等到 `xgo build` 报在生成物里。查找仓库根改为认 `go.mod`，不再有 12 层上限
+- 修复全新安装（`~/.xylem/config.json` 还不存在）时控制台添加厂商必然失败：
+  兜底的空注册表没有绑定配置文件路径，写入时报 `rename .tmp: no such file or directory`；
+  现在空注册表带路径，首次添加即可落盘，缺文件也不再打印告警
+
 ### 弃用
 - **0.6.0 已弃用（2026-12-07）**：主线从 `v0.6.0` 硬回滚到 `v0.5.0`，0.6.0 的发布已标记为弃用，
   请勿安装或升级到该版本。此版本撤回的内容包括智能选型（`routing.preference: "intent"`）、

@@ -43,6 +43,27 @@ func TestMigrateLegacyConfig(t *testing.T) {
 	}
 }
 
+func TestConfigToFileSortsProviders(t *testing.T) {
+	reg := &ModelRegistry{Providers: map[string]*ProviderConfig{}}
+	for _, name := range []string{"zeta", "alpha", "mike", "bravo"} {
+		reg.Providers[name] = &ProviderConfig{Name: name, Models: []ModelConfig{{Name: name + "-model"}}}
+	}
+	// 连跑多次：map 遍历顺序随机，排序后每次都必须一致。
+	for i := 0; i < 5; i++ {
+		cf := configToFile(reg)
+		got := make([]string, len(cf.Providers))
+		for j, p := range cf.Providers {
+			got[j] = p.Name
+		}
+		want := []string{"alpha", "bravo", "mike", "zeta"}
+		for j := range want {
+			if got[j] != want[j] {
+				t.Fatalf("run %d: providers not sorted: got %v want %v", i, got, want)
+			}
+		}
+	}
+}
+
 func TestDefaultRegistryPathRespectsEnv(t *testing.T) {
 	t.Setenv("AI_GATEWAY_CONFIG", "/tmp/custom.json")
 	if got := DefaultRegistryPath(); got != "/tmp/custom.json" {

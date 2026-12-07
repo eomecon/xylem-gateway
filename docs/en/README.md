@@ -25,7 +25,9 @@ know one address and vendor keys never leave your machine.
 - **Single binary**: `xylem` is both gateway and CLI; static assets are embedded, no runtime dependencies
 - **Bilingual**: CLI, console and logs support Chinese / English, following the system locale by default
 
-Listens on `:10178` by default, console at `http://127.0.0.1:10178/ui/`.
+Listens on `:10178` by default, console at `http://127.0.0.1:10178/ui/`. Adding a model asks for the
+model name only — window, output, image support and the display name are filled in from the model table
+(quality/cost/latency routing weights sit under “Advanced”, and can be left alone).
 
 ## Quick start
 

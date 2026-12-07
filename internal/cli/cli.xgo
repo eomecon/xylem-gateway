@@ -10,6 +10,7 @@ import (
 
 	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem-gateway/internal/modelspec"
 )
 
 // Version is injected at build time via -ldflags "-X ...internal/cli.version=..."
@@ -112,7 +113,7 @@ func saveConfigLanguage(path, lang string) error {
 
 func RunSetup(args []string) int {
 	fs := flag.NewFlagSet("setup", flag.ExitOnError)
-	agent := fs.String("agent", "", "claude | codex")
+	agent := fs.String("agent", "", "claude | codex | opencode | omp")
 	modelName := fs.String("model", "auto", i18n.T("setup.flag_model"))
 	gatewayURL := fs.String("gateway", DefaultGatewayURL(), i18n.T("setup.flag_gateway"))
 	key := fs.String("key", "", i18n.T("setup.flag_key"))
@@ -141,7 +142,10 @@ func RunSetup(args []string) int {
 		fmt.Fprintln(os.Stderr, i18n.T("setup.models_hint"))
 		return 1
 	}
-	maxCtx := gw.MaxContext(models)
+	if _, err := modelspec.EnsureLocal(); err != nil {
+		fmt.Fprintf(os.Stderr, i18n.Tf("setup.table_warn")+"\n", err)
+	}
+	winCtx, winOut, winSrc := WindowFor(*modelName, models)
 	if *modelName != "auto" {
 		found := false
 		for _, m := range models {
@@ -153,9 +157,17 @@ func RunSetup(args []string) int {
 		if !found {
 			fmt.Fprintf(os.Stderr, i18n.T("setup.model_warn")+"\n", *modelName)
 		}
+		switch winSrc {
+		case "catalog":
+			fmt.Printf(i18n.Tf("setup.window_catalog"), winCtx, winOut)
+		case "table":
+			fmt.Printf(i18n.Tf("setup.window_table"), winCtx, winOut)
+		default:
+			fmt.Fprintln(os.Stderr, i18n.T("setup.window_unknown"))
+		}
 	}
 
-	opts := ApplyOptions{GatewayURL: *gatewayURL, APIKey: resolvedKey, Model: *modelName, MaxContext: maxCtx, DryRun: true}
+	opts := ApplyOptions{GatewayURL: *gatewayURL, APIKey: resolvedKey, Model: *modelName, MaxContext: winCtx, MaxOutput: winOut, DryRun: true}
 	exit := 0
 	for _, id := range strings.Split(*agent, ",") {
 		id = strings.TrimSpace(id)

@@ -28,6 +28,14 @@ The skill covers Mini Spec, Classfile (yap / cobra / gsh / spx), Domain Text Lit
 - `.yap` only parses and calls a handler; business logic lives in `.xgo`
 - Domain Text backtick tags are not LLGo `c"` / `py"`; this repo does not need `-llgo`
 
+## Repo skill: `skills/xylem-gateway-dev`
+
+`skills/xylem-gateway-dev/SKILL.md` is this repo's own agent skill: the build truth chain plus the
+failure modes that already shipped as bugs here (stale `xgo_autogen.go` passing `go build`, map-order
+shuffling in `/api/config`, `/` inside model names, a reused `data-*` attribute deleting a whole
+provider, an old `~/xylem` binary serving old JS). Install it like `xgo-dev`
+(`npx skills add eomecon/xylem-gateway`) or just read the file before you start.
+
 ## What this project is
 
 A local AI routing gateway. It exposes three entrypoints — OpenAI `POST /v1/chat/completions`,
@@ -42,7 +50,7 @@ Stack: **XGo (yap Classfile + `.xgo`) plus Go ecosystem libraries**. Default por
 ```
 app/                  yap app package: main.yap + route .yap files (generated, do not edit)
 routes/routes.json    single source of truth for routes
-scripts/gen_routes.py generator (--check for CI)
+tools/genroutes/      route generator, Go stdlib only (--check for CI)
 internal/core/        domain: registry, routing, upstream client, stats, config
 internal/protocol/    protocol layer: Anthropic / Responses ↔ internal Chat
 internal/httpapi/     HTTP adapters: one net/http handler per route
@@ -97,8 +105,12 @@ compiles stale code. Packages: `./internal/core ./internal/protocol ./internal/h
 
 1. Edit `routes/routes.json` (the only entry point): `file` is the yap file name, `handler` a function in `internal/httpapi`
 2. Implement the handler in `internal/httpapi/handlers.xgo` (`func(w http.ResponseWriter, r *http.Request[, params...])`)
-3. Run `python3 scripts/gen_routes.py` to regenerate `app/`
+3. Run `make gen` (`go run ./tools/genroutes`) to regenerate `app/`
 4. Routes with path parameters declare `params: ["name"]`; the generator expands `this.Context.Param("name")`
+5. The generator validates the manifest before writing: `file` must be a bare name inside `app/` ending in
+   `.yap` (no paths, no `main.yap`), `handler` must be an exported Go identifier, and two routes may not
+   collapse onto the same handler type (`#` is stripped, so `x_#name.yap` collides with `x_name.yap`).
+   `--check` runs the same validation, so a bad manifest fails in CI rather than at `xgo build`
 
 Verified behavior: yap **only registers `.yap` files in the package directory** — subdirectories, symlinks
 and a `yap/` folder do not work. That is why the whole app lives in the `app/` package.
@@ -177,7 +189,7 @@ Verification: `xylem agents` badges match reality, and a pty run shows the badge
 ## Verification checklist (run after every change)
 
 ```bash
-python3 scripts/gen_routes.py --check      # routes manifest matches generated files
+go run ./tools/genroutes --check           # routes manifest matches generated files
 go build ./... && go test ./...
 curl -s localhost:10178/health             # {"status":"ok"}
 curl -s -H "Authorization: Bearer $XYLEM_API_KEY" localhost:10178/v1/models

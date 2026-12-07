@@ -8,6 +8,7 @@ import (
 	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/httpapi"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem-gateway/internal/modelspec"
 	"github.com/goplus/cobra"
 	"github.com/goplus/yap"
 	"os"
@@ -15,7 +16,7 @@ import (
 
 const _ = true
 
-type delete_api_models_provider_name struct {
+type delete_api_models struct {
 	yap.Handler
 	*AppV2
 }
@@ -90,7 +91,7 @@ type put_api_config struct {
 func (this *AppV2) MainEntry() {
 }
 func (this *AppV2) Main() {
-	_xgo_obj0 := &delete_api_models_provider_name{AppV2: this}
+	_xgo_obj0 := &delete_api_models{AppV2: this}
 	_xgo_obj1 := &delete_api_providers_name{AppV2: this}
 	_xgo_obj2 := &get_api_config{AppV2: this}
 	_xgo_obj3 := &get_api_providers{AppV2: this}
@@ -109,7 +110,7 @@ func (this *AppV2) Main() {
 	_xgo_obj16 := &put_api_config{AppV2: this}
 	yap.XGot_AppV2_Main(this, _xgo_obj0, _xgo_obj1, _xgo_obj2, _xgo_obj3, _xgo_obj4, _xgo_obj5, _xgo_obj6, _xgo_obj7, _xgo_obj8, _xgo_obj9, _xgo_obj10, _xgo_obj11, _xgo_obj12, _xgo_obj13, _xgo_obj14, _xgo_obj15, _xgo_obj16)
 }
-//line app/commands.xgo:14:1
+//line app/commands.xgo:15:1
 // newRootCmd assembles the xylem subcommand tree.
 // One binary plays both roles: gateway and agent setup CLI:
 //
@@ -120,178 +121,206 @@ func (this *AppV2) Main() {
 //	xylem setup      write agent config non-interactively
 //	xylem lang       view / set language
 func newRootCmd() *cobra.Command {
-//line app/commands.xgo:24:1
+//line app/commands.xgo:25:1
 	root := &cobra.Command{Use: "xylem", Short: i18n.T("cmd.short"), Long: i18n.T("cmd.long"), SilenceUsage: true, RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:30:1
+//line app/commands.xgo:31:1
 		return cmd.Help()
 	}}
-//line app/commands.xgo:33:1
-	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
 //line app/commands.xgo:34:1
-		lang, _ := cmd.Flags().GetString("lang")
+	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
 //line app/commands.xgo:35:1
+		lang, _ := cmd.Flags().GetString("lang")
+//line app/commands.xgo:36:1
 		cli.InitLanguage(lang)
-//line app/commands.xgo:37:1
-		root.Short = i18n.T("cmd.short")
 //line app/commands.xgo:38:1
+		root.Short = i18n.T("cmd.short")
+//line app/commands.xgo:39:1
 		root.Long = i18n.T("cmd.long")
-//line app/commands.xgo:188:1
+//line app/commands.xgo:212:1
 		refreshCommands(root)
 	}
-//line app/commands.xgo:41:1
+//line app/commands.xgo:42:1
 	root.PersistentFlags().String("lang", "", i18n.T("cmd.flag_lang"))
-//line app/commands.xgo:43:1
-	var addr string
 //line app/commands.xgo:44:1
+	var addr string
+//line app/commands.xgo:45:1
 	serve := &cobra.Command{Use: "serve", Short: i18n.T("cmd.serve.short"), RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:48:1
-		if core.MigrateLegacyConfig() != "" {
 //line app/commands.xgo:49:1
+		if core.MigrateLegacyConfig() != "" {
+//line app/commands.xgo:50:1
 			fmt.Println(i18n.Tf("log.migrated", core.DefaultRegistryPath()))
 		}
-//line app/serve_gen.xgo:31:1
+//line app/commands.xgo:54:1
+		if modelspec.NeedsSync() {
+//line app/commands.xgo:55:1
+			if
+//line app/commands.xgo:55:1
+			_, err := modelspec.EnsureLocal(); err != nil {
+//line app/commands.xgo:56:1
+				fmt.Fprintln(os.Stderr, i18n.Tf("setup.table_warn", err))
+			}
+		}
+//line app/serve_gen.xgo:29:1
 		return serveApp(addr)
 	}}
-//line app/commands.xgo:54:1
+//line app/commands.xgo:62:1
 	serve.Flags().StringVar(&addr, "addr", ":10178", i18n.T("cmd.serve.addr"))
-//line app/commands.xgo:55:1
+//line app/commands.xgo:63:1
 	root.AddCommand(serve)
-//line app/commands.xgo:57:1
+//line app/commands.xgo:65:1
 	root.AddCommand(&cobra.Command{Use: "tui", Short: i18n.T("cmd.tui.short"), RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:61:1
+//line app/commands.xgo:69:1
 		return cli.RunTUI()
 	}})
-//line app/commands.xgo:65:1
+//line app/commands.xgo:73:1
 	setup := &cobra.Command{Use: "setup", Short: i18n.T("cmd.setup.short"), DisableFlagParsing: true, RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:70:1
+//line app/commands.xgo:78:1
 		if
-//line app/commands.xgo:70:1
+//line app/commands.xgo:78:1
 		code := cli.RunSetup(args); code != 0 {
-//line app/commands.xgo:71:1
+//line app/commands.xgo:79:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:73:1
+//line app/commands.xgo:81:1
 		return nil
 	}}
-//line app/commands.xgo:76:1
+//line app/commands.xgo:84:1
 	root.AddCommand(setup)
-//line app/commands.xgo:78:1
+//line app/commands.xgo:86:1
 	root.AddCommand(&cobra.Command{Use: "status", Short: i18n.T("cmd.status.short"), RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:82:1
+//line app/commands.xgo:90:1
 		if
-//line app/commands.xgo:82:1
+//line app/commands.xgo:90:1
 		code := cli.RunStatus(); code != 0 {
-//line app/commands.xgo:83:1
+//line app/commands.xgo:91:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:85:1
+//line app/commands.xgo:93:1
 		return nil
 	}})
-//line app/commands.xgo:108:1
+//line app/commands.xgo:131:1
 	{
-//line app/commands.xgo:90:1
-		var installID string
-//line app/commands.xgo:91:1
-		var dryRun bool
-//line app/commands.xgo:92:1
-		agentsCmd := &cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: i18n.T("cmd.agents.short"), RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:97:1
-			if installID != "" {
 //line app/commands.xgo:98:1
+		var installID string
+//line app/commands.xgo:99:1
+		var dryRun bool
+//line app/commands.xgo:100:1
+		agentsCmd := &cobra.Command{Use: "agents", Aliases: []string{"list"}, Short: i18n.T("cmd.agents.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:105:1
+			if installID != "" {
+//line app/commands.xgo:106:1
 				os.Exit(cli.RunAgentInstall(installID, dryRun))
 			}
-//line app/commands.xgo:100:1
+//line app/commands.xgo:108:1
 			if
-//line app/commands.xgo:100:1
+//line app/commands.xgo:108:1
 			code := cli.RunAgents(); code != 0 {
-//line app/commands.xgo:101:1
+//line app/commands.xgo:109:1
 				os.Exit(code)
 			}
-//line app/commands.xgo:103:1
+//line app/commands.xgo:111:1
 			return nil
 		}}
-//line app/commands.xgo:106:1
+//line app/commands.xgo:114:1
 		agentsCmd.Flags().StringVar(&installID, "install", "", "agent id to install or update")
-//line app/commands.xgo:107:1
+//line app/commands.xgo:115:1
 		agentsCmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the install command without running it")
-//line app/commands.xgo:108:1
+//line app/commands.xgo:116:1
 		root.AddCommand(agentsCmd)
+//line app/commands.xgo:118:1
+		var syncFrom string
+//line app/commands.xgo:119:1
+		modelsCmd := &cobra.Command{Use: "models [list|sync]", Short: i18n.T("cmd.models.short"), RunE: func(cmd *cobra.Command, args []string) error {
+//line app/commands.xgo:123:1
+			if syncFrom != "" {
+//line app/commands.xgo:124:1
+				args = append([]string{"sync", "--from", syncFrom}, args...)
+			}
+//line app/commands.xgo:126:1
+			os.Exit(cli.RunModels(args))
+//line app/commands.xgo:127:1
+			return nil
+		}}
+//line app/commands.xgo:130:1
+		modelsCmd.Flags().StringVar(&syncFrom, "from", "", "URL or path to sync the model table from")
+//line app/commands.xgo:131:1
+		root.AddCommand(modelsCmd)
 	}
-//line app/commands.xgo:111:1
+//line app/commands.xgo:134:1
 	root.AddCommand(&cobra.Command{Use: "lang [zh|en]", Short: i18n.T("cmd.lang.short"), Long: i18n.T("cmd.lang.use"), RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:116:1
+//line app/commands.xgo:139:1
 		if
-//line app/commands.xgo:116:1
+//line app/commands.xgo:139:1
 		code := cli.RunLang(args); code != 0 {
-//line app/commands.xgo:117:1
+//line app/commands.xgo:140:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:119:1
+//line app/commands.xgo:142:1
 		return nil
 	}})
-//line app/commands.xgo:123:1
+//line app/commands.xgo:146:1
 	root.AddCommand(&cobra.Command{Use: "version", Short: i18n.T("cmd.version.short"), DisableFlagParsing: true, Run: func(cmd *cobra.Command, args []string) {
-//line app/commands.xgo:128:1
+//line app/commands.xgo:151:1
 		cli.RunVersion(args)
 	}})
-//line app/commands.xgo:132:1
+//line app/commands.xgo:155:1
 	root.AddCommand(&cobra.Command{Use: "upgrade", Short: i18n.T("cmd.upgrade.short"), RunE: func(cmd *cobra.Command, args []string) error {
-//line app/commands.xgo:136:1
+//line app/commands.xgo:159:1
 		if
-//line app/commands.xgo:136:1
+//line app/commands.xgo:159:1
 		code := cli.RunUpgrade(); code != 0 {
-//line app/commands.xgo:137:1
+//line app/commands.xgo:160:1
 			os.Exit(code)
 		}
-//line app/commands.xgo:139:1
+//line app/commands.xgo:162:1
 		return nil
 	}})
-//line app/commands.xgo:143:1
+//line app/commands.xgo:166:1
 	return root
 }
-//line app/commands.xgo:170:1
+//line app/commands.xgo:193:1
 // refreshCommands refreshes subcommand descriptions for the current language.
 func refreshCommands(root *cobra.Command) {
-//line app/commands.xgo:172:1
-	keys := map[string]string{"serve": "cmd.serve.short", "tui": "cmd.tui.short", "setup": "cmd.setup.short", "status": "cmd.status.short", "agents": "cmd.agents.short", "lang": "cmd.lang.short", "version": "cmd.version.short", "upgrade": "cmd.upgrade.short"}
+//line app/commands.xgo:195:1
+	keys := map[string]string{"serve": "cmd.serve.short", "tui": "cmd.tui.short", "setup": "cmd.setup.short", "status": "cmd.status.short", "agents": "cmd.agents.short", "models": "cmd.models.short", "lang": "cmd.lang.short", "version": "cmd.version.short", "upgrade": "cmd.upgrade.short"}
 	for
-//line app/commands.xgo:182:1
+//line app/commands.xgo:206:1
 	_, c := range root.Commands() {
-//line app/commands.xgo:183:1
+//line app/commands.xgo:207:1
 		if
-//line app/commands.xgo:183:1
+//line app/commands.xgo:207:1
 		k, ok := keys[c.Name()]; ok {
-//line app/commands.xgo:184:1
+//line app/commands.xgo:208:1
 			c.Short = i18n.T(k)
 		}
 	}
-//line app/commands.xgo:187:1
+//line app/commands.xgo:211:1
 	root.PersistentFlags().Lookup("lang").Usage = i18n.T("cmd.flag_lang")
 	for
-//line app/commands.xgo:188:1
+//line app/commands.xgo:212:1
 	_, c := range root.Commands() {
-//line app/commands.xgo:189:1
+//line app/commands.xgo:213:1
 		if c.Name() == "serve" {
-//line app/commands.xgo:190:1
+//line app/commands.xgo:214:1
 			if
-//line app/commands.xgo:190:1
+//line app/commands.xgo:214:1
 			f := c.Flags().Lookup("addr"); f != nil {
-//line app/commands.xgo:191:1
+//line app/commands.xgo:215:1
 				f.Usage = i18n.T("cmd.serve.addr")
 			}
 		}
 	}
 }
-//line app/serve_gen.xgo:8:1
+//line app/serve_gen.xgo:6:1
 // serveApp starts the yap app (handler list generated from routes/routes.json)
 func serveApp(addr string) error {
-//line app/serve_gen.xgo:10:1
+//line app/serve_gen.xgo:8:1
 	app := &AppV2{}
-//line app/serve_gen.xgo:11:1
-	yap.XGot_AppV2_Main(app, &get_health{}, &get_v1_models{}, &post_v1_chat_completions{}, &post_v1_messages{}, &post_v1_responses{}, &get_api_config{}, &put_api_config{}, &get_api_providers{}, &post_api_providers{}, &delete_api_providers_name{}, &get_api_providers_name_models{}, &post_api_models{}, &delete_api_models_provider_name{}, &get_api_stats{}, &get_install{}, &get_download_xylem{}, &handle_ui_{})
-//line app/serve_gen.xgo:30:1
+//line app/serve_gen.xgo:9:1
+	yap.XGot_AppV2_Main(app, &get_health{}, &get_v1_models{}, &post_v1_chat_completions{}, &post_v1_messages{}, &post_v1_responses{}, &get_api_config{}, &put_api_config{}, &get_api_providers{}, &post_api_providers{}, &delete_api_providers_name{}, &get_api_providers_name_models{}, &post_api_models{}, &delete_api_models{}, &get_api_stats{}, &get_install{}, &get_download_xylem{}, &handle_ui_{})
+//line app/serve_gen.xgo:28:1
 	app.Run(addr)
-//line app/serve_gen.xgo:31:1
+//line app/serve_gen.xgo:29:1
 	return nil
 }
 //line app/get_health.yap:5
@@ -301,13 +330,13 @@ func (this *get_health) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Health(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_health) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_health"
 }
 func (this *get_health) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_v1_models.yap:5
@@ -317,13 +346,13 @@ func (this *get_v1_models) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ListModels(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_v1_models) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_v1_models"
 }
 func (this *get_v1_models) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/post_v1_chat_completions.yap:5
@@ -333,13 +362,13 @@ func (this *post_v1_chat_completions) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ChatCompletions(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_chat_completions) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "post_v1_chat_completions"
 }
 func (this *post_v1_chat_completions) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/post_v1_messages.yap:5
@@ -349,13 +378,13 @@ func (this *post_v1_messages) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Messages(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_messages) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "post_v1_messages"
 }
 func (this *post_v1_messages) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/post_v1_responses.yap:5
@@ -365,13 +394,13 @@ func (this *post_v1_responses) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Responses(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_v1_responses) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "post_v1_responses"
 }
 func (this *post_v1_responses) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_api_config.yap:5
@@ -381,13 +410,13 @@ func (this *get_api_config) Main(_xgo_arg0 *yap.Context) {
 	httpapi.GetConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_config) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_api_config"
 }
 func (this *get_api_config) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/put_api_config.yap:5
@@ -397,13 +426,13 @@ func (this *put_api_config) Main(_xgo_arg0 *yap.Context) {
 	httpapi.SaveConfig(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *put_api_config) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "put_api_config"
 }
 func (this *put_api_config) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_api_providers.yap:5
@@ -413,13 +442,13 @@ func (this *get_api_providers) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ListProviders(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_providers) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_api_providers"
 }
 func (this *get_api_providers) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/post_api_providers.yap:5
@@ -429,13 +458,13 @@ func (this *post_api_providers) Main(_xgo_arg0 *yap.Context) {
 	httpapi.AddProvider(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_api_providers) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "post_api_providers"
 }
 func (this *post_api_providers) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/delete_api_providers_#name.yap:5
@@ -445,13 +474,13 @@ func (this *delete_api_providers_name) Main(_xgo_arg0 *yap.Context) {
 	httpapi.DeleteProvider(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
 }
 func (this *delete_api_providers_name) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "delete_api_providers_#name"
 }
 func (this *delete_api_providers_name) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_api_providers_#name_models.yap:5
@@ -461,13 +490,13 @@ func (this *get_api_providers_name_models) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ProviderModels(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("name"))
 }
 func (this *get_api_providers_name_models) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_api_providers_#name_models"
 }
 func (this *get_api_providers_name_models) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/post_api_models.yap:5
@@ -477,29 +506,29 @@ func (this *post_api_models) Main(_xgo_arg0 *yap.Context) {
 	httpapi.AddModel(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *post_api_models) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "post_api_models"
 }
 func (this *post_api_models) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
-//line app/delete_api_models_#provider_#name.yap:5
-func (this *delete_api_models_provider_name) Main(_xgo_arg0 *yap.Context) {
+//line app/delete_api_models.yap:5
+func (this *delete_api_models) Main(_xgo_arg0 *yap.Context) {
 	this.Handler.Main(_xgo_arg0)
-//line app/delete_api_models_#provider_#name.yap:5:1
-	httpapi.DeleteModel(this.Context.ResponseWriter, this.Context.Request, this.Context.Param("provider"), this.Context.Param("name"))
+//line app/delete_api_models.yap:5:1
+	httpapi.DeleteModel(this.Context.ResponseWriter, this.Context.Request)
 }
-func (this *delete_api_models_provider_name) Classfname() string {
-//line app/serve_gen.xgo:11:1
-	return "delete_api_models_#provider_#name"
+func (this *delete_api_models) Classfname() string {
+//line app/serve_gen.xgo:9:1
+	return "delete_api_models"
 }
-func (this *delete_api_models_provider_name) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+func (this *delete_api_models) Classclone() yap.HandlerProto {
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_api_stats.yap:5
@@ -509,13 +538,13 @@ func (this *get_api_stats) Main(_xgo_arg0 *yap.Context) {
 	httpapi.Stats(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_api_stats) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_api_stats"
 }
 func (this *get_api_stats) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_install.yap:5
@@ -525,13 +554,13 @@ func (this *get_install) Main(_xgo_arg0 *yap.Context) {
 	httpapi.InstallScript(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_install) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_install"
 }
 func (this *get_install) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/get_download_xylem.yap:5
@@ -541,13 +570,13 @@ func (this *get_download_xylem) Main(_xgo_arg0 *yap.Context) {
 	httpapi.DownloadCLI(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *get_download_xylem) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "get_download_xylem"
 }
 func (this *get_download_xylem) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
 //line app/handle_ui_.yap:5
@@ -557,49 +586,49 @@ func (this *handle_ui_) Main(_xgo_arg0 *yap.Context) {
 	httpapi.ServeUI(this.Context.ResponseWriter, this.Context.Request)
 }
 func (this *handle_ui_) Classfname() string {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return "handle_ui_"
 }
 func (this *handle_ui_) Classclone() yap.HandlerProto {
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	_xgo_ret := *this
-//line app/serve_gen.xgo:11:1
+//line app/serve_gen.xgo:9:1
 	return &_xgo_ret
 }
-//line app/commands.xgo:146:1
+//line app/commands.xgo:169:1
 func main() {
-//line app/commands.xgo:156:1
+//line app/commands.xgo:179:1
 	preparseLang(os.Args)
-//line app/commands.xgo:149:1
+//line app/commands.xgo:172:1
 	if
-//line app/commands.xgo:149:1
+//line app/commands.xgo:172:1
 	err := newRootCmd().Execute(); err != nil {
-//line app/commands.xgo:150:1
+//line app/commands.xgo:173:1
 		os.Exit(1)
 	}
 }
-//line app/commands.xgo:154:1
+//line app/commands.xgo:177:1
 // preparseLang scans --lang before cobra parses, so Short/Long and flag help use the right language.
 func preparseLang(argv []string) {
-//line app/commands.xgo:156:1
+//line app/commands.xgo:179:1
 	for
-//line app/commands.xgo:156:1
+//line app/commands.xgo:179:1
 	i := 0; i < len(argv);
-//line app/commands.xgo:156:1
+//line app/commands.xgo:179:1
 	i++ {
-//line app/commands.xgo:157:1
+//line app/commands.xgo:180:1
 		if argv[i] == "--lang" && i+1 < len(argv) {
-//line app/commands.xgo:158:1
+//line app/commands.xgo:181:1
 			if cli.InitLanguage(argv[i+1]) != "" {
-//line app/commands.xgo:159:1
+//line app/commands.xgo:182:1
 				return
 			}
 		}
-//line app/commands.xgo:162:1
+//line app/commands.xgo:185:1
 		if len(argv[i]) > 7 && argv[i][:7] == "--lang=" {
-//line app/commands.xgo:163:1
+//line app/commands.xgo:186:1
 			if cli.InitLanguage(argv[i][7:]) != "" {
-//line app/commands.xgo:164:1
+//line app/commands.xgo:187:1
 				return
 			}
 		}

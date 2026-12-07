@@ -181,8 +181,17 @@ func AddModel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"ok": "model added"})
 }
 
-// DeleteModel DELETE /api/models/:provider/:name
-func DeleteModel(w http.ResponseWriter, r *http.Request, provider, name string) {
+// DeleteModel DELETE /api/models?provider=&name=
+// Query params, not a path segment: model names are upstream ids and routinely
+// contain a slash ("coding-zhipu/glm-5.3"), which no path route can carry.
+func DeleteModel(w http.ResponseWriter, r *http.Request) {
+	provider := r.URL.Query().Get("provider")
+	name := r.URL.Query().Get("name")
+	if provider == "" || name == "" {
+		err := &core.BadRequestError{Message: "provider and name are required"}
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
 	if err := core.DeleteModel(provider, name); err != nil {
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
 		return

@@ -2,10 +2,13 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/modelspec"
 )
 
 type ProviderConfig struct {
@@ -29,18 +32,77 @@ type AccountConfig struct {
 }
 
 type ModelConfig struct {
-	Name       string  `json:"name"`
-	Display    string  `json:"display"`
-	Quality    float64 `json:"quality"`
-	Cost       float64 `json:"cost"`
-	LatencyMs  int     `json:"latency_ms"`
-	MaxContext int     `json:"max_context"`
-	Enabled    *bool   `json:"enabled,omitempty"` // nil = enabled
+	Name          string  `json:"name"`
+	Display       string  `json:"display"`
+	Quality       float64 `json:"quality"`
+	Cost          float64 `json:"cost"`
+	LatencyMs     int     `json:"latency_ms"`
+	MaxContext    int     `json:"max_context"`
+	MaxOutput     int     `json:"max_output,omitempty"`
+	SupportsImage *bool   `json:"supports_image,omitempty"` // nil = unknown, filled from the model table
+	Enabled       *bool   `json:"enabled,omitempty"`        // nil = enabled
 }
 
 // isEnabled evaluates an optional enabled flag (nil = enabled).
 func isEnabled(flag *bool) bool {
 	return flag == nil || *flag
+}
+
+// fillModelSpecs stamps missing per-model limits from the model table, so
+// registering a model only needs a provider and a name: nobody has to hunt for
+// the window/output/image numbers, and a new model arrives with `xylem models sync`
+// instead of a rebuild. Values already in the config are never overwritten.
+func fillModelSpecs(providers map[string]*ProviderConfig) {
+	for _, p := range providers {
+		for i := range p.Models {
+			fillModelSpec(&p.Models[i])
+		}
+	}
+}
+
+// fillModelSpec stamps one model from the table (see fillModelSpecs).
+func fillModelSpec(m *ModelConfig) {
+	spec, ok := modelspec.Lookup(m.Name)
+	if !ok {
+		return
+	}
+	if m.Display == "" {
+		m.Display = spec.Display
+	}
+	if m.MaxContext <= 0 {
+		m.MaxContext = spec.Input
+	}
+	if m.MaxOutput <= 0 {
+		m.MaxOutput = spec.Output
+	}
+	if m.SupportsImage == nil {
+		v := spec.Image
+		m.SupportsImage = &v
+	}
+}
+
+// Routing weights the console does not ask for anymore; a model added by name
+// alone still needs a mid quality/cost/latency, not zeros that would make it
+// look free and fastest to the router.
+const (
+	defaultModelQuality   = 0.5
+	defaultModelCost      = 0.01
+	defaultModelLatencyMs = 500
+)
+
+// normalizeModel fills the routing defaults and the table values a model added
+// by name alone is missing.
+func normalizeModel(m *ModelConfig) {
+	if m.Quality == 0 {
+		m.Quality = defaultModelQuality
+	}
+	if m.Cost == 0 {
+		m.Cost = defaultModelCost
+	}
+	if m.LatencyMs == 0 {
+		m.LatencyMs = defaultModelLatencyMs
+	}
+	fillModelSpec(m)
 }
 
 // boolPtr returns a bool pointer (used when writing config).
@@ -65,13 +127,15 @@ const (
 )
 
 type ModelView struct {
-	Provider   string  `json:"provider"`
-	Name       string  `json:"name"`
-	Display    string  `json:"display"`
-	Quality    float64 `json:"quality"`
-	Cost       float64 `json:"cost"`
-	LatencyMs  int     `json:"latency_ms"`
-	MaxContext int     `json:"max_context"`
+	Provider      string  `json:"provider"`
+	Name          string  `json:"name"`
+	Display       string  `json:"display"`
+	Quality       float64 `json:"quality"`
+	Cost          float64 `json:"cost"`
+	LatencyMs     int     `json:"latency_ms"`
+	MaxContext    int     `json:"max_context"`
+	MaxOutput     int     `json:"max_output,omitempty"`
+	SupportsImage *bool   `json:"supports_image,omitempty"`
 }
 
 type ModelRegistry struct {
@@ -88,6 +152,36 @@ type ModelRegistry struct {
 	rr        map[string]*uint64              // provider-level and account-level round-robin counters
 	rrRouting *uint64                         // provider start-point counter
 	cooldown  map[string]map[string]time.Time // provider -> account -> cooldown deadline
+}
+
+// NewEmptyRegistry returns a writable registry with no providers, bound to path.
+// A fresh install has no config file, so CurrentRegistry needs a registry whose
+// configPath is set — otherwise the first "add provider" from the console fails
+// with `rename .tmp: no such file or directory`.
+func NewEmptyRegistry(path string) *ModelRegistry {
+	return &ModelRegistry{
+		Providers:  map[string]*ProviderConfig{},
+		Clients:    map[string]ProviderClient{},
+		configPath: path,
+		rr:         map[string]*uint64{},
+		rrRouting:  new(uint64),
+		cooldown:   map[string]map[string]time.Time{},
+	}
+}
+
+// preserveUnreadable copies a config file that failed to load to
+// config.json.broken-<unix>, so the next successful save cannot silently replace
+// providers that were in a file we could not parse.
+func preserveUnreadable(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil // nothing to preserve (already gone)
+	}
+	bak := fmt.Sprintf("%s.broken-%d", path, time.Now().Unix())
+	if err := os.WriteFile(bak, data, 0o600); err != nil {
+		return "", err
+	}
+	return bak, nil
 }
 
 func LoadRegistry(path string) (*ModelRegistry, error) {
@@ -115,6 +209,7 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 		reg.Providers[p.Name] = &p
 		reg.Clients[p.Name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
 	}
+	fillModelSpecs(reg.Providers)
 	return reg, nil
 }
 

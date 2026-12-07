@@ -31,7 +31,7 @@ CI 只校验生成物存在；重新生成必须在本地做（上游 xgo 模块
 ## 验证清单
 
 ```bash
-python3 scripts/gen_routes.py --check
+go run ./tools/genroutes --check
 go build ./... && go test ./...
 go vet ./...
 curl -s localhost:10178/health
@@ -48,10 +48,10 @@ curl -s localhost:10178/api/stats        # 应出现对应记录
 
 ## 新增路由
 
-1. 在 `routes/routes.json` 加一条：`file`（yap 文件名）、`handler`（handler 函数名）、
-   `method`、`params`（路径参数名）
+1. 在 `routes/routes.json` 加一条：`file`（yap 文件名，方法与前缀写在文件名里，如 `post_api_models.yap`）、
+   `handler`（handler 函数名）、`params`（路径参数名）
 2. 在 `internal/httpapi/handlers.xgo` 实现 `func(w http.ResponseWriter, r *http.Request[, params...])`
-3. `python3 scripts/gen_routes.py` 生成 `app/*.yap` 与 `app/serve_gen.xgo`
+3. `make gen`（`go run ./tools/genroutes`）生成 `app/*.yap` 与 `app/serve_gen.xgo`
 
 `.yap` 只做「解析 + 调 handler」，业务逻辑写在 `.xgo`。
 

@@ -10,6 +10,35 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- The model table is no longer maintained in this repo: `xylem models sync` now pulls
+  [models.dev](https://models.dev/api.json), picks one authoritative entry per family (the lab's own entry
+  first, otherwise what most gateways agree on) and writes `~/.xylem/models.json`. A new model needs one
+  sync — no code change, no rebuild. `--from URL|path` still pins a mirror or snapshot; with no network and
+  no table, no window is written
+- The console's “Add model” now asks for the model name only: window, output, image support and the
+  display name come from the model table; quality / cost / latency moved under “Advanced”. Duplicate
+  names and empty names are rejected
+- Fix deleting a model whose id contains `/` (e.g. `coding-zhipu/glm-5.3`), which failed with
+  `not_found`: deletion is now `DELETE /api/models?provider=&name=`, and the console sends the name as
+  is instead of joining `provider/name` into one string and splitting it again
+- Provider list now has a fixed order: `GET /api/config` used to iterate the internal map, so the
+  order changed on every refresh; it is sorted by name first, making both the console and the
+  written config stable
+- The route generator is now Go (`tools/genroutes`, standard library only), so the repo contains no
+  Python: same behavior and usage (`make gen` / `--check`), and CI plus local runs need only the Go
+  toolchain
+- The generator now validates `routes/routes.json`: `file` must be a bare name inside `app/` ending in
+  `.yap` (a path like `../x.yap` is rejected instead of being written outside the app), duplicate
+  `file` entries and two routes collapsing onto one handler type are errors, and `handler` must be an
+  exported Go identifier. `--check` runs the same validation, so a bad manifest fails in CI rather
+  than inside a generated file at `xgo build` time. The repo root is found by `go.mod` instead of a
+  12-level limit
+- Fixed: adding the first provider from the console failed on a fresh install (no
+  `~/.xylem/config.json` yet). The fallback empty registry carried no config path, so saving failed
+  with `rename .tmp: no such file or directory`; it is now bound to the default path, and a missing
+  config file no longer prints a warning
+
 ### Deprecated
 - **0.6.0 is deprecated (2026-12-07)**: the main line was hard-rolled back from `v0.6.0` to `v0.5.0`
   and the 0.6.0 release is marked deprecated — do not install or upgrade to it. Withdrawn: intent-aware

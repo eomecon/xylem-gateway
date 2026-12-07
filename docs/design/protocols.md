@@ -19,7 +19,7 @@
 | DELETE | `/api/providers/:name` | 删除厂商 |
 | GET | `/api/providers/:name/models` | 读取厂商自身 `/models`，供控制台下拉选择 |
 | POST | `/api/models` | 新增模型 |
-| DELETE | `/api/models/:provider/:name` | 删除模型 |
+| DELETE | `/api/models?provider=&name=` | 删除模型（查询参数传，模型名可能含 `/`） |
 | GET | `/api/stats` | 请求统计与最近留痕 |
 | GET | `/install` | 安装脚本 |
 | GET | `/download/xylem` | 二进制（即当前运行的可执行文件） |

@@ -7,6 +7,7 @@ import (
 	"github.com/eomecon/xylem-gateway/internal/cli"
 	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem-gateway/internal/modelspec"
 
 	"github.com/goplus/cobra"
 )
@@ -47,6 +48,13 @@ func newRootCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if core.MigrateLegacyConfig() != "" {
 				fmt.Println(i18n.Tf("log.migrated", core.DefaultRegistryPath()))
+			}
+			// The console adds models by name only, so the table has to exist
+			// before the first POST; a failure is a warning, never a hard stop.
+			if modelspec.NeedsSync() {
+				if _, err := modelspec.EnsureLocal(); err != nil {
+					fmt.Fprintln(os.Stderr, i18n.Tf("setup.table_warn", err))
+				}
 			}
 			return serveApp(addr)
 		},
@@ -106,6 +114,21 @@ func newRootCmd() *cobra.Command {
 		agentsCmd.Flags().StringVar(&installID, "install", "", "agent id to install or update")
 		agentsCmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the install command without running it")
 		root.AddCommand(agentsCmd)
+
+		var syncFrom string
+		modelsCmd := &cobra.Command{
+			Use:   "models [list|sync]",
+			Short: i18n.T("cmd.models.short"),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				if syncFrom != "" {
+					args = append([]string{"sync", "--from", syncFrom}, args...)
+				}
+				os.Exit(cli.RunModels(args))
+				return nil
+			},
+		}
+		modelsCmd.Flags().StringVar(&syncFrom, "from", "", "URL or path to sync the model table from")
+		root.AddCommand(modelsCmd)
 	}
 
 	root.AddCommand(&cobra.Command{
@@ -175,6 +198,7 @@ func refreshCommands(root *cobra.Command) {
 		"setup":   "cmd.setup.short",
 		"status":  "cmd.status.short",
 		"agents":  "cmd.agents.short",
+		"models":  "cmd.models.short",
 		"lang":    "cmd.lang.short",
 		"version": "cmd.version.short",
 		"upgrade": "cmd.upgrade.short",

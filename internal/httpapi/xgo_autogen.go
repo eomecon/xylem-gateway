@@ -392,57 +392,72 @@ func AddModel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"ok": "model added"})
 }
 //line internal/httpapi/handlers.xgo:184:1
-// DeleteModel DELETE /api/models/:provider/:name
-func DeleteModel(w http.ResponseWriter, r *http.Request, provider string, name string) {
-//line internal/httpapi/handlers.xgo:186:1
-	if
-//line internal/httpapi/handlers.xgo:186:1
-	err := core.DeleteModel(provider, name); err != nil {
-//line internal/httpapi/handlers.xgo:187:1
-		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+// DeleteModel DELETE /api/models?provider=&name=
+// Query params, not a path segment: model names are upstream ids and routinely
+// contain a slash ("coding-zhipu/glm-5.3"), which no path route can carry.
+func DeleteModel(w http.ResponseWriter, r *http.Request) {
 //line internal/httpapi/handlers.xgo:188:1
+	provider := r.URL.Query().Get("provider")
+//line internal/httpapi/handlers.xgo:189:1
+	name := r.URL.Query().Get("name")
+//line internal/httpapi/handlers.xgo:190:1
+	if provider == "" || name == "" {
+//line internal/httpapi/handlers.xgo:191:1
+		err := &core.BadRequestError{Message: "provider and name are required"}
+//line internal/httpapi/handlers.xgo:192:1
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+//line internal/httpapi/handlers.xgo:193:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:190:1
+//line internal/httpapi/handlers.xgo:195:1
+	if
+//line internal/httpapi/handlers.xgo:195:1
+	err := core.DeleteModel(provider, name); err != nil {
+//line internal/httpapi/handlers.xgo:196:1
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+//line internal/httpapi/handlers.xgo:197:1
+		return
+	}
+//line internal/httpapi/handlers.xgo:199:1
 	writeJSON(w, 200, map[string]string{"ok": "model deleted"})
 }
-//line internal/httpapi/handlers.xgo:193:1
+//line internal/httpapi/handlers.xgo:202:1
 // ProviderModels GET /api/providers/:name/models
 // Proxies the provider's own /models endpoint so the console can offer a dropdown.
 func ProviderModels(w http.ResponseWriter, r *http.Request, name string) {
-//line internal/httpapi/handlers.xgo:196:1
+//line internal/httpapi/handlers.xgo:205:1
 	models, err := core.UpstreamModels(name)
-//line internal/httpapi/handlers.xgo:197:1
+//line internal/httpapi/handlers.xgo:206:1
 	if err != nil {
-//line internal/httpapi/handlers.xgo:198:1
+//line internal/httpapi/handlers.xgo:207:1
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
-//line internal/httpapi/handlers.xgo:199:1
+//line internal/httpapi/handlers.xgo:208:1
 		return
 	}
-//line internal/httpapi/handlers.xgo:201:1
+//line internal/httpapi/handlers.xgo:210:1
 	writeJSON(w, 200, map[string]interface{}{"models": models})
 }
-//line internal/httpapi/handlers.xgo:204:1
+//line internal/httpapi/handlers.xgo:213:1
 // Stats GET /api/stats
 func Stats(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:206:1
+//line internal/httpapi/handlers.xgo:215:1
 	writeJSON(w, 200, core.GetStats())
 }
-//line internal/httpapi/handlers.xgo:209:1
+//line internal/httpapi/handlers.xgo:218:1
 // InstallScript GET /install
 func InstallScript(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:211:1
+//line internal/httpapi/handlers.xgo:220:1
 	install.HandleInstallScript(w, r)
 }
-//line internal/httpapi/handlers.xgo:214:1
+//line internal/httpapi/handlers.xgo:223:1
 // DownloadCLI GET /download/xylem
 func DownloadCLI(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:216:1
+//line internal/httpapi/handlers.xgo:225:1
 	install.HandleDownloadCLI(w, r)
 }
-//line internal/httpapi/handlers.xgo:219:1
+//line internal/httpapi/handlers.xgo:228:1
 // ServeUI handles GET /ui/* — console static assets (embedded in the binary).
 func ServeUI(w http.ResponseWriter, r *http.Request) {
-//line internal/httpapi/handlers.xgo:221:1
+//line internal/httpapi/handlers.xgo:230:1
 	web.ServeUI(w, r)
 }

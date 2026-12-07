@@ -27,7 +27,8 @@ func hermesDir() string {
 }
 
 func hermesConfigPath() string { return filepath.Join(hermesDir(), "config.yaml") }
-func hermesEnvPath() string    { return filepath.Join(hermesDir(), ".env") }
+
+func hermesEnvPath() string { return filepath.Join(hermesDir(), ".env") }
 
 func hermesDetect() (string, bool) {
 	p, err := exec.LookPath("hermes")

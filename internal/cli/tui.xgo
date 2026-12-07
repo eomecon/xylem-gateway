@@ -69,11 +69,10 @@ type tui struct {
 	agents   []Agent
 	statuses []AgentStatus
 	models   []ModelInfo
-	maxCtx   int
 
-	installName  string
-	installErr   error
-	installHint  string
+	installName string
+	installErr  error
+	installHint string
 
 	aIdx int
 	mIdx int
@@ -170,7 +169,6 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.models = msg.models
 		m.statuses = msg.statuses
-		m.maxCtx = m.gw.MaxContext(msg.models)
 		m.st = stAgent
 		m.err = nil
 		return m, nil
@@ -290,11 +288,13 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					GatewayURL: m.gw.BaseURL,
 					APIKey:     m.key,
 					Model:      m.alias(),
-					MaxContext: m.maxCtx,
+					MaxContext: 0,
 				}
 				if m.mIdx == 0 {
 					opts.Model = "auto"
 				}
+				// Recomputed here: the user can change the model after the list loads.
+				opts.MaxContext, opts.MaxOutput, _ = WindowFor(opts.Model, m.models)
 				return m, applyCmd(m.agents[m.aIdx], opts)
 			}
 			return m, nil
@@ -411,8 +411,11 @@ func (m *tui) View() tea.View {
 		b.WriteString(stText.Render(i18n.T("tui.field_model")) + modelLabel + "\n")
 		b.WriteString(stText.Render(i18n.T("tui.field_gateway")) + m.gw.BaseURL + "\n")
 		b.WriteString(stText.Render(i18n.T("tui.field_file")) + a.ConfigAt() + "\n")
-		if m.maxCtx > 0 {
-			b.WriteString(stText.Render(i18n.T("tui.field_context")) + i18n.Tf("tui.confirm_ctx", m.maxCtx) + "\n")
+		if m.mIdx > 0 {
+			winCtx, winOut, _ := WindowFor(m.alias(), m.models)
+			if winCtx > 0 {
+				b.WriteString(stText.Render(i18n.T("tui.field_context")) + i18n.Tf("tui.confirm_ctx", winCtx, winOut) + "\n")
+			}
 		}
 		b.WriteString("\n" + stWarn.Render(i18n.T("tui.confirm_warn")) + "\n\n")
 		b.WriteString(stDim.Render(i18n.T("tui.confirm_hint")))

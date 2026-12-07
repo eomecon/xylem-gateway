@@ -39,6 +39,27 @@ xylem upgrade                            直接更新到最新版本（不提示
 两者写入前都会备份为 `*.bak-<时间戳>`。写入 Codex 配置后，若检测到 app-server 早于配置修改时间，
 会先 SIGTERM 让其重启（否则 TUI 读到的是旧 provider 列表）。
 
+## models
+
+窗口、输出上限与图像能力不在这里维护，而是从 [models.dev](https://models.dev/api.json) 同步：
+上游按厂商/中转站分别列了同一模型的限制，同步时每个模型取一条权威值——有厂商自己的条目就用厂商的，
+否则取多数中转站一致的值（单个异常值不会带偏）。仓库里不再存这张表：
+
+```
+xylem models                    # 列出本地表（空则自动拉一次）
+xylem models sync               # 从 models.dev 拉取 → ~/.xylem/models.json
+xylem models sync --from URL    # 指定其他来源（自建分发 / 固定快照）
+```
+
+- 新增模型是上游数据变化：`xylem models sync` 一次即可，无需改代码或重新打包
+- 查找顺序：精确名优先；带厂商前缀的名字（`coding-zhipu/glm-5.3`）按最后一段匹配，网关里怎么标都能命中
+- 只取众多个模型的家族名（厂商前缀、`:free`/`@eu` 之类的尾巴会被剥掉），单家中转站独有的别名不收，避免表里塞满噪声
+- 上游带 `name` 时会写进 `display`：`setup` / 网关目录为空时自动补进配置，不用手写人类可读名
+- `setup` 取窗口值时：网关目录中该模型的值 > 本地表；本地表只补充未知的模型
+- 没网又没同步过：不写窗口参数（不乱猜），联网后 `xylem models sync` 即可补齐
+- `--model auto` 一律不写窗口（Claude Code 会移除 `CLAUDE_CODE_MAX_CONTEXT_TOKENS`，omp 不写 `contextWindow`），
+  交给网关按请求决定，避免选了别的模型后还带着旧窗口
+
 ## Agent 安装与更新
 
 `xylem agents` 会同时比较本机版本与上游最新版本（Claude Code / Codex 查 npm registry，

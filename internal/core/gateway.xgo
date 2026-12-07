@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"sort"
 	"time"
 )
@@ -20,7 +22,19 @@ func CurrentRegistry() *ModelRegistry {
 	if registry == nil {
 		reg, err := LoadRegistry(DefaultRegistryPath())
 		if err != nil {
-			panic(err)
+			// A fresh install has no config file yet: serve an empty, writable
+			// catalog and let setup fill it. Only a broken config deserves a warning —
+			// and it must be preserved first, or the next save silently drops the
+			// providers we could not parse.
+			if !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintf(os.Stderr, "[xylem] config not readable, starting with an empty model catalog: %v\n", err)
+				if bak, berr := preserveUnreadable(DefaultRegistryPath()); berr != nil {
+					fmt.Fprintf(os.Stderr, "[xylem] cannot preserve unreadable config, writes would overwrite it: %v\n", berr)
+				} else if bak != "" {
+					fmt.Fprintf(os.Stderr, "[xylem] unreadable config copied to %s\n", bak)
+				}
+			}
+			reg = NewEmptyRegistry(DefaultRegistryPath())
 		}
 		registry = reg
 	}
@@ -48,13 +62,15 @@ func ListModels() ([]ModelView, error) {
 				continue
 			}
 			views = append(views, ModelView{
-				Provider:   name,
-				Name:       m.Name,
-				Display:    m.Display,
-				Quality:    m.Quality,
-				Cost:       m.Cost,
-				LatencyMs:  m.LatencyMs,
-				MaxContext: m.MaxContext,
+				Provider:      name,
+				Name:          m.Name,
+				Display:       m.Display,
+				Quality:       m.Quality,
+				Cost:          m.Cost,
+				LatencyMs:     m.LatencyMs,
+				MaxContext:    m.MaxContext,
+				MaxOutput:     m.MaxOutput,
+				SupportsImage: m.SupportsImage,
 			})
 		}
 	}

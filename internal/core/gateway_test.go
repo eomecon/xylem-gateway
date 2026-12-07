@@ -299,6 +299,24 @@ func TestModelCRUDPersist(t *testing.T) {
 	}
 }
 
+// A model added by name alone must still carry routing weights: zeros would make
+// it look free and instant to the router.
+func TestNormalizeModelDefaults(t *testing.T) {
+	m := &ModelConfig{Name: "some-model-not-in-the-table"}
+	normalizeModel(m)
+	if m.Quality != defaultModelQuality || m.Cost != defaultModelCost || m.LatencyMs != defaultModelLatencyMs {
+		t.Fatalf("defaults not applied: q=%v c=%v l=%v", m.Quality, m.Cost, m.LatencyMs)
+	}
+	if m.MaxContext != 0 || m.MaxOutput != 0 {
+		t.Fatalf("unknown model must not get invented numbers: ctx=%d out=%d", m.MaxContext, m.MaxOutput)
+	}
+	explicit := &ModelConfig{Name: "some-model-not-in-the-table", Quality: 0.9, Cost: 0.002, LatencyMs: 120}
+	normalizeModel(explicit)
+	if explicit.Quality != 0.9 || explicit.Cost != 0.002 || explicit.LatencyMs != 120 {
+		t.Fatalf("explicit values overwritten: %+v", explicit)
+	}
+}
+
 func contains(b []byte, s string) bool {
 	for i := 0; i+len(s) <= len(b); i++ {
 		if string(b[i:i+len(s)]) == s {

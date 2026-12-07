@@ -6,11 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
 type configFile struct {
-	APIKey    string           `json:"api_key,omitempty"` // platform auth key (client -> gateway)
+	APIKey    string           `json:"api_key,omitempty"`  // platform auth key (client -> gateway)
 	Language  string           `json:"language,omitempty"` // UI / CLI language: zh | en (empty = follow system)
 	Providers []ProviderConfig `json:"providers"`
 	Routing   RoutingConfig    `json:"routing"`
@@ -99,6 +100,7 @@ func (r *ModelRegistry) refresh() {
 	if r.cooldown == nil {
 		r.cooldown = map[string]map[string]time.Time{}
 	}
+	fillModelSpecs(r.Providers)
 	r.Clients = make(map[string]ProviderClient)
 	for name, p := range r.Providers {
 		r.Clients[name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
@@ -177,8 +179,16 @@ func maskKey(k string) string {
 }
 
 func configToFile(reg *ModelRegistry) configFile {
-	cf := configFile{APIKey: maskKey(reg.PlatformKey), Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing}
-	for _, p := range reg.Providers {
+	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing}
+	cf.APIKey = maskKey(reg.PlatformKey)
+	// reg.Providers 是 map，直接遍历顺序随机；先按名字排序，控制台列表和落盘配置才是稳定顺序。
+	names := make([]string, 0, len(reg.Providers))
+	for name := range reg.Providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		p := reg.Providers[name]
 		cp := *p
 		cp.APIKey = maskKey(cp.APIKey)
 		if len(cp.Accounts) > 0 {
@@ -212,13 +222,15 @@ func ListProviders() ([]ProviderView, error) {
 		})
 		for _, m := range p.Models {
 			out[len(out)-1].Models = append(out[len(out)-1].Models, ModelView{
-				Provider:   p.Name,
-				Name:       m.Name,
-				Display:    m.Display,
-				Quality:    m.Quality,
-				Cost:       m.Cost,
-				LatencyMs:  m.LatencyMs,
-				MaxContext: m.MaxContext,
+				Provider:      p.Name,
+				Name:          m.Name,
+				Display:       m.Display,
+				Quality:       m.Quality,
+				Cost:          m.Cost,
+				LatencyMs:     m.LatencyMs,
+				MaxContext:    m.MaxContext,
+				MaxOutput:     m.MaxOutput,
+				SupportsImage: m.SupportsImage,
 			})
 		}
 	}
@@ -292,7 +304,17 @@ func AddModel(req ModelAddRequest) error {
 	if idx < 0 {
 		return &NotFoundError{"provider not found: " + req.Provider}
 	}
-	cf.Providers[idx].Models = append(cf.Providers[idx].Models, req.Model)
+	m := req.Model
+	if strings.TrimSpace(m.Name) == "" {
+		return &BadRequestError{"model name is required"}
+	}
+	for _, existing := range cf.Providers[idx].Models {
+		if existing.Name == m.Name {
+			return &BadRequestError{"model already exists: " + m.Name}
+		}
+	}
+	normalizeModel(&m)
+	cf.Providers[idx].Models = append(cf.Providers[idx].Models, m)
 	return reg.fileSave(cf)
 }
 

@@ -5,9 +5,9 @@ package protocol
 // to Anthropic format. Clients need not care about the provider's actual protocol.
 
 import (
-	"github.com/eomecon/xylem-gateway/internal/core"
 	"encoding/json"
 	"errors"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"strings"
 )
 

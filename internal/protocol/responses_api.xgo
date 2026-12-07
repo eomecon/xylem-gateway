@@ -1,11 +1,11 @@
 package protocol
 
 import (
-	"github.com/eomecon/xylem-gateway/internal/core"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"io"
 	"net/http"
 	"strings"
@@ -343,7 +343,7 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal(body, req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		b, _ := json.Marshal(core.ErrorBody("bad_request", "invalid json: " + err.Error()))
+		b, _ := json.Marshal(core.ErrorBody("bad_request", "invalid json: "+err.Error()))
 		w.Write(b)
 		return
 	}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,7 @@ func ompDir() string {
 }
 
 func ompModelsPath() string { return filepath.Join(ompDir(), "agent", "models.yml") }
+
 func ompConfigPath() string { return filepath.Join(ompDir(), "agent", "config.yml") }
 
 func ompDetect() (string, bool) {
@@ -88,7 +90,7 @@ func ompCurrent() (model, base string) {
 
 // ompProviderBlock is the models.yml block for the xylem provider
 // (4-space key indent, 8-space children).
-func ompProviderBlock(alias, baseURL, apiKey string) []string {
+func ompProviderBlock(alias, baseURL, apiKey string, ctx, out int, image bool) []string {
 	block := []string{
 		"    xylem:",
 		"        api: openai-completions",
@@ -101,12 +103,23 @@ func ompProviderBlock(alias, baseURL, apiKey string) []string {
 		"        models:",
 		"            - id: "+alias,
 		"              name: "+alias,
-		"              contextWindow: 128000",
-		"              maxTokens: 64000",
 		"              reasoning: false",
+	)
+	if ctx > 0 && out > 0 {
+		// Only a model that was actually picked carries numbers; auto leaves the
+		// window to the gateway, so writing one here would be a stale guess.
+		block = append(block,
+			"              contextWindow: "+fmt.Sprint(ctx),
+			"              maxTokens: "+fmt.Sprint(out),
+		)
+	}
+	block = append(block,
 		"              input:",
 		"                - text",
 	)
+	if image {
+		block = append(block, "                - image")
+	}
 	return block
 }
 
@@ -213,7 +226,7 @@ func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 
 	modelsRaw, _ := os.ReadFile(modelsPath)
-	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey)
+	modelLines := replaceWithBlock(string(modelsRaw), alias, baseURL, opts.APIKey, opts.MaxContext, opts.MaxOutput, modelSupportsImage(opts.Model))
 
 	cfgRaw, _ := os.ReadFile(configPath)
 	cfgLines, oldRole := setDefaultRoleText(string(cfgRaw), "xylem/"+alias)
@@ -257,13 +270,13 @@ func ompApply(opts ApplyOptions) (*ApplyResult, error) {
 }
 
 // replaceWithBlock returns models.yml content with the xylem provider block set.
-func replaceWithBlock(raw, alias, baseURL, apiKey string) string {
+func replaceWithBlock(raw, alias, baseURL, apiKey string, ctx, outTokens int, image bool) string {
 	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
 	if strings.TrimSpace(raw) == "" {
 		lines = nil
 	}
-	out, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey))
-	return strings.Join(out, "\n") + "\n"
+	merged, _ := replaceProviderBlock(lines, ompProviderBlock(alias, baseURL, apiKey, ctx, outTokens, image))
+	return strings.Join(merged, "\n") + "\n"
 }
 
 // setDefaultRoleText returns config.yml content with modelRoles.default set.

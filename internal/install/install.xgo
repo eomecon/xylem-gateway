@@ -70,4 +70,3 @@ func HandleDownloadCLI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="xylem"`)
 	http.ServeContent(w, r, "xylem", st.ModTime(), f)
 }
-

@@ -1,0 +1,39 @@
+package cli
+
+import "github.com/eomecon/xylem-gateway/internal/modelspec"
+
+// WindowFor resolves the context window and max output for the model the user
+// picked. Auto yields zeros on purpose: the gateway decides per request, so
+// pinning a window in the agent config would be a lie (and stale after a switch).
+// Precedence: the gateway catalog entry for that exact model > repo table > unknown.
+func WindowFor(model string, models []ModelInfo) (ctx, out int, source string) {
+	if model == "" || model == "auto" {
+		return 0, 0, "auto"
+	}
+	for _, m := range models {
+		if m.Name == model || m.Ref() == model {
+			ctx = m.MaxContext
+			break
+		}
+	}
+	spec, hasSpec := modelspec.Lookup(model)
+	if ctx > 0 {
+		source = "catalog"
+	} else if hasSpec {
+		ctx, source = spec.Input, "table"
+	}
+	if hasSpec {
+		out = spec.Output
+	}
+	if ctx <= 0 {
+		source = "unknown"
+	}
+	return ctx, out, source
+}
+
+// modelSupportsImage reports the table's verdict for an explicitly picked model;
+// unknown names stay text-only rather than advertising an ability we can't back.
+func modelSupportsImage(model string) bool {
+	spec, ok := modelspec.Lookup(model)
+	return ok && spec.Image
+}

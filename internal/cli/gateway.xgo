@@ -87,20 +87,6 @@ func (g *Gateway) Models() ([]ModelInfo, error) {
 	return out, nil
 }
 
-// MaxContext returns the largest context window among enabled models, used to tell the agent the real window.
-func (g *Gateway) MaxContext(models []ModelInfo) int {
-	max := 0
-	for _, m := range models {
-		if m.MaxContext > max {
-			max = m.MaxContext
-		}
-	}
-	if max == 0 {
-		max = 128000
-	}
-	return max
-}
-
 // ---- gateway URL / platform key resolution ----
 
 func DefaultGatewayURL() string {

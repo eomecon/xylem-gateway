@@ -68,13 +68,9 @@
       "desc": "POST /api/models"
     },
     {
-      "file": "delete_api_models_#provider_#name.yap",
+      "file": "delete_api_models.yap",
       "handler": "DeleteModel",
-      "params": [
-        "provider",
-        "name"
-      ],
-      "desc": "DELETE /api/models/:provider/:name"
+      "desc": "DELETE /api/models?provider=&name=（模型名可能带 /，只能走查询参数）"
     },
     {
       "file": "get_api_stats.yap",

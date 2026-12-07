@@ -29,7 +29,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Routes manifest check
-        run: python3 scripts/gen_routes.py --check
+        run: go run ./tools/genroutes --check
       - name: Build
         run: go build ./...
       - name: Vet
@@ -56,4 +56,4 @@ jobs:
             test -f "$f" || { echo "missing generated file: $f"; exit 1; }
           done
       - name: Route files match manifest
-        run: python3 scripts/gen_routes.py --check
+        run: go run ./tools/genroutes --check

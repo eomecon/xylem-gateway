@@ -208,6 +208,16 @@
   input::placeholder { color: var(--text-4); }
   select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a8f98' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
   .form-actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
+  .field-hint { margin-top: 6px; font-size: 11.5px; line-height: 1.5; color: var(--text-4); }
+  details.adv { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+  details.adv > summary {
+    cursor: pointer; list-style: none; font-size: 11.5px; color: var(--text-3);
+    display: flex; align-items: center; gap: 6px; user-select: none;
+  }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary::before { content: "▸"; font-size: 10px; transition: transform .12s; }
+  details.adv[open] > summary::before { transform: rotate(90deg); }
+  details.adv > summary:hover { color: var(--text-2); }
 
   /* ---- routing tags ---- */
   .tag-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 34px; }
@@ -593,34 +603,36 @@
     <h3 id="modalTitle">添加模型</h3>
     <div class="sub" id="modalSub">为厂商追加一个模型</div>
     <div class="form-grid">
-      <div class="field">
+      <div class="field" style="grid-column:1/-1">
         <label>模型名称 <span class="req">*</span></label>
         <select id="mNameSel">
           <option value="">手动输入…</option>
         </select>
         <input id="mName" placeholder="gpt-4o-mini" style="display:none;margin-top:6px;">
-      </div>
-      <div class="field">
-        <label>显示名</label>
-        <input id="mDisplay" placeholder="GPT-4o mini">
-      </div>
-      <div class="field">
-        <label>质量分（0–1）</label>
-        <input id="mQuality" type="number" step="0.01" min="0" max="1" value="0.5">
-      </div>
-      <div class="field">
-        <label>成本（$/1K tokens）</label>
-        <input id="mCost" type="number" step="0.001" min="0" value="0.01">
-      </div>
-      <div class="field">
-        <label>延迟（毫秒）</label>
-        <input id="mLatency" type="number" min="0" value="500">
-      </div>
-      <div class="field">
-        <label>上下文窗口（tokens）</label>
-        <input id="mContext" type="number" min="0" value="128000">
+        <div class="field-hint">窗口、输出与图像能力按模型名称自动补全，无需填写</div>
       </div>
     </div>
+    <details class="adv">
+      <summary>高级选项（可选）</summary>
+      <div class="form-grid" style="margin-top:10px;">
+        <div class="field">
+          <label>质量分（0–1）</label>
+          <input id="mQuality" type="number" step="0.01" min="0" max="1" value="0.5">
+        </div>
+        <div class="field">
+          <label>成本（$/1K tokens）</label>
+          <input id="mCost" type="number" step="0.001" min="0" value="0.01">
+        </div>
+        <div class="field">
+          <label>延迟（毫秒）</label>
+          <input id="mLatency" type="number" min="0" value="500">
+        </div>
+        <div class="field">
+          <label>显示名</label>
+          <input id="mDisplay" placeholder="留空则用模型表里的名字">
+        </div>
+      </div>
+    </details>
     <div id="modalError" class="error"></div>
     <div class="form-actions">
       <button class="btn" id="btnCancelModel">取消</button>
@@ -832,10 +844,12 @@ const EN = {
   "添加模型": "Add model",
   "为厂商追加一个模型": "Append a model to a provider",
   "模型名称": "Model name",
+  "高级选项（可选）": "Advanced (optional)",
+  "窗口、输出与图像能力按模型名称自动补全，无需填写": "Window, output and image support are filled in from the model table by name — nothing to enter here",
+  "留空则用模型表里的名字": "leave empty to use the name from the model table",
   "质量分（0–1）": "Quality (0–1)",
   "成本（$/1K tokens）": "Cost ($/1K tokens)",
   "延迟（毫秒）": "Latency (ms)",
-  "上下文窗口（tokens）": "Context window (tokens)",
   "取消": "Cancel",
   "添加": "Add",
   "新增厂商": "Add provider",
@@ -1133,7 +1147,7 @@ function renderProviders() {
               <input type="checkbox" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
             </label>
           </td>
-          <td style="text-align:right;"><button class="btn small danger" data-del-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">删除</button></td>
+          <td style="text-align:right;"><button class="btn small danger" data-del-model="${encodeURIComponent(m.name)}" data-model-provider="${encodeURIComponent(p.name)}">删除</button></td>
         </tr>`).join("");
     } else {
       rows = '<tr><td colspan="8" class="muted" style="text-align:center;padding:14px;">暂无模型，点击下方「添加模型」</td></tr>';
@@ -1341,7 +1355,7 @@ async function removeProvider(name) {
 async function removeModel(provider, model) {
   if (!confirm(tr("确认删除模型 ") + model + tr("？"))) return;
   try {
-    await api("/api/models/" + encodeURIComponent(provider) + "/" + encodeURIComponent(model), { method: "DELETE" });
+    await api("/api/models?provider=" + encodeURIComponent(provider) + "&name=" + encodeURIComponent(model), { method: "DELETE" });
     toast(tr("模型已删除"));
     await loadConfig();
   } catch (e) { toast(e.message, true); }
@@ -1372,8 +1386,9 @@ function openModelModal(provider) {
   modelTargetProvider = provider;
   $("modalSub").textContent = tr("为厂商 ") + provider + tr(" 追加模型");
   $("mNameSel").value = ""; $("mName").value = ""; $("mName").style.display = "none"; $("mDisplay").value = "";
-  $("mQuality").value = "0.5"; $("mCost").value = "0.01";
-  $("mLatency").value = "500"; $("mContext").value = "128000";
+  $("mQuality").value = "0.5"; $("mCost").value = "0.01"; $("mLatency").value = "500";
+  const adv = document.querySelector("details.adv");
+  if (adv) adv.open = false;
   loadUpstreamModels(provider);
   $("modalError").classList.remove("show");
   $("modalBackdrop").classList.add("show");
@@ -1388,13 +1403,14 @@ async function confirmAddModel() {
     $("modalError").classList.add("show");
     return;
   }
+  // Window / output / image support are not asked here: the gateway fills them
+  // from the model table by name, so the name is all a user has to know.
   const model = {
     name,
     display: $("mDisplay").value.trim(),
     quality: parseFloat($("mQuality").value || "0.5"),
     cost: parseFloat($("mCost").value || "0.01"),
     latency_ms: parseInt($("mLatency").value || "500", 10),
-    max_context: parseInt($("mContext").value || "128000", 10),
   };
   try {
     await api("/api/models", {
@@ -1710,8 +1726,11 @@ document.addEventListener("click", e => {
   if (delP) { removeProvider(decodeURIComponent(delP.dataset.delProvider)); return; }
   const delM = t.closest("[data-del-model]");
   if (delM) {
-    const [p, m] = decodeURIComponent(delM.dataset.delModel).split("/");
-    removeModel(p, m); return;
+    // Provider and name are separate attributes: upstream model ids contain "/"
+    // ("coding-zhipu/glm-5.3"), so a "provider/name" string cannot be split.
+    // A distinct attribute name keeps the click from matching the provider row.
+    removeModel(decodeURIComponent(delM.dataset.modelProvider), decodeURIComponent(delM.dataset.delModel));
+    return;
   }
   const addM = t.closest("[data-add-model]");
   if (addM) { openModelModal(decodeURIComponent(addM.dataset.addModel)); return; }

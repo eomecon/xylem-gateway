@@ -12,8 +12,10 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed -e 's/
 LDVERSION := github.com/eomecon/xylem-gateway/internal/cli.version
 LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
-# Packages that own a generated xgo_autogen.go
-XGO_PKGS := ./internal/core ./internal/protocol ./internal/httpapi \
+# Packages that own a generated xgo_autogen.go. Leaf packages first: ./internal/core
+# imports modelspec, so its .go must be regenerated before core is compiled.
+XGO_PKGS := ./internal/modelspec \
+            ./internal/core ./internal/protocol ./internal/httpapi \
             ./internal/install ./internal/web ./internal/cli ./internal/i18n
 
 .DEFAULT_GOAL := build
@@ -50,7 +52,7 @@ status: build
 
 ## gen: regenerate app/*.yap from routes/routes.json
 gen:
-	python3 scripts/gen_routes.py
+	go run ./tools/genroutes
 
 ## autogen: refresh xgo_autogen.go per package — run after editing any .xgo
 autogen:
@@ -70,7 +72,7 @@ test:
 
 ## check: pre-commit gate, same failures as CI
 check:
-	python3 scripts/gen_routes.py --check
+	go run ./tools/genroutes --check
 	go build ./...
 	go vet ./...
 	go test ./...
@@ -108,8 +110,7 @@ clean:
 clean-gen:
 	xgo clean $(XGO_PKGS) ./app
 
-## install-deps: verify xgo / go / python3 are on PATH
+## install-deps: verify xgo / go are on PATH
 install-deps:
 	@command -v xgo >/dev/null || { echo "xgo missing: go install github.com/goplus/xgo/cmd/xgo@latest"; exit 1; }
-	@command -v python3 >/dev/null || { echo "python3 missing"; exit 1; }
-	@xgo version && go version && python3 --version
+	@xgo version && go version
