@@ -1,8 +1,8 @@
 package protocol
 
 import (
-	"github.com/eomecon/xylem-gateway/internal/core"
 	"encoding/json"
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"net/http/httptest"
 	"strings"
 	"testing"

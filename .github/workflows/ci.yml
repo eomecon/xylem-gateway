@@ -36,24 +36,6 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test ./...
+      - name: Gofmt
+        run: test -z "$(gofmt -l $(find . -name '*.go' -not -path './.git/*'))"
 
-  # XGo generated files (xgo_autogen.go) are committed; CI only checks they exist and build.
-  # The upstream xgo module has replace directives, so go install does not work in CI; regenerating after editing .xgo
-  # is done locally by developers (see AGENTS.md), committing the generated files.
-  generated:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Generated files present
-        run: |
-          for f in app/xgo_autogen.go app/serve_gen.xgo \
-                   internal/core/xgo_autogen.go internal/protocol/xgo_autogen.go \
-                   internal/httpapi/xgo_autogen.go internal/install/xgo_autogen.go \
-                   internal/web/xgo_autogen.go internal/cli/xgo_autogen.go; do
-            test -f "$f" || { echo "missing generated file: $f"; exit 1; }
-          done
-      - name: Route files match manifest
-        run: go run ./tools/genroutes --check

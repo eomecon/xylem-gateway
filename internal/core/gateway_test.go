@@ -461,12 +461,6 @@ func TestRegistryConcurrentRefresh(t *testing.T) {
 	}
 }
 
-
-
-
-
-
-
 func TestAuthHeadersForwardedToUpstream(t *testing.T) {
 	var gotAuth, gotKey, gotVersion string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

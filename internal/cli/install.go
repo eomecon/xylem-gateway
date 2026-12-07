@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -165,11 +166,11 @@ func RunAgentInstall(id string, dryRun bool) int {
 			os.Stderr.WriteString(i18n.Tf("install.no_command", a.Name) + "\n")
 			return 1
 		}
-		println(hint)
+		fmt.Println(hint)
 		return 0
 	}
 	if dryRun {
-		println(strings.Join(cmd.Args, " "))
+		fmt.Println(strings.Join(cmd.Args, " "))
 		return 0
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -177,6 +178,6 @@ func RunAgentInstall(id string, dryRun bool) int {
 		os.Stderr.WriteString(i18n.Tf("install.failed", a.Name, err) + "\n")
 		return 1
 	}
-	println(i18n.Tf("install.done", a.Name))
+	fmt.Println(i18n.Tf("install.done", a.Name))
 	return 0
 }

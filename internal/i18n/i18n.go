@@ -50,7 +50,7 @@ func normalize(lang string) string {
 
 // Detect checks XYLEM_LANG, LC_ALL, LC_MESSAGES, LANG in order, defaulting to zh.
 func Detect() string {
-	for _, key := range ["XYLEM_LANG", "LC_ALL", "LC_MESSAGES", "LANG"] {
+	for _, key := range []string{"XYLEM_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
 		if l := normalize(os.Getenv(key)); l != "" {
 			return l
 		}

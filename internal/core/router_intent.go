@@ -3,7 +3,7 @@ package core
 import "strings"
 
 // Intent is the classified task type of a request. The router weights capability against cost and
-// latency per intent (see router_scorer.xgo), so the same candidate pool yields different picks for
+// latency per intent (see router_scorer.go), so the same candidate pool yields different picks for
 // a chat turn and a tool-driven coding turn.
 type Intent string
 

@@ -1,5 +1,5 @@
 # Xylem Gateway — local shortcuts.
-# Recipes clear GOROOT: gvm exports a stale one and go/xgo then report a version
+# Recipes clear GOROOT: gvm exports a stale one and Go then reports a version
 # mismatch (see AGENTS.md "Known pitfalls").
 
 unexport GOROOT
@@ -12,15 +12,10 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed -e 's/
 LDVERSION := github.com/eomecon/xylem-gateway/internal/cli.version
 LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
-# Packages that own a generated xgo_autogen.go. Leaf packages first: ./internal/core
-# imports modelspec, so its .go must be regenerated before core is compiled.
-XGO_PKGS := ./internal/modelspec \
-            ./internal/core ./internal/protocol ./internal/httpapi \
-            ./internal/install ./internal/web ./internal/cli ./internal/i18n
 
 .DEFAULT_GOAL := build
-.PHONY: help build run serve tui status gen autogen fmt vet test check dev \
-        snapshot clean clean-gen install-deps
+.PHONY: help build run serve tui status gen fmt vet test check dev \
+        snapshot clean install-deps
 
 ## help: list targets
 help:
@@ -31,7 +26,7 @@ help:
 
 ## build: compile ./app into ./xylem, version stamped from git
 build:
-	xgo build -ldflags "$(LDFLAGS)" -o $(BIN) ./app
+	go build -ldflags "$(LDFLAGS)" -o $(BIN) ./app
 	@./$(BIN) version
 
 ## run: build, then serve on :10178 (override with PORT=8080)
@@ -50,17 +45,13 @@ tui: build
 status: build
 	./$(BIN) status
 
-## gen: regenerate app/*.yap from routes/routes.json
+## gen: regenerate app/routes_gen.go from routes/routes.json
 gen:
 	go run ./tools/genroutes
 
-## autogen: refresh xgo_autogen.go per package — run after editing any .xgo
-autogen:
-	@for pkg in $(XGO_PKGS); do echo "==> $$pkg"; xgo build "$$pkg" || exit 1; done
-
-## fmt: format XGo sources (reformats the tree — commit first)
+## fmt: gofmt the tree (commit first — this rewrites files)
 fmt:
-	xgo fmt $(XGO_PKGS) ./app
+	gofmt -w $$(find . -name '*.go' -not -path './.git/*')
 
 ## vet: go vet across the module
 vet:
@@ -77,10 +68,10 @@ check:
 	go vet ./...
 	go test ./...
 
-## dev: rebuild ./xylem whenever a .xgo/*_test.go file changes (Ctrl-C to stop)
+## dev: rebuild ./xylem whenever a .go file changes (Ctrl-C to stop)
 dev:
-	@echo "watching .xgo / *_test.go — Ctrl-C to stop"
-	@snap() { find . \( -name '*.xgo' -o -name '*_test.go' \) -not -path './.git/*' -print0 | xargs -0 -r stat -c '%Y %s %n' | sort; }; \
+	@echo "watching *.go — Ctrl-C to stop"
+	@snap() { find . -name '*.go' -not -path './.git/*' -print0 | xargs -0 -r stat -c '%Y %s %n' | sort; }; \
 	last=$$(snap); $(MAKE) --no-print-directory build; \
 	while true; do sleep 1; now=$$(snap); \
 	  if [ "$$now" != "$$last" ]; then last=$$now; \
@@ -106,11 +97,6 @@ snapshot:
 clean:
 	rm -rf $(BIN) $(BIN).exe dist
 
-## clean-gen: delete generated files — destructive, commit before running
-clean-gen:
-	xgo clean $(XGO_PKGS) ./app
-
-## install-deps: verify xgo / go are on PATH
+## install-deps: verify go is on PATH
 install-deps:
-	@command -v xgo >/dev/null || { echo "xgo missing: go install github.com/goplus/xgo/cmd/xgo@latest"; exit 1; }
-	@xgo version && go version
+	@go version

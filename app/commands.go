@@ -9,7 +9,7 @@ import (
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 	"github.com/eomecon/xylem-gateway/internal/modelspec"
 
-	"github.com/goplus/cobra"
+	"github.com/spf13/cobra"
 )
 
 // newRootCmd assembles the xylem subcommand tree.

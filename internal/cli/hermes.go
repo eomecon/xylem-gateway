@@ -112,9 +112,9 @@ func hermesApply(opts ApplyOptions) (*ApplyResult, error) {
 	alias := Agent{}.Alias(opts)
 	baseURL := strings.TrimRight(opts.GatewayURL, "/") + "/v1"
 	configPath := hermesConfigPath()
-	// XGo interpolates ${...} inside string literals, so the reference is built
-	// at runtime: config.yaml keeps "${XYLEM_GATEWAY_KEY}", the key stays in .env.
-	keyRef := "$" + "{XYLEM_GATEWAY_KEY}"
+	// config.yaml keeps the literal "${XYLEM_GATEWAY_KEY}"; Hermes expands it from .env,
+	// so the key itself never lands in the file.
+	keyRef := "${XYLEM_GATEWAY_KEY}"
 
 	// A named provider (instead of the bare "custom" route) carries the
 	// extra_headers override, so requests reach the gateway tagged as

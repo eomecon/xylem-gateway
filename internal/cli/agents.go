@@ -92,7 +92,7 @@ func backupFile(path string) (string, error) {
 		return "", err
 	}
 	ts := time.Now().Format("20060102150405")
-	dst := "${path}.bak-${ts}"
+	dst := fmt.Sprintf("%s.bak-%s", path, ts)
 	if err := os.WriteFile(dst, b, 0o600); err != nil {
 		return "", err
 	}
@@ -165,9 +165,9 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 			return
 		}
 		if old == "" {
-			changes = append(changes, "env.${k} = ${v}")
+			changes = append(changes, fmt.Sprintf("env.%s = %s", k, v))
 		} else {
-			changes = append(changes, "env.${k}: ${old} → ${v}")
+			changes = append(changes, fmt.Sprintf("env.%s: %s → %s", k, old, v))
 		}
 		env[k] = v
 	}
@@ -199,7 +199,7 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 			s, _ := v.(string)
 			if s == alias || s == AutoAlias || s == legacyAutoAlias {
 				delete(ov, k)
-				changes = append(changes, "modelOverrides.${k} 移除（不再借用原生模型名）")
+				changes = append(changes, fmt.Sprintf("modelOverrides.%s 移除（不再借用原生模型名）", k))
 			}
 		}
 		if len(ov) == 0 {
@@ -290,16 +290,16 @@ func setTopLevel(lines []string, key, value string) []string {
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "[") {
-			out = append(out, "${key} = '${value}'")
+			out = append(out, fmt.Sprintf("%s = '%s'", key, value))
 			return append(out, lines[i:]...)
 		}
 		if re.MatchString(l) {
-			out = append(out, "${key} = '${value}'")
+			out = append(out, fmt.Sprintf("%s = '%s'", key, value))
 			return append(out, lines[i+1:]...)
 		}
 		out = append(out, l)
 	}
-	return append(out, "${key} = '${value}'")
+	return append(out, fmt.Sprintf("%s = '%s'", key, value))
 }
 
 // removeSection deletes the content between a [section] and the next section.
@@ -345,12 +345,12 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	block := []string{
 		"[model_providers.xylem]",
 		"name = 'xylem'",
-		"base_url = '${base}'",
+		fmt.Sprintf("base_url = '%s'", base),
 		"wire_api = 'responses'",
 		"requires_openai_auth = false",
 	}
 	if opts.APIKey != "" {
-		block = append(block, "experimental_bearer_token = '${opts.APIKey}'")
+		block = append(block, fmt.Sprintf("experimental_bearer_token = '%s'", opts.APIKey))
 	}
 	// trim trailing blank lines, then append
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
@@ -359,8 +359,8 @@ func codexApply(opts ApplyOptions) (*ApplyResult, error) {
 	lines = append(lines, "")
 	lines = append(lines, block...)
 	changes = append(changes,
-		"model = ${alias}",
-		"base_url = ${base}")
+		fmt.Sprintf("model = %s", alias),
+		fmt.Sprintf("base_url = %s", base))
 
 	out := strings.Join(lines, "\n") + "\n"
 	res := &ApplyResult{Path: path, Changes: changes, Content: out, Verify: i18n.T("verify.codex")}
