@@ -10,6 +10,12 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Deprecated
+- **0.6.0 is deprecated (2026-12-07)**: the main line was hard-rolled back from `v0.6.0` to `v0.5.0`
+  and the 0.6.0 release is marked deprecated — do not install or upgrade to it. Withdrawn: intent-aware
+  auto selection (`routing.preference: "intent"`), live model health, the context guard, the
+  `/v1/models` window fields, cache-hit stats, and the matching console changes
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
