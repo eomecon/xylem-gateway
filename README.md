@@ -91,12 +91,8 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 ## 参与开发
 
 仓库内置代理约定 [`AGENTS.md`](AGENTS.md)（Claude Code 经 `CLAUDE.md` 导入）：构建命令、分层规则、
-验证清单与已知坑都在里面。实现语言是 [XGo](https://github.com/goplus/xgo)，写代码前先装官方实践技能
-[eomecon/xgo-dev](https://github.com/eomecon/xgo-dev)：
-
-```bash
-npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor
-```
+验证清单与已知坑都在里面。实现语言是标准 Go，路由用 `net/http` 的 `ServeMux`，没有代码生成
+工具链（`app/routes_gen.go` 由 `go run ./tools/genroutes` 从 `routes/routes.json` 生成）。
 
 常用命令已收进根目录 `Makefile`：`make help` 看全部，`make build` 编译，`make check` 跑与 CI
 同等的门禁，`make dev` 改动即重编，`make snapshot` 本地产出六平台发版包。

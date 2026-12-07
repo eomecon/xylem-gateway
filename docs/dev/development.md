@@ -3,8 +3,7 @@
 ## 工具链
 
 - Go 1.27+
-- [XGo](https://github.com/goplus/xgo) 1.8+（`xgo build` 生成 `xgo_autogen.go`）
-- Python 3（仅用于路由生成脚本）
+- Python 3（仅用于少量脚本）
 
 本机若装有 gvm 等工具会设置旧 `GOROOT`，构建前先 `unset GOROOT`。
 
@@ -12,28 +11,19 @@
 
 ```bash
 unset GOROOT
-xgo build -o xylem ./app        # 必须带 -o：app 是目录名
+go build -o xylem ./app
 ./xylem serve                   # :10178，控制台 /ui/
 ```
 
-改了 `.xgo` 需要重新生成对应包的 `xgo_autogen.go`：
-
-```bash
-for pkg in ./internal/core ./internal/protocol ./internal/httpapi \
-           ./internal/install ./internal/web ./internal/cli; do
-  xgo build "$pkg"
-done
-xgo build -o xylem ./app
-```
-
-CI 只校验生成物存在；重新生成必须在本地做（上游 xgo 模块无法 `go install`）。
+改完代码直接 `go build`，没有生成步骤。只有改动 `routes/routes.json` 时才需要
+`make gen`（重新生成 `app/routes_gen.go`）。
 
 ## 验证清单
 
 ```bash
 go run ./tools/genroutes --check
-go build ./... && go test ./...
-go vet ./...
+go build ./... && go vet ./... && go test ./...
+test -z "$(gofmt -l $(find . -name '*.go' -not -path './.git/*'))"
 curl -s localhost:10178/health
 curl -s -o /dev/null -w "%{http_code}\n" localhost:10178/ui/
 ```
@@ -48,19 +38,21 @@ curl -s localhost:10178/api/stats        # 应出现对应记录
 
 ## 新增路由
 
-1. 在 `routes/routes.json` 加一条：`file`（yap 文件名，方法与前缀写在文件名里，如 `post_api_models.yap`）、
-   `handler`（handler 函数名）、`params`（路径参数名）
-2. 在 `internal/httpapi/handlers.xgo` 实现 `func(w http.ResponseWriter, r *http.Request[, params...])`
-3. `make gen`（`go run ./tools/genroutes`）生成 `app/*.yap` 与 `app/serve_gen.xgo`
+1. 在 `routes/routes.json` 加一条：`method`、`path`（路径参数写 `{name}`）、`handler`（函数名）、
+   `desc`（一句话说明）
+2. 在 `internal/httpapi/handlers.go` 实现 `func(w http.ResponseWriter, r *http.Request[, params...])`，
+   路径参数按 `{name}` 出现顺序追加到参数表
+3. `make gen` 重新生成 `app/routes_gen.go`（`mount(mux)` 里每个路由一行，带参数的路由自动
+   用 `r.PathValue` 取值）
 
-`.yap` 只做「解析 + 调 handler」，业务逻辑写在 `.xgo`。
+生成文件是 `app/routes_gen.go`，只做「注册 + 调 handler」，业务逻辑写在 `internal/httpapi`。
 
 ## 代码规范
 
-- 实现代码只写 `.xgo`；`.go` 仅限 `xgo_autogen.go` 与 `*_test.go`
-- 字符串拼接用 `"${a} = ${b}"`，不用 `fmt.Sprintf`（格式化宽度/精度除外）
-- 库层返回 error，不用 `!`（`!` 是 panic 语义）
-- 错误使用 `core.BadRequestError{Message: ...}` / `core.NotFoundError{...}`，状态码由 `core.ErrStatus` 决定
+- 全部是标准 Go：`gofmt` / `go vet` / `go test` 直接跑，没有语言扩展
+- 字符串拼接用 `fmt.Sprintf`（需要保持字面量的 `${...}` 时显式转义或常量拼接）
+- 库层返回 error；错误用 `core.BadRequestError{Message: ...}` / `core.NotFoundError{...}`，
+  状态码由 `core.ErrStatus` 决定
 - 提交前确认 `config.json` 未被测试写脏，且没有 key 进入版本库
 
 更完整的约定见 [`AGENTS.md`](../../AGENTS.md)。

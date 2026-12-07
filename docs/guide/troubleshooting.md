@@ -10,7 +10,7 @@ mkdir -p ~/.xylem && cp config/example.json ~/.xylem/config.json && chmod 600 ~/
 
 **端口占用**：`xylem serve --addr :8080` 换端口，或 `lsof -i :10178` 找占用进程。
 
-## XGo 构建
+## 构建
 
 **`compile version mismatch` / GOROOT 报错**：本机 gvm 残留旧 GOROOT。
 
@@ -18,9 +18,9 @@ mkdir -p ~/.xylem && cp config/example.json ~/.xylem/config.json && chmod 600 ~/
 unset GOROOT
 ```
 
-**`build output "app" already exists and is a directory`**：`xgo build ./app` 漏了 `-o xylem`。
+**`build output "app" already exists and is a directory`**：`go build ./app` 漏了 `-o xylem`。
 
-**改了 `.xgo` 但行为没变**：忘了重新生成 `xgo_autogen.go`，见[开发](../dev/development.md#构建与运行)。
+**新增路由 404**：没跑 `make gen`，`app/routes_gen.go` 里没有这条路由；`make check` 会直接报出来。
 
 ## Agent 接入
 

@@ -30,7 +30,7 @@
 | `reasoning` | 最后一条用户消息命中分析、权衡、为什么类关键词 |
 | `chat` | 其余情况 |
 
-分类只看**最后一条用户消息**加请求形状（工具、体积），不看系统提示和历史：Agent 的系统提示每轮都带代码词汇，扫描全文会让所有请求都变成 `code`。规则见 `internal/core/router_intent.xgo`。
+分类只看**最后一条用户消息**加请求形状（工具、体积），不看系统提示和历史：Agent 的系统提示每轮都带代码词汇，扫描全文会让所有请求都变成 `code`。规则见 `internal/core/router_intent.go`。
 
 ## 评分
 
@@ -106,7 +106,7 @@ intent_stats.chat = { requests, errors, tokens_in, tokens_out, cached_in, score_
 
 ## 评估意图规则是否适用
 
-`classfile` 即本仓的意图分类规则（`router_intent.xgo` 的 `signal` 表）。判断它是否适用于你的场景，
+`classfile` 即本仓的意图分类规则（`router_intent.go` 的 `signal` 表）。判断它是否适用于你的场景，
 按下面四条核对，而不是凭感觉：
 
 1. **Agent 回合**：带 `tools` 的请求一律 `code`。如果你的业务把工具定义常开在闲聊上，`chat`

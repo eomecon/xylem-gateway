@@ -8,6 +8,21 @@
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The implementation language moved from XGo back to standard Go: 36 `.xgo` files (8,213 lines)
+  compiled after a rename alone; only one untyped list literal, one unused import and 11 `${}`
+  string interpolations needed hand edits. Routes moved from 17 `.yap` Classfiles to
+  `http.ServeMux` (Go 1.22 `{param}` patterns via `r.PathValue`), with `app/routes_gen.go`
+  generated from `routes/routes.json`
+- Removed `xgo_autogen.go` (~11k generated lines) plus the `goplus/cobra` and `goplus/yap`
+  dependencies. Building no longer needs the xgo toolchain, `make fmt` is plain gofmt, and CI
+  drops the "generated files exist" job for a gofmt gate
+- Why it was worth it: no autogen after renaming a constant (a stale generated file used to make
+  `go vet` report `undefined` in tests), debug line numbers are real again instead of `//line`
+  rewrites, and the binary is ~400KB smaller. No user-facing interface change
+
 ## [2.0.0] - 2026-12-07
 
 Intent-based selection replaces routing rules: the same candidates score differently per intent,

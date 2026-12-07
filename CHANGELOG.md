@@ -7,6 +7,17 @@
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 变更
+- 实现语言从 XGo 迁回标准 Go：36 个 `.xgo`（8,213 行）改名即可编译，只有 1 处无类型列表、1 个未用
+  import 和 11 处 `${}` 字符串插值需要手改；路由从 17 个 `.yap` Classfile 换成 `http.ServeMux`
+  （Go 1.22 的 `{param}` 模式 + `r.PathValue`），`app/routes_gen.go` 由 `routes/routes.json` 生成
+- 删除 `xgo_autogen.go`（约 11k 行生成代码）与 `goplus/cobra`、`goplus/yap` 依赖；构建不再需要 xgo
+  工具链，`make fmt` 改为 gofmt，CI 去掉「生成物存在」检查、加上 gofmt 门禁
+- 收益：改常量后不必再跑 autogen（此前漏跑会让 `go vet` 在测试里报 undefined）、调试行号不再被
+  `//line` 指令改写、二进制小约 400KB；对最终用户没有接口变化
+
 ## [2.0.0] - 2026-12-07
 
 意图选型取代路由规则：同一组候选按意图给不同权重，厂商顺序在厂商页拖，每次选型的评分写进账本。

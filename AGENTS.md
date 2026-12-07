@@ -2,39 +2,22 @@
 
 Project conventions for AI coding agents (Codex CLI / Claude Code / Cursor). **Read this before changing code.**
 
-## Install the xgo-dev skill first (required)
+## Language
 
-All implementation code here is [XGo](https://github.com/goplus/xgo) (`.xgo` + yap Classfile). Load the
-official practice skill [eomecon/xgo-dev](https://github.com/eomecon/xgo-dev) before writing code, and
-follow it instead of forcing Go habits onto XGo:
+Plain Go 1.27+, no language extensions: every source file is `.go`, and `gofmt` / `go vet` /
+`go test` are the whole toolchain. Routes use the standard library `http.ServeMux` (Go 1.22
+`METHOD /path/{param}` patterns, parameters via `r.PathValue`), so there is no web framework.
 
-```bash
-# Recommended: install via the skills CLI (Claude Code / Cursor)
-npx skills add eomecon/xgo-dev -g -a claude-code
-npx skills add eomecon/xgo-dev -g -a cursor
-
-# Manual
-git clone https://github.com/eomecon/xgo-dev.git
-mkdir -p ~/.claude/skills && cp -R xgo-dev/skills/xgo-dev ~/.claude/skills/xgo-dev
-```
-
-The skill covers Mini Spec, Classfile (yap / cobra / gsh / spx), Domain Text Literals
-(json / tpl / regexp backtick tags), LLGo (`c"` / `py"`, requires `-llgo`), XGo 1.8 syntax
-(`for..in`, autoclosure, autolambda) and agentic workflows.
-
-**Three rules that matter for this repo** (hard constraints from the skill):
-
-- yap is a Classfile: the file name is the route; never write `package main` / `func main` in `.yap`
-- `.yap` only parses and calls a handler; business logic lives in `.xgo`
-- Domain Text backtick tags are not LLGo `c"` / `py"`; this repo does not need `-llgo`
+The project migrated off XGo (2026-12) because the language layer was doing almost nothing here:
+35 of 36 files parsed as Go unchanged, and the only real syntax uses were `${}` interpolation
+(now `fmt.Sprintf`) and one `for x in` loop. Do not add a language extension back.
 
 ## Repo skill: `skills/xylem-gateway-dev`
 
 `skills/xylem-gateway-dev/SKILL.md` is this repo's own agent skill: the build truth chain plus the
-failure modes that already shipped as bugs here (stale `xgo_autogen.go` passing `go build`, map-order
-shuffling in `/api/config`, `/` inside model names, a reused `data-*` attribute deleting a whole
-provider, an old `~/xylem` binary serving old JS). Install it like `xgo-dev`
-(`npx skills add eomecon/xylem-gateway`) or just read the file before you start.
+failure modes that already shipped as bugs here (stale generated route table, map-order shuffling in
+`/api/config`, `/` inside model names, a reused `data-*` attribute deleting a whole provider, an old
+`~/xylem` binary serving old JS). Read the file before you start.
 
 ## What this project is
 
@@ -43,12 +26,12 @@ Anthropic `POST /v1/messages`, OpenAI Responses `POST /v1/responses` — and rou
 real upstream by `auto` selection, model name, or `provider:model`. Ships a Linear-style console
 (`/ui/`) and the `xylem` CLI (TUI to pick an agent and model, then write config).
 
-Stack: **XGo (yap Classfile + `.xgo`) plus Go ecosystem libraries**. Default port `10178`.
+Stack: **Go 1.27+ (stdlib `net/http`, `go:embed`) plus a few ecosystem libraries** (`cobra`, `bubbletea`). Default port `10178`.
 
 ## Layout and layering
 
 ```
-app/                  yap app package: main.yap + route .yap files (generated, do not edit)
+app/                  entry package: main, commands.go, serve.go, routes_gen.go (generated, do not edit)
 routes/routes.json    single source of truth for routes
 tools/genroutes/      route generator, Go stdlib only (--check for CI)
 internal/core/        domain: registry, routing, upstream client, stats, config
@@ -57,13 +40,13 @@ internal/httpapi/     HTTP adapters: one net/http handler per route
 internal/install/     distribution: install script template (assets/install.sh) + binary download
 internal/web/         console assets (public/, embedded via go:embed)
 internal/cli/         command implementations (cobra subcommands + bubbletea TUI)
-app/commands.xgo      cobra command tree and main()
+app/commands.go       cobra command tree and main()
 ```
 
 Rules:
 
-- Implementation code is `.xgo`; `.go` is limited to `xgo_autogen.go` (generated) and `*_test.go`
-- Never put domain logic in `.yap`; a `.yap` file only calls one handler
+- Every source file is `.go`; there are no `.xgo` / `.yap` files left
+- Never put domain logic in `app/routes_gen.go`; it only registers handlers
 - Dependencies point one way: `app(commands) → internal/cli`, `httpapi → protocol/core/install/web`; no reverse imports
 
 ## Build / run / test
@@ -71,15 +54,15 @@ Rules:
 ```bash
 unset GOROOT                       # local gvm sets a stale GOROOT; must clear it
 
-xgo build -o xylem ./app           # single binary: gateway + CLI (-o is required, app is a directory)
-go build ./... && go test ./...    # compile + unit tests (including generated code)
-go vet ./...
+go build -o xylem ./app            # single binary: gateway + CLI (-o is required, app is a directory)
+go build ./... && go test ./...    # compile + unit tests
+go vet ./... && test -z "$(gofmt -l .)"   # vet + formatting gate
 
 # or via the Makefile, which already unsets GOROOT: make help
 make build                         # same build, version stamped from git describe
 make check                         # routes --check + go build/vet/test, failures match CI
-make autogen                       # refresh every xgo_autogen.go after editing .xgo
-make dev                           # rebuild ./xylem on every .xgo change
+make gen                           # regenerate app/routes_gen.go after editing routes/routes.json
+make dev                           # rebuild ./xylem on every .go change
 make snapshot                      # cross-compile the six release tarballs into dist/
 
 ./xylem serve                      # start gateway on :10178, console at /ui/
@@ -87,43 +70,41 @@ make snapshot                      # cross-compile the six release tarballs into
 ./xylem status                     # gateway status / models / current agent config
 ```
 
-**After changing any `.xgo`, rerun `xgo build <pkg>`** to refresh `xgo_autogen.go`; otherwise `go build`
-compiles stale code. Packages: `./internal/core ./internal/protocol ./internal/httpapi
-./internal/install ./internal/web ./internal/cli`, then `xgo build -o xylem ./app`.
+**No regeneration step for code**: edit `.go`, run `go build`. The only generated file is
+`app/routes_gen.go`, refreshed by `make gen` when `routes/routes.json` changes (`make check` fails
+if it drifts).
 
-## Code conventions (pure XGo)
+## Code conventions
 
 - All code comments are written in English; user-facing text goes through `internal/i18n` (`T` / `Tf`)
-- String building uses `"${a} = ${b}"`, not `fmt.Sprintf` (except width/precision formatting)
-- Prefer `[1,2,3]` / `{"k": v}` literals, but keep explicit forms where outer type inference matters
-  (struct fields, nested `map[string]any`)
-- **Do not** replace `if err != nil` with `!`: library code must return errors; `!` means panic
-- Do not rewrite `for _, x := range` as `for..in` unless value semantics are clear (`for v in xs` binds a **value**)
+- String building uses `fmt.Sprintf` (or `+` for plain concatenation). A literal `${...}` that must
+  reach the output unchanged (e.g. Hermes' `key_env` reference) is written as a plain string
+- Errors are returned, never panicked on, in library code; `panic` only for impossible states
 - Use existing error types: `core.BadRequestError{Message: ...}` / `core.NotFoundError{...}`; status codes come from `core.ErrStatus`
+- Run `gofmt` before committing; CI rejects unformatted files
 
 ## Adding or changing a route
 
-1. Edit `routes/routes.json` (the only entry point): `file` is the yap file name, `handler` a function in `internal/httpapi`
-2. Implement the handler in `internal/httpapi/handlers.xgo` (`func(w http.ResponseWriter, r *http.Request[, params...])`)
-3. Run `make gen` (`go run ./tools/genroutes`) to regenerate `app/`
-4. Routes with path parameters declare `params: ["name"]`; the generator expands `this.Context.Param("name")`
-5. The generator validates the manifest before writing: `file` must be a bare name inside `app/` ending in
-   `.yap` (no paths, no `main.yap`), `handler` must be an exported Go identifier, and two routes may not
-   collapse onto the same handler type (`#` is stripped, so `x_#name.yap` collides with `x_name.yap`).
-   `--check` runs the same validation, so a bad manifest fails in CI rather than at `xgo build`
-
-Verified behavior: yap **only registers `.yap` files in the package directory** — subdirectories, symlinks
-and a `yap/` folder do not work. That is why the whole app lives in the `app/` package.
+1. Edit `routes/routes.json` (the only entry point): `method`, `path` (`/api/providers/{name}` with
+   `{param}` segments), `handler` (function in `internal/httpapi`), `desc`
+2. Implement the handler in `internal/httpapi/handlers.go`
+   (`func(w http.ResponseWriter, r *http.Request[, params...])`; path parameters are appended in the
+   order they appear in `path`)
+3. Run `make gen` (`go run ./tools/genroutes`) to regenerate `app/routes_gen.go`
+4. The generator validates the manifest before writing: the method must be a real HTTP verb, `path`
+   must be rooted and free of spaces/`?`/`#`, parameters must be `{name}` and unique, the handler must
+   be an exported Go identifier, and the same method+path may not appear twice. `--check` runs the
+   same validation, so a bad manifest fails in CI, not at runtime
 
 ## Smart selection (`auto`) conventions
 
 - Exactly three addressing modes: `auto` (or an empty `model`), `model`, and `provider:model`
-  (`internal/core/router.xgo` `parseModelRef`). **Any** name that matches neither a configured model nor
+  (`internal/core/router.go` `parseModelRef`). **Any** name that matches neither a configured model nor
   a configured provider is treated as `auto` — that is deliberate: agents may pin their own alias and
   still get smart selection, so a request must never 400 just because its model name is unknown
 - The reserved alias is `xylem-auto-1.1` (`cli.AutoAlias`). It is what `xylem setup` / `xylem tui`
-  write when the user picks smart selection, and it lives in `internal/cli/agents.xgo`
-  (`Agent.Alias`), `internal/cli/tui.xgo` (`(*tui).alias`), and `internal/cli/opencode.xgo` (the
+  write when the user picks smart selection, and it lives in `internal/cli/agents.go`
+  (`Agent.Alias`), `internal/cli/tui.go` (`(*tui).alias`), and `internal/cli/opencode.go` (the
   `models` map entry). Claude Code does not know the alias, so the window it assumes would be a
   default (1m, far too big); `WindowFor` therefore resolves `auto` to the **smallest** known window
   among the routable models and `claudeApply` writes it as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`. Never
@@ -133,9 +114,9 @@ and a `yap/` folder do not work. That is why the whole app lives in the `app/` p
 - Claude Code prints one `unrecognized model` line on startup for the alias. It is expected: the
   gateway decides per request, so no native ID is both honest and accurate. Do not "fix" it by
   renaming the alias or resurrecting `modelOverrides`
-- Selection is intent-based, in two steps: `classifyIntent` (`router_intent.xgo`) labels a turn
+- Selection is intent-based, in two steps: `classifyIntent` (`router_intent.go`) labels a turn
   chat/code/reasoning/long from its shape and LAST user message only, then `scoreBreakdown`
-  (`router_scorer.xgo`) applies a quality band plus cost/latency weights (defaults per intent,
+  (`router_scorer.go`) applies a quality band plus cost/latency weights (defaults per intent,
   overridable via `routing.intent`). Scores are recorded per request (`RequestLog.Score` +
   `intent_stats`) so a pick can be audited. There is no `routing.preference`/`routing.strategy`
   knob and no intent-specific model table any more — do not reintroduce one; tune the band/weights
@@ -154,7 +135,7 @@ and a `yap/` folder do not work. That is why the whole app lives in the `app/` p
 
 ## Adding an agent
 
-Every agent entry in `internal/cli/agents.xgo` must declare **both** how to configure it and how to
+Every agent entry in `internal/cli/agents.go` must declare **both** how to configure it and how to
 install/update it. An entry without an install method is incomplete and must not be merged.
 
 Required fields on `Agent`:
@@ -234,7 +215,7 @@ SemVer. Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization:
 ## Known pitfalls
 
 1. **GOROOT**: the shell exports `GOROOT=.../go1.27.1`; without `unset GOROOT` the build reports a version mismatch
-2. **`xgo build ./app` without `-o`** → `build output "app" already exists and is a directory`
+2. **`go build ./app` without `-o`** → `build output "app" already exists and is a directory`
 3. **Codex caches the old provider**: after editing `~/.codex/config.toml`, a TUI error
    `model provider ... is no longer configured` means the resident app-server holds stale state;
    run `pkill -f 'codex app-server'` and reopen
@@ -286,8 +267,8 @@ line that describes the same change may ride along. If a message needs "and also
 - `make check` passes (routes `--check`, `go build`, `go vet`, `go test`) — or the body states what
   was not run and why
 - no `config.json` and no vendor key is staged; `git status` shows only the intended paths
-- regenerated files (`xgo_autogen.go`, `app/*.yap`) are consistent with their sources — run
-  `make autogen` / `make gen` first, never commit a stale generated file
+- the generated route table (`app/routes_gen.go`) matches `routes/routes.json` — `make gen` first,
+  never commit a stale generated file
 - no debug leftovers (`fmt.Println`, `/tmp` paths, commented-out blocks)
 
 **Never** in a feature commit: `git push`, a version bump, a tag, or a CHANGELOG rewrite. Pushing and

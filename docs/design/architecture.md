@@ -22,7 +22,7 @@
 
 | 层 | 目录 | 职责 |
 |---|---|---|
-| 入口 | `app/` | yap 应用包：路由 `.yap`（全部由清单生成）+ `commands.xgo` 子命令树 |
+| 入口 | `app/` | `main` + `commands.go` 子命令树 + `routes_gen.go`（由清单生成，`serve.go` 挂到 `ServeMux`） |
 | HTTP 适配 | `internal/httpapi` | 一路一个 `net/http` handler，只做解析与响应 |
 | 协议转换 | `internal/protocol` | Anthropic / Responses ↔ 内部 Chat 结构 |
 | 领域层 | `internal/core` | 厂商注册表、选型算法、上游客户端、统计、配置读写 |
@@ -35,14 +35,15 @@
 ## 目录约定
 
 ```
-app/                  yap 应用包（.yap 全部生成，勿手改）
+app/                  入口包：main / commands.go / serve.go（路由表生成到 routes_gen.go，勿手改）
 routes/routes.json    路由唯一清单
 tools/genroutes/      路由生成器（Go 标准库，--check 供 CI）
-internal/             各层实现（.xgo）
+internal/             各层实现（标准 Go）
 public/               控制台源码 → 内嵌到 internal/web
 ```
 
-yap 只注册**包目录下**的 `.yap`，子目录与软链都不生效，因此整个应用放在 `app/` 包，根目录保持干净。
+路由用标准库 `http.ServeMux`（Go 1.22 的 `METHOD /path/{param}` 模式），路径参数由
+`r.PathValue` 读出，不需要第三方 web 框架。
 
 ## 生成物
 
@@ -50,8 +51,6 @@ yap 只注册**包目录下**的 `.yap`，子目录与软链都不生效，因�
 
 | 文件 | 生成者 | 触发时机 |
 |---|---|---|
-| `*/xgo_autogen.go` | `xgo build <pkg>` | 修改了该包的 `.xgo` / `.yap` |
-| `app/*.yap` | `go run ./tools/genroutes` | 修改 `routes/routes.json` |
-| `app/serve_gen.xgo` | 同上 | 同上 |
+| `app/routes_gen.go` | `go run ./tools/genroutes` | 修改 `routes/routes.json` |
 
-CI 校验生成物存在与路由清单一致；「改 `.xgo` 后重新生成」需要本地装有 XGo（见[开发](../dev/development.md)）。
+CI 用 `genroutes --check` 校验生成物与清单一致；除了这一个文件，仓库里没有其它生成代码。
