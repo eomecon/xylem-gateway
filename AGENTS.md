@@ -103,6 +103,27 @@ compiles stale code. Packages: `./internal/core ./internal/protocol ./internal/h
 Verified behavior: yap **only registers `.yap` files in the package directory** — subdirectories, symlinks
 and a `yap/` folder do not work. That is why the whole app lives in the `app/` package.
 
+## Smart selection (`auto`) conventions
+
+- Exactly three addressing modes: `auto` (or an empty `model`), `model`, and `provider:model`
+  (`internal/core/router.xgo` `parseModelRef`). **Any** name that matches neither a configured model nor
+  a configured provider is treated as `auto` — that is deliberate: agents may pin their own alias and
+  still get smart selection, so a request must never 400 just because its model name is unknown
+- The reserved alias is `xylem-v1`. It is what `xylem setup` / `xylem tui` write when the user picks
+  smart selection, and it lives in `internal/cli/agents.xgo` (`Agent.Alias`), `internal/cli/tui.xgo`
+  (`(*tui).alias`), and `internal/cli/opencode.xgo` (the `models` map entry)
+- The only selection knobs are `routing.preference` (`quality` default / `cost` / `balanced`) and
+  `routing.strategy` (`priority` default / `round_robin`). Add no hidden per-request heuristic that
+  bypasses them; if the ranking changes, update `docs/design/routing.md` in the same commit
+- Renaming the alias is a cross-cutting edit — registry/router comments, the three CLI defaults above,
+  i18n (`tui.confirm_auto`, `tui.auto_label`), the console hint in `internal/web/public/index.html`,
+  `docs/design/routing.md`, `docs/guide/troubleshooting.md`, and the tests that use `xylem-v1`
+  (`internal/core/gateway_test.go`, `stats_test.go`, `internal/protocol/responses_test.go`,
+  `internal/httpapi/stream_test.go`). Old configs keep working because unknown names degrade to `auto`,
+  so it is **not** a breaking change — say that explicitly in the CHANGELOG
+- Stats keep both sides of the decision (`requested` vs the routed `model`) — never collapse them, or
+  the console can no longer show that `auto` was in play
+
 ## Adding an agent
 
 Every agent entry in `internal/cli/agents.xgo` must declare **both** how to configure it and how to
