@@ -13,7 +13,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/health` | 健康检查，返回 `{"status":"ok"}` |
-| GET | `/v1/models` | 当前启用的模型清单 |
+| GET | `/v1/models` | 模型清单，OpenAI/Anthropic 双形状：`{"object":"list","data":[…],"has_more":false}`，每项带 `id`/`display_name`/`type` 与 `context_length`（= `max_context`），并包含 `auto` 与 `xylem-auto-1.1` 两条别名，窗口取可用模型里的最小值——客户端探测上下文时据此得到真实值，而不是自己的默认 256K |
 | GET\|PUT | `/api/config` | 读取（key 掩码）/ 保存完整配置 |
 | GET\|POST | `/api/providers` | 厂商列表 / 新增 |
 | DELETE | `/api/providers/:name` | 删除厂商 |

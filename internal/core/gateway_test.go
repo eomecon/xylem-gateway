@@ -264,12 +264,37 @@ func TestHandleChatFallsBackToNextProvider(t *testing.T) {
 func TestListModels(t *testing.T) {
 	reg, _ := newTestRegistry(t)
 	InitRegistry(reg)
-	views, err := ListModels()
+	list, err := ListModels()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(views) != 3 {
-		t.Fatalf("want 3 models, got %d", len(views))
+	// 2 smart-selection aliases + 3 configured models.
+	if len(list.Data) != 5 {
+		t.Fatalf("want 5 entries, got %d", len(list.Data))
+	}
+	if list.Object != "list" || list.HasMore {
+		t.Fatalf("unexpected envelope: object=%q has_more=%v", list.Object, list.HasMore)
+	}
+	// Clients probe this list for the model they are configured with; both the plain "auto" and
+	// the alias agents actually carry must be there, with the smallest routable window.
+	for i, wantID := range []string{"auto", "xylem-auto-1.1"} {
+		e := list.Data[i]
+		if e.ID != wantID || e.Object != "model" || e.Type != "model" {
+			t.Fatalf("entry %d = %+v, want id %q", i, e, wantID)
+		}
+		if e.ContextLength != 100000 || e.MaxContext != 100000 {
+			t.Fatalf("%s context = %d/%d, want the smallest model window 100000", wantID, e.ContextLength, e.MaxContext)
+		}
+	}
+	real := list.Data[2]
+	if real.ID != "claude-sonnet" && real.ID != "gpt-4o" {
+		t.Fatalf("unexpected first real model: %+v", real)
+	}
+	if real.ContextLength != real.MaxContext || real.ContextLength == 0 || real.OwnedBy == "" {
+		t.Fatalf("real model missing limits/owner: %+v", real)
+	}
+	if list.FirstID != "auto" || list.LastID != list.Data[len(list.Data)-1].ID {
+		t.Fatalf("first/last id = %q/%q", list.FirstID, list.LastID)
 	}
 }
 

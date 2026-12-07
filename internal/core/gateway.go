@@ -45,7 +45,46 @@ func Health() map[string]string {
 	return map[string]string{"status": "ok"}
 }
 
-func ListModels() ([]ModelView, error) {
+// Smart-selection aliases live in core so the CLI and the model list cannot drift. Agents carry a
+// concrete-looking name (some reject "auto" as a model id) and the router downgrades an unknown
+// name to smart selection.
+const (
+	AutoModelAlias       = "xylem-auto-1.1"
+	LegacyAutoModelAlias = "xylem-v1"
+)
+
+// ModelListEntry is one /v1/models item: the OpenAI fields every client reads (id/object/created/
+// owned_by), the Anthropic ones (type/display_name) and the gateway's own limits. Clients probe
+// this list to learn a model's context window; without context_length they fall back to their own
+// default (Hermes: 256K) regardless of what the gateway would actually route to.
+type ModelListEntry struct {
+	ID            string  `json:"id"`
+	Object        string  `json:"object"`
+	Type          string  `json:"type"`
+	Created       int64   `json:"created"`
+	OwnedBy       string  `json:"owned_by"`
+	DisplayName   string  `json:"display_name"`
+	ContextLength int     `json:"context_length,omitempty"`
+	MaxContext    int     `json:"max_context,omitempty"`
+	MaxOutput     int     `json:"max_output,omitempty"`
+	SupportsImage *bool   `json:"supports_image,omitempty"`
+	Quality       float64 `json:"quality,omitempty"`
+	Cost          float64 `json:"cost,omitempty"`
+	LatencyMs     int     `json:"latency_ms,omitempty"`
+	Provider      string  `json:"provider,omitempty"`
+}
+
+// ModelList is the /v1/models envelope: OpenAI reads object/data, Anthropic reads
+// data/has_more/first_id/last_id, both ignore the keys they do not know.
+type ModelList struct {
+	Object  string           `json:"object"`
+	Data    []ModelListEntry `json:"data"`
+	HasMore bool             `json:"has_more"`
+	FirstID string           `json:"first_id,omitempty"`
+	LastID  string           `json:"last_id,omitempty"`
+}
+
+func ListModels() (*ModelList, error) {
 	reg := CurrentRegistry()
 	if reg == nil {
 		return nil, errors.New("model registry is not configured")
@@ -80,7 +119,42 @@ func ListModels() ([]ModelView, error) {
 		}
 		return views[i].Name < views[j].Name
 	})
-	return views, nil
+	// Smart selection is listed as a model of its own. Its window is the smallest one among the
+	// enabled models: a lower bound every routing decision satisfies, so a client that trusts the
+	// number never sends more context than the model it ends up on can take.
+	minCtx, minOut := 0, 0
+	for _, v := range views {
+		if v.MaxContext > 0 && (minCtx == 0 || v.MaxContext < minCtx) {
+			minCtx = v.MaxContext
+		}
+		if v.MaxOutput > 0 && (minOut == 0 || v.MaxOutput < minOut) {
+			minOut = v.MaxOutput
+		}
+	}
+	list := &ModelList{Object: "list", Data: make([]ModelListEntry, 0, len(views)+2)}
+	for _, alias := range []string{"auto", AutoModelAlias} {
+		list.Data = append(list.Data, ModelListEntry{
+			ID: alias, Object: "model", Type: "model", OwnedBy: "xylem-gateway",
+			DisplayName:   "Auto (smart selection)",
+			ContextLength: minCtx, MaxContext: minCtx, MaxOutput: minOut,
+		})
+	}
+	for _, v := range views {
+		display := v.Display
+		if display == "" {
+			display = v.Name
+		}
+		list.Data = append(list.Data, ModelListEntry{
+			ID: v.Name, Object: "model", Type: "model", OwnedBy: v.Provider,
+			DisplayName: display, ContextLength: v.MaxContext, MaxContext: v.MaxContext,
+			MaxOutput: v.MaxOutput, SupportsImage: v.SupportsImage,
+			Quality: v.Quality, Cost: v.Cost, LatencyMs: v.LatencyMs, Provider: v.Provider,
+		})
+	}
+	if n := len(list.Data); n > 0 {
+		list.FirstID, list.LastID = list.Data[0].ID, list.Data[n-1].ID
+	}
+	return list, nil
 }
 
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {

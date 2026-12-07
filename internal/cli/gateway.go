@@ -13,7 +13,9 @@ import (
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
-// ModelInfo is an element of the gateway's GET /v1/models response.
+// ModelInfo is one element of the gateway's GET /v1/models response. The gateway speaks the
+// OpenAI shape (id/display_name/context_length) because agent CLIs probe that list to learn
+// context windows; the older gateway-specific names are still decoded for pre-2.1 servers.
 type ModelInfo struct {
 	Provider   string  `json:"provider"`
 	Name       string  `json:"name"`
@@ -22,6 +24,10 @@ type ModelInfo struct {
 	Cost       float64 `json:"cost"`
 	LatencyMs  int     `json:"latency_ms"`
 	MaxContext int     `json:"max_context"`
+
+	ID            string `json:"id"`
+	DisplayName   string `json:"display_name"`
+	ContextLength int    `json:"context_length"`
 }
 
 func (m ModelInfo) Ref() string { return m.Provider + "/" + m.Name }
@@ -80,9 +86,36 @@ func (g *Gateway) Models() ([]ModelInfo, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf(i18n.T("gw.models_failed"), resp.StatusCode, strings.TrimSpace(string(body)))
 	}
-	var out []ModelInfo
-	if err := json.Unmarshal(body, &out); err != nil {
+	// pre-2.1 gateway answers with a bare array; 2.1+ with the OpenAI list envelope.
+	if trimmed := strings.TrimSpace(string(body)); strings.HasPrefix(trimmed, "[") {
+		var legacy []ModelInfo
+		if err := json.Unmarshal(body, &legacy); err != nil {
+			return nil, err
+		}
+		return legacy, nil
+	}
+	var envelope struct {
+		Data []ModelInfo `json:"data"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, err
+	}
+	out := make([]ModelInfo, 0, len(envelope.Data))
+	for _, m := range envelope.Data {
+		// Smart selection is offered by the picker itself; listing the alias here would duplicate it.
+		if m.Provider == "xylem-gateway" || m.ID == "auto" || m.ID == AutoAlias {
+			continue
+		}
+		if m.Name == "" {
+			m.Name = m.ID
+		}
+		if m.Display == "" {
+			m.Display = m.DisplayName
+		}
+		if m.MaxContext == 0 {
+			m.MaxContext = m.ContextLength
+		}
+		out = append(out, m)
 	}
 	return out, nil
 }

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eomecon/xylem-gateway/internal/core"
 	"github.com/eomecon/xylem-gateway/internal/fsx"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
@@ -48,12 +49,13 @@ type Agent struct {
 
 // AutoAlias is the model name agents carry when the user picks smart selection. The gateway
 // treats names it does not know as auto, so it is a marker readable in agent configs, not a
-// server-side registration. Renaming it is a cross-cutting edit: see AGENTS.md.
-const AutoAlias = "xylem-auto-1.1"
+// server-side registration. The value lives in core because /v1/models advertises the same
+// names; renaming it is a cross-cutting edit (see AGENTS.md).
+const AutoAlias = core.AutoModelAlias
 
 // legacyAutoAlias is the pre-rename alias. Configs written by older versions still carry it;
 // `xylem setup` rewrites them to AutoAlias (unknown names degrade to auto, so nothing breaks).
-const legacyAutoAlias = "xylem-v1"
+const legacyAutoAlias = core.LegacyAutoModelAlias
 
 func (a Agent) Alias(opts ApplyOptions) string {
 	if opts.Model == "" || opts.Model == "auto" {
