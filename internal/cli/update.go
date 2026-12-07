@@ -3,6 +3,7 @@ package cli
 import (
 	"archive/tar"
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem-gateway/internal/release"
 
 	"github.com/charmbracelet/x/term"
 )
@@ -197,6 +199,10 @@ func RunUpgrade() int {
 
 // runUpgrade downloads the release archive for this platform and replaces the
 // running executable (keeping a .bak copy next to it).
+//
+// The archive is verified against the release's checksums.txt before it is
+// unpacked: this path overwrites the running binary, so a tampered or truncated
+// download must fail before it can replace anything.
 func runUpgrade(rel *releaseInfo) int {
 	asset := fmt.Sprintf("xylem_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	var url string
@@ -211,19 +217,24 @@ func runUpgrade(rel *releaseInfo) int {
 		return 1
 	}
 
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Get(url)
+	archive, err := downloadAsset(url)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, i18n.Tf("update.download_failed", err))
 		return 1
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		fmt.Fprintln(os.Stderr, i18n.Tf("update.download_failed", resp.Status))
+
+	// Verify against the published checksums before touching the executable.
+	sums, err := downloadChecksums(rel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.checksum_failed", err))
+		return 1
+	}
+	if err := verifyAssetBytes(sums, asset, archive); err != nil {
+		fmt.Fprintln(os.Stderr, i18n.Tf("update.checksum_failed", err))
 		return 1
 	}
 
-	binary, err := extractXylem(resp.Body)
+	binary, err := extractXylem(bytes.NewReader(archive))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, i18n.Tf("update.extract_failed", err))
 		return 1
@@ -299,4 +310,49 @@ func extractXylem(r io.Reader) ([]byte, error) {
 		}
 		return io.ReadAll(io.LimitReader(tr, 64<<20))
 	}
+}
+
+// downloadAsset fetches a release asset and returns its bytes. The download is
+// capped so a wrong or hostile URL cannot exhaust memory.
+func downloadAsset(url string) ([]byte, error) {
+	client := &http.Client{Timeout: 120 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("%s", resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 128<<20))
+}
+
+// verifyAssetBytes checks a downloaded archive against the published checksums.
+func verifyAssetBytes(sums map[string]string, name string, data []byte) error {
+	return release.VerifyBytes(sums, name, data)
+}
+
+// downloadChecksums fetches the release's checksums.txt and parses it. The
+// file is looked up among the release assets; a release without one is an error
+// (the verification cannot be skipped silently).
+func downloadChecksums(rel *releaseInfo) (map[string]string, error) {
+	var url string
+	for _, a := range rel.Assets {
+		if a.Name == "checksums.txt" {
+			url = a.URL
+			break
+		}
+	}
+	if url == "" {
+		return nil, fmt.Errorf("release %s has no checksums.txt", rel.TagName)
+	}
+	data, err := downloadAsset(url)
+	if err != nil {
+		return nil, err
+	}
+	sums := release.ParseChecksums(data)
+	if len(sums) == 0 {
+		return nil, fmt.Errorf("checksums.txt of %s is empty", rel.TagName)
+	}
+	return sums, nil
 }

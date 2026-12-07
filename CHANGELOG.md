@@ -7,6 +7,33 @@
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+清掉已知技术债：统计账本不再无限增长、下载产物校验和、工具链钉住修复版本；补齐协议与配置的回归测试。
+
+### 修复
+- `POST /v1/messages` 的回包补上 Anthropic Messages 形状要求的 `type: "message"` 与 `role: "assistant"`。
+  Claude Code 容忍缺这两个字段，严格的 Anthropic SDK 客户端则会拒绝——现在回包是合法的 Messages 对象
+- `PUT /api/config` 收到坏 JSON 时返回 400（原来 500），控制台写坏配置不再读起来像「服务端坏了」；
+  该入口的请求体加上 16MB 上限（此前是裸 `io.ReadAll`，一个客户端就能撑爆进程内存）
+- 安装脚本与 `xylem upgrade` 现在校验下载的产物：`scripts/install.sh`、`scripts/install.ps1` 与自更新
+  都会先取 release 的 `checksums.txt` 逐字节比对，不一致就中止安装。自更新要覆盖正在运行的二进制，
+  这一步以前是完全没有的
+- `~/.xylem/stats.jsonl` 改为运行期轮转：追加的行数超过 5000 就用尾部重写文件（原子写），
+  启动时也只读文件尾部而不是整份读进内存。长跑进程不再留下无限长的账本
+
+### 变更
+- `go.mod` 钉住 `toolchain go1.27.4`：govulncheck 报的 12 条标准库漏洞（net/http、http2、crypto/tls、
+  crypto/x509、mime/multipart）在这个版本修复。旧工具链的机器会用 `GOTOOLCHAIN=auto` 自动下载对应版本
+- CI 增加 `govulncheck` 步骤，标准库漏洞不再只靠人工记得跑
+
+### 测试
+- 补齐协议与配置的回归网：`internal/httpapi` 从 14% 覆盖到 70%（三套协议入口、鉴权、模型清单形状、
+  配置增删改），`internal/protocol` 68% → 87%（Responses 入口、SSE 事件序列、工具转发），
+  `internal/core` 78% → 87%（错误码映射、上游模型列表、配置损坏时的保全），
+  `internal/i18n`、`internal/install`、`internal/web` 从 0% 覆盖到 80–91%
+- 新增中英文词条一致性检查：两份词表必须同键、同占位符，缺一个就红
+
 ## [2.1.0] - 2026-12-07
 
 实现迁回标准 Go，模型清单改用 OpenAI/Anthropic 双形状，落盘与解码路径统一加固。

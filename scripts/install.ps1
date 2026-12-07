@@ -30,6 +30,11 @@ $url = if ($Version -eq "latest") {
 } else {
     "https://github.com/$Repo/releases/download/$Version/$asset"
 }
+$sumsUrl = if ($Version -eq "latest") {
+    "https://github.com/$Repo/releases/latest/download/checksums.txt"
+} else {
+    "https://github.com/$Repo/releases/download/$Version/checksums.txt"
+}
 
 Say "==> 安装 xylem（windows/$arch, $Version）—— 网关 + CLI"
 Say "    $url"
@@ -43,6 +48,25 @@ try {
     } catch {
         Fail "下载失败: $($_.Exception.Message)"
     }
+
+    # 校验下载的包：release 同时发布 checksums.txt，必须逐字节对上才解包。
+    $sumsFile = Join-Path $work "checksums.txt"
+    try {
+        Invoke-WebRequest -Uri $sumsUrl -OutFile $sumsFile -UseBasicParsing
+    } catch {
+        Fail "下载校验和失败: $($_.Exception.Message)"
+    }
+    $expected = $null
+    foreach ($line in Get-Content $sumsFile) {
+        $parts = ($line.Trim() -split '\s+')
+        if ($parts.Count -ge 2 -and $parts[-1].TrimStart('*') -eq $asset) {
+            $expected = $parts[0].ToLower()
+        }
+    }
+    if (-not $expected) { Fail "checksums.txt 里没有 $asset，已中止安装" }
+    $got = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLower()
+    if ($got -ne $expected) { Fail "校验和不匹配：下载的包与 release 不一致，已中止安装" }
+    Ok "校验和通过"
 
     try {
         tar -xzf $archive -C $work

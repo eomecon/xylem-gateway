@@ -34,6 +34,7 @@ func resetStatsForTestWithTruncate(truncate bool) {
 		_ = statsOut.Close()
 		statsOut = nil
 	}
+	statsLines = 0
 	statsFileMu.Unlock()
 	if truncate {
 		_ = os.WriteFile(StatsPath(), nil, 0o600)

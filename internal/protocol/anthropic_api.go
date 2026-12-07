@@ -310,8 +310,12 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 		}
 	}
 	return map[string]any{
-		"id":          resp.ID,
-		"model":       resp.Model,
+		"id":    resp.ID,
+		"model": resp.Model,
+		// The Anthropic Messages shape carries both fields: strict SDKs check
+		// them, and a response without them is not a valid Messages object.
+		"type":        "message",
+		"role":        "assistant",
 		"content":     content,
 		"stop_reason": stopReason,
 		"usage": map[string]any{

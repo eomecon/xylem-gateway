@@ -346,6 +346,14 @@ func DecodeBody(r *http.Request, v any) error {
 	return json.Unmarshal(body, v)
 }
 
+// ReadBody reads a request body with the same 16MB limit DecodeBody applies, and
+// returns the raw bytes. Handlers that persist the body verbatim (the config
+// writer) must use this instead of io.ReadAll(r.Body): an unbounded read lets
+// one client fill the process memory.
+func ReadBody(r *http.Request) ([]byte, error) {
+	return io.ReadAll(io.LimitReader(r.Body, 16<<20))
+}
+
 // authHeaders is the whitelist of inbound headers that may be passed through to upstream providers.
 // includes auth headers and agent session headers (opencode Go needs x-opencode-session for routing/cache optimization).
 var authHeaders = []string{

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/fsx"
 )
 
 // RequestLog records one request: which model the client asked for, where it was routed, and the outcome.
@@ -89,16 +91,28 @@ type HealthView struct {
 
 const (
 	maxRecentLogs = 200
-	// The stats file is append-only JSON Lines; it is trimmed on load so it
-	// never grows without bound.
+	// The stats file is append-only JSON Lines. It is trimmed on load and again
+	// when an append pushes it past maxStatsLines, so a long-running process
+	// cannot grow the file without bound.
 	maxStatsLines = 5000
 	trimStatsTo   = 2000
+	// statsReadChunk is how many bytes of the tail are read back on load. A
+	// record is ~270 bytes, so this covers far more lines than trimStatsTo
+	// while staying a fixed-size read instead of slurping the whole file.
+	statsReadChunk = 1 << 20
+	// statsWriteChunk is how many bytes of the tail are kept when the file is
+	// rewritten after exceeding maxStatsLines.
+	statsWriteChunk = 512 << 10
 )
 
 var (
 	statsOnce   sync.Once
 	statsFileMu sync.Mutex
 	statsOut    *os.File
+	// statsLines counts the lines currently in the ledger file. It is the
+	// rotation trigger: an append that pushes the count past maxStatsLines
+	// rewrites the file with its tail.
+	statsLines  int64
 	statsMu     sync.Mutex
 	statsTotal  int64
 	statsOK     int64
@@ -187,19 +201,12 @@ func ensureStats() {
 }
 
 // loadStats replays the JSONL file into the in-memory counters and recent list.
-// Older lines beyond maxStatsLines are dropped and the file is rewritten.
+// Only the tail of the file is read: the file is append-only and a long-running
+// process may have grown it past what the counters need, so reading the whole
+// file (and then splitting it) would cost memory proportional to uptime.
 func loadStats() {
 	path := StatsPath()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	lines := []string{}
-	for _, raw := range strings.Split(string(data), "\n") {
-		if l := strings.TrimSpace(raw); l != "" {
-			lines = append(lines, l)
-		}
-	}
+	lines := readStatsTail(path)
 	if len(lines) == 0 {
 		return
 	}
@@ -217,12 +224,67 @@ func loadStats() {
 		applyStatLocked(rl)
 	}
 	statsMu.Unlock()
+	statsFileMu.Lock()
+	statsLines = int64(len(lines))
+	statsFileMu.Unlock()
 	if trimmed {
-		_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+		rewriteStats(path, lines)
 	}
 }
 
-// appendStat appends one record as a single JSON line.
+// readStatsTail returns the last complete JSON lines of the stats file, capped
+// at statsReadChunk bytes. A partial first line (the file was appended to
+// while being read) is dropped.
+func readStatsTail(path string) []string {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	size := info.Size()
+	readLen := int64(statsReadChunk)
+	offset := int64(0)
+	if size > readLen {
+		offset = size - readLen
+	}
+	buf := make([]byte, size-offset)
+	if _, err := f.ReadAt(buf, offset); err != nil && len(buf) == 0 {
+		return nil
+	}
+
+	text := string(buf)
+	if offset > 0 {
+		// The chunk starts mid-file: the first line is probably truncated.
+		if i := strings.IndexByte(text, '\n'); i >= 0 {
+			text = text[i+1:]
+		} else {
+			return nil
+		}
+	}
+	lines := []string{}
+	for _, raw := range strings.Split(text, "\n") {
+		if l := strings.TrimSpace(raw); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
+// rewriteStats replaces the stats file with the given lines (already trimmed to
+// the wanted count). The write is atomic so a crash cannot leave a half file.
+func rewriteStats(path string, lines []string) {
+	data := []byte(strings.Join(lines, "\n") + "\n")
+	_ = fsx.WriteFileAtomic(path, data, 0o600)
+}
+
+// appendStat appends one record as a single JSON line. When the file grows
+// past maxStatsLines it is rewritten with the tail, so a long-running process
+// does not keep an ever-growing ledger on disk.
 func appendStat(l RequestLog) {
 	statsFileMu.Lock()
 	defer statsFileMu.Unlock()
@@ -234,6 +296,30 @@ func appendStat(l RequestLog) {
 		return
 	}
 	_, _ = statsOut.Write(append(data, '\n'))
+	statsLines++
+	if statsLines > maxStatsLines {
+		trimStatsFile()
+	}
+}
+
+// trimStatsFile rewrites the ledger with its last trimStatsTo lines and resets
+// the in-memory counter. The caller holds statsFileMu.
+func trimStatsFile() {
+	path := StatsPath()
+	lines := readStatsTail(path)
+	if len(lines) > trimStatsTo {
+		lines = lines[len(lines)-trimStatsTo:]
+	}
+	rewriteStats(path, lines)
+	statsLines = int64(len(lines))
+	// Reopen for append: the old file handle points at the replaced inode.
+	if statsOut != nil {
+		_ = statsOut.Close()
+		statsOut = nil
+	}
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		statsOut = f
+	}
 }
 
 // RecordRequest records one chat request that went through the gateway (success or failure).

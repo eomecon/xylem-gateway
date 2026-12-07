@@ -38,4 +38,6 @@ jobs:
         run: go test ./...
       - name: Gofmt
         run: test -z "$(gofmt -l $(find . -name '*.go' -not -path './.git/*'))"
+      - name: Vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 

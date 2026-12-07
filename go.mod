@@ -2,6 +2,12 @@ module github.com/eomecon/xylem-gateway
 
 go 1.27
 
+// The stdlib vulnerabilities govulncheck reports (net/http, http2, crypto/tls,
+// crypto/x509, mime/multipart) are fixed in go1.27.4. The directive pins the
+// toolchain so a machine with an older 1.27.x does not build a vulnerable
+// binary: `go build` downloads go1.27.4 automatically (GOTOOLCHAIN=auto).
+toolchain go1.27.4
+
 require (
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1

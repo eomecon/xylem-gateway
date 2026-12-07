@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/eomecon/xylem-gateway/internal/core"
@@ -122,12 +121,19 @@ func GetConfig(w http.ResponseWriter, r *http.Request) {
 
 // SaveConfig PUT /api/config
 func SaveConfig(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	body, err := core.ReadBody(r)
 	if err != nil {
 		writeJSON(w, 400, core.BadRequest(err))
 		return
 	}
 	if err := core.SaveConfig(body); err != nil {
+		// A body the client got wrong is a 400, not a gateway failure: the
+		// console sends the whole config back and a malformed one must not
+		// read as "the server is broken".
+		if !json.Valid(body) {
+			writeJSON(w, 400, core.BadRequest(err))
+			return
+		}
 		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
 		return
 	}

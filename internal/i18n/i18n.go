@@ -239,6 +239,21 @@ var zhMessages = map[string]string{
 	"lang.source_system":  "系统语言",
 	"lang.source_default": "默认",
 
+	// update
+	"update.up_to_date":      "已是最新版本",
+	"update.available":       "有新版本 %s（当前 %s）",
+	"update.run_upgrade":     "运行 xylem upgrade 更新",
+	"update.prompt":          "按 Enter 更新，输入其它内容则跳过：",
+	"update.skipped":         "已跳过更新",
+	"update.check_failed":    "检查更新失败：%v",
+	"update.upgrading":       "正在更新到 %s…",
+	"update.asset_missing":   "该版本没有本平台的包：%s",
+	"update.download_failed": "下载失败：%v",
+	"update.checksum_failed": "校验和不匹配：%v",
+	"update.extract_failed":  "解包失败：%v",
+	"update.install_failed":  "安装失败：%v",
+	"update.done":            "已更新到 %s（%s，旧二进制保留为 .bak-<时间戳>）",
+
 	// command help
 	"cmd.short":         "Xylem Gateway：AI 路由网关 + Agent 接入工具",
 	"cmd.long":          "Xylem Gateway 单二进制工具。\n\n  网关:  xylem serve [--addr :10178]\n  接入:  xylem setup --agent claude|codex|opencode|omp [--model auto] [--dry-run] [--yes]\n  查看:  xylem status / xylem agents\n  交互:  xylem tui（选择 Agent 与模型）\n  语言:  xylem lang [zh|en]",
@@ -412,6 +427,7 @@ var enMessages = map[string]string{
 	"update.upgrading":       "updating to %s…",
 	"update.asset_missing":   "no package for this platform in that release: %s",
 	"update.download_failed": "download failed: %v",
+	"update.checksum_failed": "checksum verification failed: %v",
 	"update.extract_failed":  "extract failed: %v",
 	"update.install_failed":  "install failed: %v",
 	"update.done":            "updated to %s (%s, previous binary kept as .bak-<timestamp>)",
