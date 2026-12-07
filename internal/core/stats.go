@@ -288,6 +288,33 @@ func RecordRejected(source, client, requested, reason string) {
 	})
 }
 
+// clientRule maps User-Agent fragments to a display name. The first matching
+// rule wins, so product tokens are listed before the generic SDK/HTTP ones: a
+// UA that carries both "claude-cli" and "openai/" is Claude Code, not an SDK.
+type clientRule struct {
+	name    string
+	needles []string
+	prefix  bool // the UA must start with the needle instead of contain it
+}
+
+var clientRules = []clientRule{
+	{name: "Claude Code", needles: []string{"claude-cli", "claude-code"}},
+	{name: "Codex CLI", needles: []string{"codex"}},
+	{name: "Hermes Agent", needles: []string{"hermes-agent", "hermes/"}},
+	{name: "OpenCode", needles: []string{"opencode"}},
+	{name: "omp", needles: []string{"omp/"}, prefix: true},
+	{name: "Cursor", needles: []string{"cursor"}},
+	{name: "Windsurf", needles: []string{"windsurf"}},
+	{name: "Cline", needles: []string{"cline"}},
+	{name: "Continue", needles: []string{"continue"}},
+	{name: "Aider", needles: []string{"aider"}},
+	{name: "xylem CLI", needles: []string{"xylem-cli"}},
+	{name: "OpenAI SDK", needles: []string{"openai-python", "openai/"}},
+	{name: "Anthropic SDK", needles: []string{"anthropic-python", "anthropic/"}},
+	{name: "curl", needles: []string{"curl"}},
+	{name: "HTTP client", needles: []string{"python-requests", "httpx", "go-http-client"}},
+}
+
 // DetectClient identifies the client type from the User-Agent, returning a display name and the raw UA.
 func DetectClient(r *http.Request) (name, ua string) {
 	if r == nil {
@@ -295,39 +322,18 @@ func DetectClient(r *http.Request) (name, ua string) {
 	}
 	ua = strings.TrimSpace(r.Header.Get("User-Agent"))
 	low := strings.ToLower(ua)
-	switch {
-	case low == "":
+	if low == "" {
 		return "unknown", ""
-	case strings.Contains(low, "claude-cli"), strings.Contains(low, "claude-code"):
-		return "Claude Code", ua
-	case strings.Contains(low, "codex"):
-		return "Codex CLI", ua
-	case strings.Contains(low, "hermes-agent"), strings.Contains(low, "hermes/"):
-		return "Hermes Agent", ua
-	case strings.Contains(low, "opencode"):
-		return "OpenCode", ua
-	case strings.HasPrefix(low, "omp/"):
-		return "omp", ua
-	case strings.Contains(low, "cursor"):
-		return "Cursor", ua
-	case strings.Contains(low, "windsurf"):
-		return "Windsurf", ua
-	case strings.Contains(low, "cline"):
-		return "Cline", ua
-	case strings.Contains(low, "continue"):
-		return "Continue", ua
-	case strings.Contains(low, "aider"):
-		return "Aider", ua
-	case strings.Contains(low, "xylem-cli"):
-		return "xylem CLI", ua
-	case strings.Contains(low, "openai-python"), strings.Contains(low, "openai/"):
-		return "OpenAI SDK", ua
-	case strings.Contains(low, "anthropic-python"), strings.Contains(low, "anthropic/"):
-		return "Anthropic SDK", ua
-	case strings.Contains(low, "curl"):
-		return "curl", ua
-	case strings.Contains(low, "python-requests"), strings.Contains(low, "httpx"), strings.Contains(low, "go-http-client"):
-		return "HTTP client", ua
+	}
+	for _, rule := range clientRules {
+		for _, needle := range rule.needles {
+			if rule.prefix && strings.HasPrefix(low, needle) {
+				return rule.name, ua
+			}
+			if !rule.prefix && strings.Contains(low, needle) {
+				return rule.name, ua
+			}
+		}
 	}
 	if i := strings.IndexByte(ua, ' '); i > 0 {
 		return ua[:minInt(i, 32)], ua

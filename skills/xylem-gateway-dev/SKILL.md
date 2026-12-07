@@ -219,6 +219,21 @@ version bump, a tag, or a push (AGENTS.md). When the user explicitly says commit
    `./xylem version`; `XYLEM_VERSION=vX.Y.Z XYLEM_INSTALL_DIR=<scratch>/inst bash scripts/install.sh`
    exercises the real install path.
 
+## Shared primitives (use these, do not re-implement)
+
+- **`internal/fsx.WriteFileAtomic(path, data, perm)`** is the only way config, agent settings and the
+  self-updater write files: temp file + rename, parent dir 0700, temp removed on failure. Three copies
+  of this used to exist (`core.writeConfigAtomic`, `cli.writeAtomic`, an inline block in
+  `cli.saveConfigLanguage`) and the legacy `config.jsonl` migration wrote non-atomically.
+- **`internal/sse.New(w)` / `Send` / `SendEvent` / `Done`** frames both streaming entries: headers,
+  marshal+write+flush, `[DONE]`. A missing `Flush` is invisible to tests that read the whole body, so
+  neither entry sets those headers itself any more.
+- **`core.clientRules`** is the UA→client table behind `DetectClient`; add a client by adding a rule,
+  not a `case`. Order is significant (product tokens before generic SDK tokens).
+
+When tempted to copy one of these three, extend the shared package instead: the copies drifted in
+mode/dir permissions and in which headers got flushed.
+
 ## Data safety
 
 - Back up `~/.xylem/config.json` (`cp -a`) before any write you did not plan; when restoring an

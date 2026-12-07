@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eomecon/xylem-gateway/internal/fsx"
 	"github.com/eomecon/xylem-gateway/internal/modelspec"
 )
 
@@ -293,13 +294,9 @@ func MigrateLegacyConfig() string {
 		cf, perr := parseConfigJSONL(data)
 		if perr == nil {
 			if out, merr := marshalConfig(cf); merr == nil {
-				if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-					return ""
+				if err := fsx.WriteFileAtomic(dst, out, 0o600); err == nil {
+					return dst
 				}
-				if err := os.WriteFile(dst, out, 0o600); err != nil {
-					return ""
-				}
-				return dst
 			}
 		}
 	}
@@ -308,10 +305,7 @@ func MigrateLegacyConfig() string {
 	if err != nil {
 		return ""
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return ""
-	}
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
+	if err := fsx.WriteFileAtomic(dst, data, 0o600); err != nil {
 		return ""
 	}
 	return dst

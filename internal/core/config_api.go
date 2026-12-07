@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/fsx"
 )
 
 type configFile struct {
@@ -36,16 +37,7 @@ func marshalConfig(cf configFile) ([]byte, error) {
 }
 
 func writeConfigAtomic(path string, data []byte) error {
-	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsx.WriteFileAtomic(path, data, 0o600)
 }
 
 func (r *ModelRegistry) fileConfig() configFile {

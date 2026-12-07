@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eomecon/xylem-gateway/internal/fsx"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 )
 
@@ -100,14 +101,7 @@ func backupFile(path string) (string, error) {
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsx.WriteFileAtomic(path, data, mode)
 }
 
 // ---------- Claude Code ----------

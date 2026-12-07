@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -16,6 +17,32 @@ import (
 type ProviderClient interface {
 	// apiKey is the selected provider account key; empty means no upstream auth (pass inbound headers through).
 	Chat(ctx context.Context, model string, messages []Message, maxTokens int, temperature float64, headers map[string]string, apiKey string) (*ChatResponse, error)
+}
+
+// maxUpstreamBody caps one upstream JSON response. Real completions are a few
+// hundred KB; the cap keeps a broken or hostile upstream from streaming an
+// unbounded body into memory (the error path already had an 8KB limit).
+const maxUpstreamBody = 64 << 20
+
+// decodeUpstream reads one upstream JSON body and unmarshals it.
+//
+// ReadAll + Unmarshal instead of json.NewDecoder: on this repo's payloads the
+// decoder is ~4x slower (it re-enters reflection for every token), and reading
+// the body first is what makes a size limit possible at all. Unmarshal also
+// rejects trailing garbage, which an upstream response should never carry.
+func decodeUpstream(r io.Reader, v any) error {
+	return decodeUpstreamLimit(r, v, maxUpstreamBody)
+}
+
+func decodeUpstreamLimit(r io.Reader, v any, limit int64) error {
+	body, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(body)) > limit {
+		return fmt.Errorf("upstream response exceeds %d bytes", limit)
+	}
+	return json.Unmarshal(body, v)
 }
 
 type UpstreamError struct {
@@ -138,7 +165,7 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 		return nil, upstreamError(resp)
 	}
 	up := &ChatResponseUpstream{}
-	if err := json.NewDecoder(resp.Body).Decode(up); err != nil {
+	if err := decodeUpstream(resp.Body, up); err != nil {
 		return nil, err
 	}
 	if len(up.Choices) == 0 {
@@ -258,7 +285,7 @@ func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req 
 		return nil, upstreamError(resp)
 	}
 	up := &ChatResponseUpstream{}
-	if err := json.NewDecoder(resp.Body).Decode(up); err != nil {
+	if err := decodeUpstream(resp.Body, up); err != nil {
 		return nil, err
 	}
 	if len(up.Choices) == 0 {
@@ -397,7 +424,7 @@ func (c *AnthropicChatClient) post(ctx context.Context, payload map[string]any, 
 		return nil, upstreamError(resp)
 	}
 	up := &AnthropicResponseUpstream{}
-	if err := json.NewDecoder(resp.Body).Decode(up); err != nil {
+	if err := decodeUpstream(resp.Body, up); err != nil {
 		return nil, err
 	}
 	return up, nil

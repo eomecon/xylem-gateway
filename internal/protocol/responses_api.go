@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/sse"
 	"io"
 	"net/http"
 	"strings"
@@ -258,23 +259,17 @@ func buildResponseObject(resp *core.ChatResponse, model string, status string) m
 
 // writeResponsesSSE turns a one-shot core.Chat result into Responses streaming events for Codex to consume.
 func writeResponsesSSE(w http.ResponseWriter, resp *core.ChatResponse, model string) {
-	flusher, ok := w.(http.Flusher)
+	stream, ok := sse.New(w)
 	if !ok {
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
 
 	seq := 0
 	send := func(event string, payload map[string]any) {
 		payload["type"] = event
 		payload["sequence_number"] = seq
 		seq++
-		b, _ := json.Marshal(payload)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
-		flusher.Flush()
+		stream.SendEvent(event, payload)
 	}
 
 	created := buildResponseObject(resp, model, "in_progress")

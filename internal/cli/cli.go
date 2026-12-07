@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/fsx"
 	"github.com/eomecon/xylem-gateway/internal/i18n"
 	"github.com/eomecon/xylem-gateway/internal/modelspec"
 )
@@ -99,16 +100,7 @@ func saveConfigLanguage(path, lang string) error {
 		return err
 	}
 	out = append(out, '\n')
-	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, out, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsx.WriteFileAtomic(path, out, 0o600)
 }
 
 func RunSetup(args []string) int {
