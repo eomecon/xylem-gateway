@@ -8,7 +8,10 @@
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-07
+
+Intent-based selection replaces routing rules: the same candidates score differently per intent,
+provider order is drag-and-drop on the provider page, and every pick is auditable in the ledger.
 
 ### Added
 - Live model health (restored from 0.6.0): the gateway tracks per `provider/model` the request count,
@@ -30,6 +33,30 @@ versions follow [SemVer](https://semver.org/).
   the prompt total internally (input + cache_read + cache_creation) and splits it back into
   `input_tokens` (the uncached part) plus `cache_read` on the way out. Without that split Claude Code
   would count the same tokens twice and the hit rate could exceed 100%.
+
+### Changed
+- Smart selection is now **intent-driven**: every request is first classified as `chat` / `code` /
+  `reasoning` / `long` (tool-carrying turns, code wording, analysis wording, documents above 200KB),
+  then scored with a quality band plus cost/latency weights. The band keeps a cheap model from
+  displacing a clearly stronger one; both band and weights are overridable per intent via
+  `routing.intent`. The class lands in the request ledger (`intent`) and in stats (`by_intent`), and
+  the console's request-stats page gains a “By intent” card.
+- **Routing rules are gone**: `routing.preference`, `routing.strategy`, `routing.fallback_chain` and
+  the console's “Routing” page no longer exist. Provider priority is the `providers` array order in
+  the config file, and it is also the failover order; the provider page reorders by dragging a card or
+  pressing `↑` `↓`, and models reorder the same way (their order only breaks score ties). A legacy
+  `routing.preference_order` is read once for migration and dropped on save.
+- Context estimates are now in tokens (characters/4) against `max_context`. Raw characters were used
+  before, so a 128k model rejected a request of only ~30k tokens. If every candidate overflows, the
+  limit is lifted for one retry instead of failing the turn.
+- The console's “Providers & Models” page gains a “How routing works” card listing the default band
+  and weights for the four intents.
+- Scores are auditable: each request ledger line carries the winning model's breakdown
+  (`band_base` / `cost_term` / `latency_term` / `health_penalty` inside `score`, summing to the
+  total), and `/api/stats` gains `intent_stats` — per intent requests, errors, input/output tokens,
+  cache hits and the average winning score, i.e. every ratio's numerator next to its denominator.
+  The console's intent card becomes a table, and the recent-requests route column shows the total
+  with the full breakdown on hover, so “why this model” can be checked after the fact.
 
 ## [1.0.0] - 2026-12-07
 

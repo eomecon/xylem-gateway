@@ -7,7 +7,9 @@
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [2.0.0] - 2026-12-07
+
+意图选型取代路由规则：同一组候选按意图给不同权重，厂商顺序在厂商页拖，每次选型的评分写进账本。
 
 ### 新增
 - 实时模型健康度（从 0.6.0 恢复）：网关按 `厂商/模型` 记录进程内的请求数、错误数与延迟估计，
@@ -24,6 +26,23 @@
   Anthropic 上游的 `input_tokens` 本身不含缓存读取/写入，网关内部统一按「prompt 总量」归一
   （input + cache_read + cache_creation），回包再拆成 `input_tokens`（未命中部分）+ `cache_read`，
   避免 Claude Code 把同一批 token 记两遍，命中率也不会超过 100%。
+
+### 变更
+- 智能选型改为**意图驱动**：每条请求先判成 `chat` / `code` / `reasoning` / `long`（带 `tools`
+  的回合、代码类措辞、分析类措辞、200KB 以上长文档），再按「质量带 + 成本/延迟权重」打分；
+  质量带保证便宜模型不会把明显更强的候选挤掉，带宽和权重可用 `routing.intent` 按意图覆盖。
+  分类结果写入请求留痕（`intent`）与统计（`by_intent`），控制台「请求统计」页新增「按意图分布」。
+- **移除路由规则**：`routing.preference`、`routing.strategy`、`routing.fallback_chain` 与控制台
+  「路由规则」页不再存在。厂商优先级就是配置里 `providers` 数组的顺序，也是失败兜底顺序；
+  厂商页可拖动卡片或点 `↑` `↓` 调整，模型顺序同样可拖动（评分相同时才决定先后）。
+  旧配置的 `routing.preference_order` 仍被读取一次用于迁移，保存时丢弃。
+- 上下文估算改为按 tokens（字符数/4）与 `max_context` 比较；之前误用字符数，128k 的模型会拒绝
+  只有约 30k tokens 的请求。候选全部超窗时放开限制重试一次，而不是直接报错。
+- 控制台「厂商与模型」页新增「调度说明」卡片，列出四种意图的默认质量带与权重。
+- 评分可追踪：每次请求的留痕带命中模型的评分拆解（`score` 里的 `band_base` / `cost_term` /
+  `latency_term` / `health_penalty`，相加即总分），`/api/stats` 新增 `intent_stats`，按意图汇总
+  请求数、错误、输入/输出 tokens、缓存命中与平均分——比率的分子与分母在同一行。控制台「请求统计」
+  页的意图卡片改为表格，最近请求的路由列显示总分，悬停展开完整拆解，用来核对「为什么选这个模型」。
 
 ## [1.0.0] - 2026-12-07
 
