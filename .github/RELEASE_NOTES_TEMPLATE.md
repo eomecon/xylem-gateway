@@ -20,20 +20,16 @@
 ## 升级
 
 ```bash
-# CLI
+# CLI 与网关是同一个二进制：装好后 `xylem serve` 就是网关
 curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
-
-# 网关（二进制）
-curl -fsSL -o ai-gateway.tar.gz \
-  https://github.com/eomecon/xylem-gateway/releases/download/vX.Y.Z/ai-gateway_$(uname -s | tr 'A-Z' 'a-z')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
-tar xzf ai-gateway.tar.gz
+xylem version
 ```
 
 ## 校验
 
 ```bash
 curl -fsSL https://github.com/eomecon/xylem-gateway/releases/download/vX.Y.Z/checksums.txt
-shasum -a 256 xylem_*.tar.gz ai-gateway_*.tar.gz
+shasum -a 256 xylem_*.tar.gz
 ```
 
 ## 变更清单
