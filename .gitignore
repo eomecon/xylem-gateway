@@ -2,6 +2,8 @@
 ai-gateway
 /xylem
 /xylem.new
+/xylem.exe
+/dist
 *.tmp
 
 # 本地配置（含平台/厂商密钥，不入库）

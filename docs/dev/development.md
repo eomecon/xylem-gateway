@@ -16,6 +16,29 @@ xgo build -o xylem ./app        # 必须带 -o：app 是目录名
 ./xylem serve                   # :10178，控制台 /ui/
 ```
 
+### Makefile 快捷指令
+
+仓库根目录的 `Makefile` 已封装上面的步骤（内部 `unexport GOROOT`，不必每次手动清理）：
+
+```bash
+make                  # 同 make build
+make help             # 列出全部目标
+make build            # 编译 ./app，版本号取自 git describe
+make run PORT=8080    # 编译后 serve 到指定端口
+make serve            # 不重编，直接起已有的 ./xylem
+make tui / status     # 交互式接入 / 网关与 Agent 状态
+make autogen          # 改了 .xgo 后刷新各包 xgo_autogen.go
+make gen              # 由 routes/routes.json 重生成 app/*.yap
+make check            # 提交前门禁，与 CI 同一套检查
+make test / vet / fmt
+make dev              # 监听 .xgo，改动即重编 ./xylem
+make snapshot         # 交叉编译 6 平台 tar.gz + checksums 到 dist/
+make clean / clean-gen / install-deps
+```
+
+`make check` 失败项与 CI 的 `test` job 等价；`make snapshot` 产物结构与
+`release.yml` 一致（`xylem_<os>_<arch>.tar.gz`），可在本地先验证发版产物。
+
 改了 `.xgo` 需要重新生成对应包的 `xgo_autogen.go`：
 
 ```bash

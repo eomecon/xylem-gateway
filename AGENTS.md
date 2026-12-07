@@ -67,6 +67,13 @@ xgo build -o xylem ./app           # single binary: gateway + CLI (-o is require
 go build ./... && go test ./...    # compile + unit tests (including generated code)
 go vet ./...
 
+# or via the Makefile, which already unsets GOROOT: make help
+make build                         # same build, version stamped from git describe
+make check                         # routes --check + go build/vet/test, failures match CI
+make autogen                       # refresh every xgo_autogen.go after editing .xgo
+make dev                           # rebuild ./xylem on every .xgo change
+make snapshot                      # cross-compile the six release tarballs into dist/
+
 ./xylem serve                      # start gateway on :10178, console at /ui/
 ./xylem tui                        # TUI: pick agent → pick model → write config
 ./xylem status                     # gateway status / models / current agent config

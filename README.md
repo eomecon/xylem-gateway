@@ -94,6 +94,9 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 npx skills add eomecon/xgo-dev -g -a claude-code   # 或 -a cursor
 ```
 
+常用命令已收进根目录 `Makefile`：`make help` 看全部，`make build` 编译，`make check` 跑与 CI
+同等的门禁，`make dev` 改动即重编，`make snapshot` 本地产出六平台发版包。
+
 ## 发布
 
 打 `v*` tag 触发 Actions，交叉编译 darwin/linux/windows × amd64/arm64，产出 `xylem_<os>_<arch>.tar.gz`
