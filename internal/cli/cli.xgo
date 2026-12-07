@@ -146,6 +146,11 @@ func RunSetup(args []string) int {
 		fmt.Fprintf(os.Stderr, i18n.Tf("setup.table_warn")+"\n", err)
 	}
 	winCtx, winOut, winSrc := WindowFor(*modelName, models)
+	if winSrc == "auto-min" {
+		fmt.Printf(i18n.Tf("setup.window_auto")+"\n", winCtx)
+	} else if winSrc == "auto" {
+		fmt.Fprintln(os.Stderr, i18n.T("setup.window_unknown"))
+	}
 	if *modelName != "auto" {
 		found := false
 		for _, m := range models {

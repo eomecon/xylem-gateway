@@ -121,18 +121,28 @@ and a `yap/` folder do not work. That is why the whole app lives in the `app/` p
   (`internal/core/router.xgo` `parseModelRef`). **Any** name that matches neither a configured model nor
   a configured provider is treated as `auto` — that is deliberate: agents may pin their own alias and
   still get smart selection, so a request must never 400 just because its model name is unknown
-- The reserved alias is `xylem-v1`. It is what `xylem setup` / `xylem tui` write when the user picks
-  smart selection, and it lives in `internal/cli/agents.xgo` (`Agent.Alias`), `internal/cli/tui.xgo`
-  (`(*tui).alias`), and `internal/cli/opencode.xgo` (the `models` map entry)
+- The reserved alias is `xylem-auto-1.1` (`cli.AutoAlias`). It is what `xylem setup` / `xylem tui`
+  write when the user picks smart selection, and it lives in `internal/cli/agents.xgo`
+  (`Agent.Alias`), `internal/cli/tui.xgo` (`(*tui).alias`), and `internal/cli/opencode.xgo` (the
+  `models` map entry). Claude Code does not know the alias, so the window it assumes would be a
+  default (1m, far too big); `WindowFor` therefore resolves `auto` to the **smallest** known window
+  among the routable models and `claudeApply` writes it as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`. Never
+  borrow a native Anthropic model ID (`modelOverrides`/`modelPicker`) to fake a window — that hides
+  the real name from `xylem status`. `claudeApply` deletes leftover `modelOverrides` entries that
+  point at the alias (`legacyAutoAlias` = `xylem-v1`)
+- Claude Code prints one `unrecognized model` line on startup for the alias. It is expected: the
+  gateway decides per request, so no native ID is both honest and accurate. Do not "fix" it by
+  renaming the alias or resurrecting `modelOverrides`
 - The only selection knobs are `routing.preference` (`quality` default / `cost` / `balanced`) and
   `routing.strategy` (`priority` default / `round_robin`). Add no hidden per-request heuristic that
   bypasses them; if the ranking changes, update `docs/design/routing.md` in the same commit
 - Renaming the alias is a cross-cutting edit — registry/router comments, the three CLI defaults above,
   i18n (`tui.confirm_auto`, `tui.auto_label`), the console hint in `internal/web/public/index.html`,
-  `docs/design/routing.md`, `docs/guide/troubleshooting.md`, and the tests that use `xylem-v1`
-  (`internal/core/gateway_test.go`, `stats_test.go`, `internal/protocol/responses_test.go`,
-  `internal/httpapi/stream_test.go`). Old configs keep working because unknown names degrade to `auto`,
-  so it is **not** a breaking change — say that explicitly in the CHANGELOG
+  `docs/design/routing.md`, `docs/guide/troubleshooting.md`, and the tests that use `xylem-auto-1.1`
+  (`internal/cli/agents_test.go`, `internal/core/gateway_test.go`, `stats_test.go`,
+  `internal/protocol/responses_test.go`, `internal/httpapi/stream_test.go`). Old configs keep working
+  because unknown names degrade to `auto`, so it is **not** a breaking change — say that explicitly
+  in the CHANGELOG
 - Stats keep both sides of the decision (`requested` vs the routed `model`) — never collapse them, or
   the console can no longer show that `auto` was in play
 
@@ -222,8 +232,10 @@ SemVer. Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization:
 3. **Codex caches the old provider**: after editing `~/.codex/config.toml`, a TUI error
    `model provider ... is no longer configured` means the resident app-server holds stale state;
    run `pkill -f 'codex app-server'` and reopen
-4. **Claude Code unknown model**: `ANTHROPIC_MODEL` must be an ID it recognizes (use `claude-sonnet-4-6`);
-   put the real alias in `modelOverrides`. The gateway treats unknown model names as `auto`
+4. **Claude Code model name**: `ANTHROPIC_MODEL` carries the alias (`xylem-auto-1.1`) — never a
+   borrowed Anthropic ID plus `modelOverrides`, that hides the real name and gives the alias a
+   default window. The window is set with `CLAUDE_CODE_MAX_CONTEXT_TOKENS`; the gateway treats the
+   unknown alias as `auto`
 5. **Release CDN delay**: for 1–2 minutes after publishing, `releases/latest/download/...` may still serve the previous version
 6. **Never `pkill` the gateway from inside the gateway process**: use `kill <pid>` or an external process manager
 

@@ -143,12 +143,12 @@ func (m *tui) statusAt(i int) AgentStatus {
 
 func (m *tui) alias() string {
 	if m.mIdx == 0 {
-		return "xylem-v1"
+		return AutoAlias
 	}
 	if m.mIdx-1 < len(m.models) {
 		return m.models[m.mIdx-1].Name
 	}
-	return "xylem-v1"
+	return AutoAlias
 }
 
 func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

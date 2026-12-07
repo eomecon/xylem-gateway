@@ -23,13 +23,23 @@ func withTable(t *testing.T) {
 	}
 }
 
-func TestWindowForAutoPinsNothing(t *testing.T) {
-	models := []ModelInfo{{Name: "claude-sonnet-4-6", MaxContext: 200000}}
-	ctx, out, src := WindowFor("auto", models)
-	if ctx != 0 || out != 0 || src != "auto" {
-		t.Fatalf("auto must not pin a window, got ctx=%d out=%d src=%s", ctx, out, src)
+// Auto is what the agent configs carry, so the window cannot stay unset: Claude Code assumes a big
+// default for a name it does not recognise, and the gateway rejects a request that does not fit the
+// routed model. The lower bound is the smallest window among the routable models.
+func TestWindowForAutoUsesSmallestWindow(t *testing.T) {
+	models := []ModelInfo{
+		{Name: "claude-sonnet-4-6", MaxContext: 200000},
+		{Name: "gpt-4o", MaxContext: 128000},
+		{Name: "no-window", MaxContext: 0},
 	}
-	if ctx, _, _ := WindowFor("", models); ctx != 0 {
+	ctx, out, src := WindowFor("auto", models)
+	if ctx != 128000 || out != 0 || src != "auto-min" {
+		t.Fatalf("auto must take the smallest known window, got ctx=%d out=%d src=%s", ctx, out, src)
+	}
+	if ctx, _, src := WindowFor("auto", nil); ctx != 0 || src != "auto" {
+		t.Fatalf("auto with no models must not pin a window, got %d/%s", ctx, src)
+	}
+	if ctx, _, _ := WindowFor("", models); ctx != 128000 {
 		t.Fatalf("empty model must behave like auto, got %d", ctx)
 	}
 }

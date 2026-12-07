@@ -7,7 +7,7 @@
 | `auto` 或留空 | 按 `routing.preference` 选型（`quality` / `cost` / `balanced`），并跳过上下文窗口不足的模型 |
 | 具体模型名，如 `deepseek-v4.1-flash` | 跨厂商按优先级精确匹配 |
 | `provider:model`，如 `opencode:deepseek-v4.1-flash` | 锁定该厂商，不跨厂商兜底 |
-| 未知模型名，如 `xylem-v1` | 视为 `auto`，方便 Agent 写自定义别名 |
+| 未知模型名，如 `xylem-auto-1.1` | 视为 `auto`，方便 Agent 写自定义别名 |
 
 ## 选型
 

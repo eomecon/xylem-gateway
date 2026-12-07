@@ -20,7 +20,7 @@ type ApplyOptions struct {
 	GatewayURL string
 	APIKey     string
 	Model      string // empty or "auto" means smart selection
-	MaxContext int    // 0 = leave the window to the gateway (auto selection)
+	MaxContext int    // 0 = unknown; leave the window out of the agent config
 	MaxOutput  int    // 0 = keep the agent's own default
 	DryRun     bool
 }
@@ -45,9 +45,18 @@ type Agent struct {
 	ConfigAt func() string
 }
 
+// AutoAlias is the model name agents carry when the user picks smart selection. The gateway
+// treats names it does not know as auto, so it is a marker readable in agent configs, not a
+// server-side registration. Renaming it is a cross-cutting edit: see AGENTS.md.
+const AutoAlias = "xylem-auto-1.1"
+
+// legacyAutoAlias is the pre-rename alias. Configs written by older versions still carry it;
+// `xylem setup` rewrites them to AutoAlias (unknown names degrade to auto, so nothing breaks).
+const legacyAutoAlias = "xylem-v1"
+
 func (a Agent) Alias(opts ApplyOptions) string {
 	if opts.Model == "" || opts.Model == "auto" {
-		return "xylem-v1" // the gateway uses smart selection for unknown model names
+		return AutoAlias
 	}
 	return opts.Model
 }
@@ -138,11 +147,6 @@ func claudeCurrent() (model, base string) {
 			base = v
 		}
 	}
-	if ov, ok := d["modelOverrides"].(map[string]string); ok {
-		if alias, ok := ov[model]; ok {
-			model = model + " → " + alias
-		}
-	}
 	return model, base
 }
 
@@ -171,8 +175,11 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	if opts.APIKey != "" {
 		set("ANTHROPIC_AUTH_TOKEN", opts.APIKey)
 	}
-	// The session uses a model ID Claude Code recognizes; the gateway receives the alias, avoiding unrecognized_model warnings
-	set("ANTHROPIC_MODEL", "claude-sonnet-4-6")
+	alias := Agent{}.Alias(opts)
+	// The alias is the model name Claude Code sends; the gateway turns an unknown name into smart
+	// selection. Claude Code does not know the alias, so the window comes from
+	// CLAUDE_CODE_MAX_CONTEXT_TOKENS (written below) rather than from a native-ID stand-in.
+	set("ANTHROPIC_MODEL", alias)
 	if opts.MaxContext > 0 {
 		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", fmt.Sprint(opts.MaxContext))
 	} else if old, ok := env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]; ok {
@@ -185,16 +192,22 @@ func claudeApply(opts ApplyOptions) (*ApplyResult, error) {
 	}
 	d["env"] = env
 
-	ov, _ := d["modelOverrides"].(map[string]any)
-	if ov == nil {
-		ov = map[string]any{}
+	// Older setups mapped a native ID onto the alias so Claude Code would not complain, which also
+	// gave the alias a default window and hid the real name in `xylem status`. Drop those entries.
+	if ov, ok := d["modelOverrides"].(map[string]any); ok {
+		for k, v := range ov {
+			s, _ := v.(string)
+			if s == alias || s == AutoAlias || s == legacyAutoAlias {
+				delete(ov, k)
+				changes = append(changes, "modelOverrides.${k} 移除（不再借用原生模型名）")
+			}
+		}
+		if len(ov) == 0 {
+			delete(d, "modelOverrides")
+		} else {
+			d["modelOverrides"] = ov
+		}
 	}
-	alias := Agent{}.Alias(opts)
-	if old, _ := ov["claude-sonnet-4-6"].(string); old != alias {
-		changes = append(changes, "modelOverrides.claude-sonnet-4-6 = ${alias}")
-	}
-	ov["claude-sonnet-4-6"] = alias
-	d["modelOverrides"] = ov
 
 	out, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {

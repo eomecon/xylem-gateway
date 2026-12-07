@@ -578,10 +578,10 @@
           <div class="card-desc" data-i18n-html="claude.note">脚本会写入 <span class="mono">~/.claude/settings.json</span> 的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：</div>
           <div class="code-block"><span class="prompt">$</span> export ANTHROPIC_BASE_URL="<span id="envBase"></span>"
 <span class="prompt">$</span> export ANTHROPIC_AUTH_TOKEN="&lt;你的 API Key&gt;"
-<span class="prompt">$</span> export ANTHROPIC_MODEL="claude-sonnet-4-6"   <span class="muted"># 需是 claude 认识的 ID</span>
+<span class="prompt">$</span> export ANTHROPIC_MODEL="xylem-auto-1.1"   <span class="muted"># 未知模型名由网关按智能选型处理</span>
 <span class="prompt">$</span> export CLAUDE_CODE_MAX_CONTEXT_TOKENS=128000
 <span class="prompt">$</span> claude
-<span class="muted"># settings.json 里再加 "modelOverrides": { "claude-sonnet-4-6": "xylem-v1" }，网关对未知模型名走智能选型</span></div>
+<span class="muted"># 也可写具体模型名；窗口用 CLAUDE_CODE_MAX_CONTEXT_TOKENS 给，不用借原生模型名</span></div>
           <div class="kv"><span class="k">协议端点</span><span class="v mono">POST /v1/messages（Anthropic 格式）</span></div>
           <div class="kv"><span class="k">鉴权透传</span><span class="v">Authorization / x-api-key / anthropic-version 白名单透传上游</span></div>
           <div class="kv"><span class="k">模型切换</span><span class="v">claude 内 /model 选择下方可用模型</span></div>
@@ -883,8 +883,8 @@ const EN = {
   "最近 ": "last ",
   " 条合计": " requests",
   "export ANTHROPIC_AUTH_TOKEN=\"<你的 API Key>\"": "export ANTHROPIC_AUTH_TOKEN=\"<your API key>\"",
-  "# 需是 claude 认识的 ID": "# must be an ID that claude recognizes",
-  "# settings.json 里再加 \"modelOverrides\": { \"claude-sonnet-4-6\": \"xylem-v1\" }，网关对未知模型名走智能选型": "# also add \"modelOverrides\": { \"claude-sonnet-4-6\": \"xylem-v1\" } to settings.json; the gateway treats unknown models as auto",
+  "# 未知模型名由网关按智能选型处理": "# unknown model names are handled as smart selection by the gateway",
+  "# 也可写具体模型名；窗口用 CLAUDE_CODE_MAX_CONTEXT_TOKENS 给，不用借原生模型名": "# a concrete model name works too; set the window with CLAUDE_CODE_MAX_CONTEXT_TOKENS instead of borrowing a native model name",
   "POST /v1/messages（Anthropic 格式）": "POST /v1/messages (Anthropic format)",
   "Authorization / x-api-key / anthropic-version 白名单透传上游": "Authorization / x-api-key / anthropic-version are passed through to the upstream",
   "claude 内 /model 选择下方可用模型": "use /model inside claude to pick a model below",

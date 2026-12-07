@@ -143,8 +143,8 @@ func opencodeApply(opts ApplyOptions) (*ApplyResult, error) {
 	if opts.APIKey != "" {
 		settings["apiKey"] = opts.APIKey
 	}
-	models := map[string]any{"xylem-v1": map[string]any{"name": "xylem-v1"}}
-	if alias != "xylem-v1" {
+	models := map[string]any{AutoAlias: map[string]any{"name": AutoAlias}}
+	if alias != AutoAlias {
 		models[alias] = map[string]any{"name": alias}
 	}
 	providers["xylem"] = map[string]any{

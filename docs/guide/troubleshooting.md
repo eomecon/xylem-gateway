@@ -33,14 +33,17 @@ pkill -f 'codex app-server'   # 然后重开 codex
 
 `xylem setup --agent codex` 已会自动处理（检测到 app-server 早于配置修改时间就 SIGTERM）。
 
-**Claude Code 告警 `unrecognized_model`**
-`ANTHROPIC_MODEL` 必须是 Claude Code 认识的 ID。
+**Claude Code 提示模型未知**
+`ANTHROPIC_MODEL` 直接写别名（`xylem-auto-1.1`），窗口用 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 显式给，
+不要借一个原生模型 ID 再拿 `modelOverrides` 改名——那样 `xylem status` 看到的是别的名字，
+Claude Code 也只会按默认窗口算。`xylem setup --agent claude` 会自动写好这两项，并清掉旧版留下的
+`modelOverrides: { "claude-sonnet-4-6": "xylem-v1" }`。
 
 ```json
 {
   "env": {
-    "ANTHROPIC_MODEL": "claude-sonnet-4-6",
-    "modelOverrides": { "claude-sonnet-4-6": "xylem-v1" }
+    "ANTHROPIC_MODEL": "xylem-auto-1.1",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "128000"
   }
 }
 ```

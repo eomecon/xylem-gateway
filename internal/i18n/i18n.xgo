@@ -109,6 +109,7 @@ var zhMessages = map[string]string{
 	"setup.model_warn":     "警告: 模型 %q 不在网关可用模型里（仍会写入，网关会按智能选型处理）",
 	"setup.window_catalog": "    窗口: %d / 输出 %d（来自网关目录中该模型的值）\n",
 	"setup.window_table":   "    窗口: %d / 输出 %d（来自本地模型表，models.dev 同步）\n",
+	"setup.window_auto":    "    窗口: %d（auto 取可用模型里最小的窗口，任何选型都不会超）",
 	"setup.window_unknown": "    未找到该模型的窗口信息：不写窗口参数，交给网关按请求决定",
 	"setup.table_warn":     "模型表同步失败（联网后 `xylem models sync` 可修复）: %v",
 	"setup.unknown_agent":  "未知 agent: %s（支持 claude / codex）",
@@ -208,7 +209,7 @@ var zhMessages = map[string]string{
 
 	"tui.nav_model":     "↑/↓ 选择 · Enter 下一步 · Esc 返回",
 	"tui.auto_label":    "auto · 智能选型（质量/成本/延迟）",
-	"tui.confirm_auto":  "auto（网关智能选型，别名 xylem-v1）",
+	"tui.confirm_auto":  "auto（网关智能选型，别名 xylem-auto-1.1）",
 	"tui.confirm_ctx":   "%d tokens · 输出 %d（所选模型的真实值）",
 	"tui.confirm_warn":  "将修改上述文件（自动备份 .bak-时间戳）",
 	"tui.confirm_hint":  "Enter 写入 · Esc 返回",
@@ -278,6 +279,7 @@ var enMessages = map[string]string{
 	"setup.model_warn":     "warning: model %q is not in the gateway model list (writing anyway; the gateway falls back to auto)",
 	"setup.window_catalog": "    window: %d / output %d (from the gateway catalog for this model)\n",
 	"setup.window_table":   "    window: %d / output %d (from the local table synced from models.dev)\n",
+	"setup.window_auto":    "    window: %d (auto uses the smallest window among available models, so no routing can overflow)",
 	"setup.window_unknown": "    no window known for this model: leaving it unset so the gateway decides per request",
 	"setup.table_warn":     "model table sync failed (run `xylem models sync` once online): %v",
 	"setup.unknown_agent":  "unknown agent: %s (supported: claude / codex)",
@@ -373,7 +375,7 @@ var enMessages = map[string]string{
 
 	"tui.nav_model":     "↑/↓ select · Enter next · Esc back",
 	"tui.auto_label":    "auto · smart selection (quality/cost/latency)",
-	"tui.confirm_auto":  "auto (gateway smart selection, alias xylem-v1)",
+	"tui.confirm_auto":  "auto (gateway smart selection, alias xylem-auto-1.1)",
 	"tui.confirm_ctx":   "%d tokens · output %d (real values for the selected model)",
 	"tui.confirm_warn":  "the files above will be modified (auto backup .bak-<timestamp>)",
 	"tui.confirm_hint":  "Enter write · Esc back",
