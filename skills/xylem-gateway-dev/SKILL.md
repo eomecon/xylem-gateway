@@ -199,6 +199,26 @@ an empty `HOME`, once with a deliberately corrupt `~/.xylem/config.json` (the lo
 must not let the next save overwrite providers it could not parse — the broken file is copied to
 `config.json.broken-<unix>` first).
 
+## Release
+
+Feature work and releases are separate commits: `feat(...)` never carries a CHANGELOG rewrite, a
+version bump, a tag, or a push (AGENTS.md). When the user explicitly says commit+push+release:
+
+1. `feat(scope)!: …` for the work (CHANGELOG untouched), then promote `## [未发布]` /
+   `## [Unreleased]` to `## [X.Y.Z] - <date>` plus a one-line theme and commit
+   `chore(release): vX.Y.Z`. Removing a config field (e.g. `routing.preference`) is breaking →
+   `!` in the feature commit and a MAJOR bump.
+2. `git tag -a vX.Y.Z -m "vX.Y.Z: <theme>"`, push branch, push tag.
+3. `.github/workflows/release.yml` builds the six tarballs + `checksums.txt` and creates the
+   GitHub release itself; poll `gh run list --workflow release.yml`, then replace the body:
+   `gh release edit vX.Y.Z --notes-file <file>` with the six-section template
+   (`.github/RELEASE_NOTES_TEMPLATE.md`).
+4. Verify the artifact, not just the release page: in a scratch dir outside the repo
+   `gh release download vX.Y.Z -R eomecon/xylem-gateway --pattern 'checksums.txt' --pattern
+   'xylem_linux_amd64.tar.gz'` (without `-R` it fails: not a git repo), `sha256sum -c`, then run
+   `./xylem version`; `XYLEM_VERSION=vX.Y.Z XYLEM_INSTALL_DIR=<scratch>/inst bash scripts/install.sh`
+   exercises the real install path.
+
 ## Data safety
 
 - Back up `~/.xylem/config.json` (`cp -a`) before any write you did not plan; when restoring an
