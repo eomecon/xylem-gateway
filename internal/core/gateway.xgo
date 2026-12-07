@@ -108,19 +108,14 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	if err != nil {
 		return nil, err
 	}
-	// Provider attempt order: with a provider specified use only it; otherwise preferred provider (best model) -> fallback chain (deduped)
+	// Provider attempt order: an explicit provider is used alone; otherwise fail over through every
+	// provider in priority order (the order edited on the console's provider page). Providers without
+	// a matching candidate (e.g. the model was requested by name) still get their best model via
+	// modelFor, so a failure never ends the turn while another provider is configured.
 	providerFilter, _ := r.parseModelRef(req)
 	order := []string{providerFilter}
 	if providerFilter == "" {
-		order = []string{candidates[0].Provider}
-		seen := map[string]bool{order[0]: true}
-		for _, n := range r.Routing.FallbackChain {
-			if n == "" || seen[n] {
-				continue
-			}
-			seen[n] = true
-			order = append(order, n)
-		}
+		order = r.providerPriority()
 	}
 	var lastErr error
 	for _, name := range order {
@@ -200,22 +195,18 @@ func (r *ModelRegistry) modelFor(req *ChatRequest, provider string, candidates [
 	if !ok || len(p.Models) == 0 {
 		return RouteDecision{}, errors.New("provider has no models: " + provider)
 	}
-	preference := r.Routing.Preference
-	if preference == "" {
-		preference = prefQuality
-	}
-	ranked := rankModels(p, estimateContextLength(req), preference)
+	ranked := r.rankModels(p, estimateContextLength(req), Intent(req.Intent))
 	if len(ranked) == 0 {
 		return RouteDecision{}, errors.New("provider has no suitable models: " + provider)
 	}
-	m := ranked[0]
 	return RouteDecision{
 		Provider:  p.Name,
-		Model:     m.Name,
-		Display:   m.Display,
-		Quality:   m.Quality,
-		Cost:      m.Cost,
-		LatencyMs: m.LatencyMs,
+		Model:     ranked[0].Name,
+		Display:   ranked[0].Display,
+		Quality:   ranked[0].Quality,
+		Cost:      ranked[0].Cost,
+		LatencyMs: ranked[0].LatencyMs,
+		Score:     ranked[0].Breakdown,
 	}, nil
 }
 

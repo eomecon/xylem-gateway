@@ -28,6 +28,35 @@ type RequestLog struct {
 	// CachedIn is the part of TokensIn served from the upstream prefix cache. 0 when the upstream
 	// does not report it.
 	CachedIn int `json:"cached_in,omitempty"`
+	// Intent is what auto selection classified the turn as (chat/code/reasoning/long).
+	Intent string `json:"intent,omitempty"`
+	// Score is the intent-weighted breakdown of the served model (nil for requests that never got
+	// as far as a route pick, and for lines written before this was tracked).
+	Score *ScoreBreakdown `json:"score,omitempty"`
+}
+
+// IntentStat aggregates one intent's traffic. Every ratio the console shows has its numerator here
+// (tokens, cached tokens, errors) next to the denominator (requests), so a shift in the aggregate can
+// be traced to the term that caused it instead of guessed from a single percentage.
+type IntentStat struct {
+	Requests     int64
+	Errors       int64
+	TokensIn     int64
+	TokensOut    int64
+	CachedIn     int64
+	ScoreSamples int64
+	ScoreSum     float64
+}
+
+// IntentStatView is the console-facing shape of IntentStat (AvgScore replaces the raw sum).
+type IntentStatView struct {
+	Requests     int64   `json:"requests"`
+	Errors       int64   `json:"errors"`
+	TokensIn     int64   `json:"tokens_in"`
+	TokensOut    int64   `json:"tokens_out"`
+	CachedIn     int64   `json:"cached_in"`
+	ScoreSamples int64   `json:"score_samples"`
+	AvgScore     float64 `json:"avg_score"`
 }
 
 type StatsSnapshot struct {
@@ -41,7 +70,12 @@ type StatsSnapshot struct {
 	// Health carries the live per-model error rate and latency estimate that auto selection uses to
 	// order candidates. Empty until the first requests land.
 	Health map[string]HealthView `json:"health"`
-	Recent []RequestLog          `json:"recent"`
+	// ByIntent shows how auto selection classified recent traffic (chat/code/reasoning/long).
+	ByIntent map[string]int64 `json:"by_intent"`
+	// IntentStats carries the numerators behind by_intent: tokens, cache hits, errors and the average
+	// winning score per intent.
+	IntentStats map[string]IntentStatView `json:"intent_stats"`
+	Recent      []RequestLog              `json:"recent"`
 }
 
 // HealthView is the console-facing shape of one model's live health.
@@ -73,6 +107,8 @@ var (
 	statsClient = map[string]int64{}
 	statsProv   = map[string]int64{}
 	statsModel  = map[string]int64{}
+	statsIntent = map[string]int64{}
+	intentStats = map[string]*IntentStat{}
 	statsRecent []RequestLog
 )
 
@@ -107,6 +143,25 @@ func applyStatLocked(l RequestLog) {
 	}
 	if l.Model != "" {
 		statsModel[l.Provider+"/"+l.Model]++
+	}
+	if l.Intent != "" {
+		statsIntent[l.Intent]++
+		s := intentStats[l.Intent]
+		if s == nil {
+			s = &IntentStat{}
+			intentStats[l.Intent] = s
+		}
+		s.Requests++
+		s.TokensIn += int64(l.TokensIn)
+		s.TokensOut += int64(l.TokensOut)
+		s.CachedIn += int64(l.CachedIn)
+		if l.Status != "ok" {
+			s.Errors++
+		}
+		if l.Score != nil {
+			s.ScoreSum += l.Score.Score
+			s.ScoreSamples++
+		}
 	}
 	statsRecent = append(statsRecent, RequestLog{})
 	copy(statsRecent[1:], statsRecent[:len(statsRecent)-1])
@@ -195,11 +250,14 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 		if l.Requested == "" {
 			l.Requested = "auto"
 		}
+		l.Intent = req.Intent
 	}
 	if resp != nil {
 		if resp.Route != nil {
 			l.Provider = resp.Route.Provider
 			l.Model = resp.Route.Model
+			score := resp.Route.Score
+			l.Score = &score
 		}
 		if l.Model == "" {
 			l.Model = resp.Model
@@ -296,6 +354,21 @@ func GetStats() StatsSnapshot {
 		}
 		return out
 	}
+	intentViews := make(map[string]IntentStatView, len(intentStats))
+	for k, s := range intentStats {
+		view := IntentStatView{
+			Requests:     s.Requests,
+			Errors:       s.Errors,
+			TokensIn:     s.TokensIn,
+			TokensOut:    s.TokensOut,
+			CachedIn:     s.CachedIn,
+			ScoreSamples: s.ScoreSamples,
+		}
+		if s.ScoreSamples > 0 {
+			view.AvgScore = s.ScoreSum / float64(s.ScoreSamples)
+		}
+		intentViews[k] = view
+	}
 	recent := make([]RequestLog, len(statsRecent))
 	copy(recent, statsRecent)
 	var health map[string]HealthView
@@ -314,14 +387,16 @@ func GetStats() StatsSnapshot {
 		}
 	}
 	return StatsSnapshot{
-		Total:      statsTotal,
-		OK:         statsOK,
-		Err:        statsErr,
-		BySource:   cp(statsSource),
-		ByClient:   cp(statsClient),
-		ByProvider: cp(statsProv),
-		ByModel:    cp(statsModel),
-		Health:     health,
-		Recent:     recent,
+		Total:       statsTotal,
+		OK:          statsOK,
+		Err:         statsErr,
+		BySource:    cp(statsSource),
+		ByClient:    cp(statsClient),
+		ByProvider:  cp(statsProv),
+		ByModel:     cp(statsModel),
+		Health:      health,
+		ByIntent:    cp(statsIntent),
+		IntentStats: intentViews,
+		Recent:      recent,
 	}
 }

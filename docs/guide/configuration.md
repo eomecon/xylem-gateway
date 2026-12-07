@@ -28,13 +28,16 @@
     }
   ],
   "routing": {
-    "preference": "balanced",
-    "strategy": "priority",
-    "preference_order": ["opencode"],
-    "fallback_chain": ["opencode"]
+    "intent": {
+      "chat": { "quality_band": 0.55, "cost_weight": 0.75, "latency_weight": 0.25 }
+    }
   }
 }
 ```
+
+`providers` 数组的顺序就是优先级与兜底顺序；`routing` 只用于按意图覆盖评分权重（可整段省略）。
+旧配置里的 `preference` / `strategy` / `preference_order` / `fallback_chain` 不再生效，
+其中 `preference_order` 会被读取一次做迁移，保存时丢弃。
 
 ## 统计文件
 
@@ -48,8 +51,8 @@
 |---|---|
 | `api_key` | 客户端访问网关用的 key；留空则不校验推理入口 |
 | `language` | 界面语言 `zh` / `en`；留空则跟随系统 |
-| `providers[]` | 厂商列表 |
-| `routing` | 选型策略 |
+| `providers[]` | 厂商列表；数组顺序 = 厂商优先级 = 失败兜底顺序 |
+| `routing.intent` | 按意图覆盖质量带/成本/延迟权重，缺省用内置值（见 `docs/design/routing.md`） |
 
 **provider**
 

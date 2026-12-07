@@ -58,7 +58,8 @@ func newTestRegistry(t *testing.T) (*ModelRegistry, string) {
 	return reg, path
 }
 
-func TestSelectPrefersHighestQualityModel(t *testing.T) {
+// 同一组候选：chat 走质量带内的便宜模型，code（带 tools）走质量最高的模型。
+func TestSelectVariesByIntent(t *testing.T) {
 	reg, _ := newTestRegistry(t)
 	cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hello"}}}, 500)
 	if err != nil {
@@ -67,11 +68,18 @@ func TestSelectPrefersHighestQualityModel(t *testing.T) {
 	if len(cands) == 0 {
 		t.Fatal("no candidates")
 	}
-	if cands[0].Model != "gpt-4o" {
-		t.Fatalf("want highest quality model gpt-4o, got %s", cands[0].Model)
-	}
 	if cands[0].Provider != "openai-gpt" {
-		t.Fatalf("want openai-gpt provider, got %s", cands[0].Provider)
+		t.Fatalf("want openai-gpt provider first, got %s", cands[0].Provider)
+	}
+	if cands[0].Model != "gpt-4o-mini" {
+		t.Fatalf("chat intent should pick the cheap in-band model, got %s", cands[0].Model)
+	}
+	cands, err = reg.Select(&ChatRequest{Tools: []byte(`[{"type":"function"}]`), Messages: []Message{{Role: "user", Content: "hello"}}}, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cands[0].Model != "gpt-4o" {
+		t.Fatalf("code intent should pick the highest quality model, got %s", cands[0].Model)
 	}
 }
 
@@ -734,26 +742,67 @@ func TestAccountWeightedOrder(t *testing.T) {
 	}
 }
 
-func TestSelectRoundRobinStrategy(t *testing.T) {
+// 厂商优先级 = 配置里 providers 数组的顺序，控制台厂商页改顺序即改优先级。
+func TestProviderArrayOrderIsPriority(t *testing.T) {
 	cfg := `{"providers":[
-	  {"name":"a","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"ma","display":"A","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]},
-	  {"name":"b","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"mb","display":"B","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}
-	],"routing":{"preference_order":["a","b"],"fallback_chain":["a","b"],"strategy":"round_robin"}}`
+	  {"name":"zeta","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"mz","display":"Z","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]},
+	  {"name":"alpha","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"ma","display":"A","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}
+	]}`
 	reg, err := LoadRegistry(writeConfig(t, cfg))
 	if err != nil {
 		t.Fatal(err)
 	}
 	InitRegistry(reg)
-	firstProviders := map[string]int{}
-	for i := 0; i < 4; i++ {
-		cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
-		if err != nil {
-			t.Fatal(err)
-		}
-		firstProviders[cands[0].Provider]++
+	cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if firstProviders["a"] != 2 || firstProviders["b"] != 2 {
-		t.Fatalf("round_robin should alternate, got %+v", firstProviders)
+	if cands[0].Provider != "zeta" {
+		t.Fatalf("providers array order must win over name order, got %+v", cands)
+	}
+}
+
+// 旧配置的 routing.preference_order 仍要被尊重一次，随后落盘顺序接管。
+func TestLegacyPreferenceOrderMigrates(t *testing.T) {
+	path := writeConfig(t, `{"providers":[
+	  {"name":"a","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"ma","display":"A","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]},
+	  {"name":"b","api_type":"openai","base_url":"http://127.0.0.1:1","timeout_ms":1000,"models":[{"name":"mb","display":"B","quality":0.5,"cost":0.01,"latency_ms":100,"max_context":8000}]}
+	],"routing":{"preference_order":["b","a"],"fallback_chain":["b","a"],"strategy":"priority"}}`)
+	reg, err := LoadRegistry(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitRegistry(reg)
+	cands, err := reg.Select(&ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cands[0].Provider != "b" {
+		t.Fatalf("legacy preference_order not honoured, got %+v", cands)
+	}
+	body, err := GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveConfig(body); err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Providers []ProviderConfig `json:"providers"`
+		Routing   map[string]any   `json:"routing"`
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Providers) != 2 || saved.Providers[0].Name != "b" {
+		t.Fatalf("saved providers should keep migrated order: %+v", saved.Providers)
+	}
+	if _, ok := saved.Routing["preference_order"]; ok {
+		t.Fatalf("legacy routing.preference_order should be dropped on save: %+v", saved.Routing)
 	}
 }
 
@@ -798,16 +847,7 @@ func TestModelRefRouting(t *testing.T) {
 		t.Fatalf("model ref should match cheap2 only, got %+v", cands)
 	}
 
-	// cost 偏好 → p1/cheap 优于 p1/strong
-	reg.Routing.Preference = prefCost
-	cands, err = reg.Select(&ChatRequest{Model: "auto", Messages: []Message{{Role: "user", Content: "hi"}}}, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cands[0].Model != "cheap" {
-		t.Fatalf("cost preference should pick cheap, got %+v", cands[0])
-	}
-	reg.Routing.Preference = ""
+	// auto 选型按意图评分：chat 的质量带很宽，便宜模型胜出（细节见 router_intent_test.go）
 }
 
 func TestProviderRefDisablesCrossProviderFallback(t *testing.T) {

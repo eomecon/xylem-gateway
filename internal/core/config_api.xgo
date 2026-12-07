@@ -84,6 +84,13 @@ func (r *ModelRegistry) refresh() {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return
 	}
+	var legacy struct {
+		Routing struct {
+			PreferenceOrder []string `json:"preference_order"`
+		} `json:"routing"`
+	}
+	_ = json.Unmarshal(data, &legacy)
+	r.providerOrder = mergeProviderOrder(c.Providers, legacy.Routing.PreferenceOrder)
 	r.Providers = make(map[string]*ProviderConfig, len(c.Providers))
 	for _, p := range c.Providers {
 		r.Providers[p.Name] = &p
@@ -181,12 +188,24 @@ func maskKey(k string) string {
 func configToFile(reg *ModelRegistry) configFile {
 	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing}
 	cf.APIKey = maskKey(reg.PlatformKey)
-	// reg.Providers 是 map，直接遍历顺序随机；先按名字排序，控制台列表和落盘配置才是稳定顺序。
+	// Provider priority IS the array order, so write providerOrder first; anything missing from it
+	// (e.g. a provider added behind our back) is appended in name order instead of being dropped.
 	names := make([]string, 0, len(reg.Providers))
-	for name := range reg.Providers {
-		names = append(names, name)
+	seen := make(map[string]bool, len(reg.Providers))
+	for _, name := range reg.providerOrder {
+		if _, ok := reg.Providers[name]; ok && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
 	}
-	sort.Strings(names)
+	rest := make([]string, 0, len(reg.Providers))
+	for name := range reg.Providers {
+		if !seen[name] {
+			rest = append(rest, name)
+		}
+	}
+	sort.Strings(rest)
+	names = append(names, rest...)
 	for _, name := range names {
 		p := reg.Providers[name]
 		cp := *p

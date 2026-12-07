@@ -84,6 +84,15 @@ kill by PID and confirm with `ss -ltn`.
 reliable for local variables only; for constants or expressions use `+` concatenation. The compiler
 message names the constant, not the literal, so it looks like a bad field access.
 
+**Renaming a constant in `.xgo` needs `make autogen` before any `go test` / `go vet`.**
+Test files are plain `.go` and only see the generated `xgo_autogen.go`; renaming
+`intentLongMinChars` → `intentLongMinBytes` left `go vet` reporting `undefined: intentLongMinBytes`
+in the *test* while the `.xgo` itself was correct. Autogen, then check.
+
+**`AGENTS.md` is a protected file.** Editing it prompts the user for approval; a timeout is a
+refusal and re-trying through terminal is forbidden. If the routing bullet there still describes
+`routing.preference`, ask the user to approve the update instead of shipping docs that disagree.
+
 **The auto alias is the value of `ANTHROPIC_MODEL` itself** (`cli.AutoAlias` = `xylem-auto-1.1`).
 Do not borrow a native Claude model ID and rename it through `modelOverrides`/`modelPicker`: the
 config then shows a name the user never picked, and Claude Code gives the alias a default window.
@@ -94,6 +103,48 @@ alias is cross-cutting: `AutoAlias`/`legacyAutoAlias` (`agents.xgo`), `alias()` 
 models map (`opencode.xgo`), `tui.confirm_auto` (`i18n.xgo`), the router comment, the console hint
 plus its `index.html` translation-map key, `AGENTS.md`, `docs/design/routing.md`,
 `docs/guide/troubleshooting.md`, both CHANGELOGs, and the tests.
+
+## Intent selection and provider order
+
+Selection is two steps, in this order:
+
+1. `classifyIntent` (`internal/core/router_intent.xgo`) labels the turn `chat` / `code` /
+   `reasoning` / `long`. Inputs are the request shape and the **last user message only** — `tools`
+   present ⇒ `code`, ≥200KB of content ⇒ `long`, otherwise weighted keyword scores
+   (`codeSignals` / `reasoningSignals`, strong = 3, weak = 1, ties go to `code`). Scanning the whole
+   transcript would label every agent turn `code`, because their system prompts always carry code
+   vocabulary. The result lands on `ChatRequest.Intent` (`json:"-"`, never client-settable),
+   `RequestLog.Intent` and `StatsSnapshot.ByIntent`.
+2. `scoreModel` (`internal/core/router_scorer.xgo`) ranks one provider's models:
+   `band membership + costWeight*(1-normCost) + latencyWeight*(1-normLat) - errorRate*2`. Band
+   membership dominates: a model below `best*(1-quality_band)` scores `-10+quality`, so a cheap weak
+   model can never outscore a price-penalized strong one — purely additive scoring saturates and the
+   cheap model wins every intent. Out-of-band candidates stay in the list (ranked by quality); never
+   drop them, or a degraded pool becomes "no models available". Defaults live in
+   `defaultIntentPolicy`; `routing.intent` overrides field by field.
+
+Provider priority IS the `providers` array order, and it is the failover order too:
+`mergeProviderOrder` (`registry.xgo`) builds `providerOrder`, `configToFile` writes providers in that
+order, and `HandleWithFallback` walks it. A legacy `routing.preference_order` is merged once and then
+dropped on save. `RoutingConfig` holds only `Intent`; `preference` / `strategy` / `fallback_chain`
+and the console "Routing" page are gone — do not reintroduce a preference knob or per-intent model
+tables. The providers page reorders by drag or `↑`/`↓` (`commitOrder` → `persistConfig`).
+
+`rankModels` sorts stably, so the model array order is the tie-break and the console's per-model
+`↑`/`↓` is therefore meaningful. `estimateContextLength` returns tokens (`chars/4`); comparing raw
+characters made 128k models reject ~30k-token prompts.
+
+Scores are auditable on purpose. `scoreBreakdown` returns a `ScoreBreakdown` (band_base, cost_term,
+latency_term, health_penalty, inputs) that rides on `RouteDecision.Score`, then onto
+`RequestLog.Score` and each ledger line. `GetStats` adds `intent_stats` (per intent requests, errors,
+tokens_in/out, cached_in, score_samples, avg_score); keep `AddStatLocked` and the view converter in
+sync or the console table silently drops a column. When adding a scoring term: put it in
+`ScoreBreakdown`, add it to `b.Score`, and show it in the console's `scoreDetail` — otherwise the
+tooltip no longer adds up to the total.
+
+Tests: `TestClassifyIntent`, `TestIntentSelectionWeights`, `TestIntentPolicyOverride`,
+`TestLongIntentRequiresWindow`, `TestProviderArrayOrderIsPriority`, `TestLegacyPreferenceOrderMigrates`,
+`TestScoreBreakdownIsAuditable`, `TestStatsIntentNumerators`.
 
 ## Protocol bridge
 
@@ -154,3 +205,8 @@ must not let the next save overwrite providers it could not parse — the broken
   emptied config, refill `providers` only and keep the current `routing`.
 - Never commit, print, or put into fixtures a real `api_key`; use `"***"` / `[REDACTED]`.
 - Do not `git commit` on your own initiative — that instruction comes from the user.
+- **Any test package that drives the HTTP handlers must set `XYLEM_STATS` in `TestMain`.** `core` had
+  it; `protocol` and `httpapi` did not, so every `go test ./...` appended fixture requests (empty
+  source/client, `openai-gpt`/`gpt-4o`) to the real `~/.xylem/stats.jsonl` — 49 junk rows accumulated
+  in one day before anyone noticed. When adding handler-level tests in a new package, copy
+  `testmain_test.go`; after a full run, `wc -l` the real ledger twice to prove it did not grow.

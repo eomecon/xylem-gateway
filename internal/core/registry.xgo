@@ -108,23 +108,22 @@ func normalizeModel(m *ModelConfig) {
 // boolPtr returns a bool pointer (used when writing config).
 func boolPtr(v bool) *bool { return &v }
 
+// RoutingConfig holds optional overrides for intent-based scheduling. Provider priority is the
+// order of the providers array in the config file (edited on the console's provider page), and
+// failover walks that same order — there is no separate fallback chain or strategy knob any more.
 type RoutingConfig struct {
-	PreferenceOrder []string `json:"preference_order"`
-	FallbackChain   []string `json:"fallback_chain"`
-	// Strategy: "priority" (default, strictly follow preference_order) or
-	// "round_robin" (rotating provider start point, load balancing)
-	Strategy string `json:"strategy,omitempty"`
-	// Preference: smart selection preference, applied when no model is specified
-	// quality (default, prefer quality) | cost (prefer cost) | balanced (weighted)
-	Preference string `json:"preference,omitempty"`
+	// Intent overrides the built-in per-intent weights, keyed by chat/code/reasoning/long.
+	// Zero fields keep their defaults; see defaultIntentPolicy.
+	Intent map[string]IntentPolicyConfig `json:"intent,omitempty"`
 }
 
-// smart selection preferences
-const (
-	prefQuality  = "quality"
-	prefCost     = "cost"
-	prefBalanced = "balanced"
-)
+// IntentPolicyConfig is the config-file shape of one intent's trade-off.
+type IntentPolicyConfig struct {
+	QualityBand   float64 `json:"quality_band,omitempty"`
+	MinContext    int     `json:"min_context,omitempty"`
+	CostWeight    float64 `json:"cost_weight,omitempty"`
+	LatencyWeight float64 `json:"latency_weight,omitempty"`
+}
 
 type ModelView struct {
 	Provider      string  `json:"provider"`
@@ -147,12 +146,41 @@ type ModelRegistry struct {
 	Routing     RoutingConfig
 	configPath  string
 
+	// providerOrder is the priority order (and failover order) of providers, mirrored from the
+	// providers array in the config file so the map below keeps its lookup shape.
+	providerOrder []string
+
 	// runtime routing state (not persisted); guarded by stateMu
 	stateMu     sync.RWMutex
 	rr          map[string]*uint64              // provider-level and account-level round-robin counters
 	rrRouting   *uint64                         // provider start-point counter
 	cooldown    map[string]map[string]time.Time // provider -> account -> cooldown deadline
 	healthStats map[string]*HealthStats         // "provider/model" -> live health metrics
+}
+
+// mergeProviderOrder builds the priority order: providers array order first, with a legacy
+// routing.preference_order (the pre-1.1 console) hoisted in front of it when the file still has one.
+func mergeProviderOrder(providers []ProviderConfig, legacy []string) []string {
+	exists := make(map[string]bool, len(providers))
+	for _, p := range providers {
+		exists[p.Name] = true
+	}
+	order := make([]string, 0, len(providers))
+	seen := make(map[string]bool, len(providers))
+	add := func(name string) {
+		if name == "" || seen[name] || !exists[name] {
+			return
+		}
+		seen[name] = true
+		order = append(order, name)
+	}
+	for _, name := range legacy {
+		add(name)
+	}
+	for _, p := range providers {
+		add(p.Name)
+	}
+	return order
 }
 
 // NewEmptyRegistry returns a writable registry with no providers, bound to path.
@@ -196,17 +224,26 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, err
 	}
+	// Legacy files carried provider priority in routing.preference_order; honour it once, then the
+	// providers array order takes over (and the next save drops the old field).
+	var legacy struct {
+		Routing struct {
+			PreferenceOrder []string `json:"preference_order"`
+		} `json:"routing"`
+	}
+	_ = json.Unmarshal(data, &legacy)
 	reg := &ModelRegistry{
-		PlatformKey: cfg.APIKey,
-		Language:    cfg.Language,
-		Providers:   make(map[string]*ProviderConfig, len(cfg.Providers)),
-		Clients:     make(map[string]ProviderClient),
-		Routing:     cfg.Routing,
-		configPath:  path,
-		rr:          map[string]*uint64{},
-		rrRouting:   new(uint64),
-		cooldown:    map[string]map[string]time.Time{},
-		healthStats: map[string]*HealthStats{},
+		PlatformKey:   cfg.APIKey,
+		Language:      cfg.Language,
+		Providers:     make(map[string]*ProviderConfig, len(cfg.Providers)),
+		Clients:       make(map[string]ProviderClient),
+		Routing:       cfg.Routing,
+		configPath:    path,
+		providerOrder: mergeProviderOrder(cfg.Providers, legacy.Routing.PreferenceOrder),
+		rr:            map[string]*uint64{},
+		rrRouting:     new(uint64),
+		cooldown:      map[string]map[string]time.Time{},
+		healthStats:   map[string]*HealthStats{},
 	}
 	for _, p := range cfg.Providers {
 		reg.Providers[p.Name] = &p

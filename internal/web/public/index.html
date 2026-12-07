@@ -317,6 +317,17 @@
   .switch .thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-3); transition: transform .15s, background .15s; }
   .switch input:checked + .track { background: var(--accent); }
   .switch input:checked + .track + .thumb { transform: translateX(14px); background: #fff; }
+  .drag-handle { color: var(--text-4); margin-right: 6px; cursor: grab; font-size: 11px; }
+  .order-cell { text-align: right; white-space: nowrap; }
+  .table-scroll { overflow-x: auto; }
+  .table-scroll .stat-table { min-width: 720px; }
+  /* 最近请求：单元格不换行，行高才一致；长 User-Agent 用省略号而不是撑成两行 */
+  #statRecent th, #statRecent td { white-space: nowrap; }
+  #statRecent .ua-cell { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  .order-cell .btn { padding: 2px 5px; }
+  .provider.dragging, tr.dragging { opacity: 0.4; }
+  .provider.drop-target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  tr.drop-target td { border-top: 2px solid var(--accent); }
   .provider.is-disabled { opacity: 0.55; }
   .provider.is-disabled .provider-avatar { filter: grayscale(1); }
   tr.row-disabled td { opacity: 0.5; }
@@ -408,7 +419,6 @@
     <div class="nav-label">管理</div>
     <nav class="nav">
       <div class="nav-item active" data-view="providers"><span class="dot"></span>厂商与模型</div>
-      <div class="nav-item" data-view="routing"><span class="dot"></span>路由规则</div>
       <div class="nav-item" data-view="stats"><span class="dot"></span>请求统计</div>
       <div class="nav-item" data-view="agents"><span class="dot"></span>Agent 接入</div>
     </nav>
@@ -430,7 +440,6 @@
         <h1 id="pageTitle">厂商与模型</h1>
         <div class="crumb" id="pageCrumb">管理已接入的 AI 厂商与模型清单</div>
       </div>
-      <button id="btnSave" class="btn primary" style="display:none;" title="保存路由策略与优先级改动">保存配置</button>
     </div>
 
     <div class="content">
@@ -444,52 +453,24 @@
           </div>
         </div>
         <div id="providerList"><div class="loading">加载中…</div></div>
+        <div class="card">
+          <div class="card-title">调度说明</div>
+          <div class="card-desc" data-i18n-html="sched.note">
+            顺序即优先级：厂商列表从上到下依次尝试，某家失败自动按同一顺序换下一家；模型按意图实时评分
+            （质量带 + 成本/延迟权重），列表里的先后只在评分相同时作为次序。拖动卡片或点 ↑ ↓ 调整。
+          </div>
+          <table class="stat-table" style="margin-top:8px;">
+            <thead><tr><th style="width:110px;">意图</th><th style="width:110px;">质量带</th><th style="width:140px;">成本 / 延迟权重</th><th>判定信号</th></tr></thead>
+            <tbody>
+              <tr><td>chat</td><td>55%</td><td class="num">0.75 / 0.25</td><td class="muted">默认；短问答</td></tr>
+              <tr><td>code</td><td>15%</td><td class="num">0.60 / 0.40</td><td class="muted">带 tools，或代码/报错类措辞</td></tr>
+              <tr><td>reasoning</td><td>10%</td><td class="num">0.70 / 0.30</td><td class="muted">分析、权衡、为什么</td></tr>
+              <tr><td>long</td><td>40%</td><td class="num">0.70 / 0.30</td><td class="muted">对话 ≥ 约 50k tokens，且窗口 ≥ 200k</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <!-- ============ routing ============ -->
-      <section id="viewRouting" class="view">
-        <div class="card">
-          <div class="card-title">路由策略</div>
-          <div class="card-desc">多厂商请求的分发方式。priority 严格按优先级顺序；round_robin 在优先级列表内轮询起点，实现负载均衡（天然带故障转移）。</div>
-          <div class="field" style="max-width:320px;">
-            <select id="routingStrategy">
-              <option value="priority">priority · 严格优先级</option>
-              <option value="round_robin">round_robin · 轮询负载均衡</option>
-            </select>
-          </div>
-          <div class="field" style="max-width:320px;margin-top:12px;">
-            <label>智能选型偏好（model 为 auto 或未指定时生效）</label>
-            <select id="routingPreference">
-              <option value="quality">quality · 质量优先</option>
-              <option value="cost">cost · 成本优先</option>
-              <option value="balanced">balanced · 质量/成本/延迟加权</option>
-            </select>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-title">优先级顺序</div>
-          <div class="card-desc">请求按此顺序选择厂商；点击标签可移除，点击「添加」可追加。留空则按名称自动排序。</div>
-          <div class="tag-list" id="preferenceOrder"></div>
-          <div class="form-actions" style="margin-top:12px;">
-            <button class="btn small" data-add-pref>＋ 添加优先级</button>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-title">兜底链路</div>
-          <div class="card-desc">首选厂商失败后，按此顺序尝试下一家；点击标签可移除。</div>
-          <div class="tag-list" id="fallbackChain"></div>
-          <div class="form-actions" style="margin-top:12px;">
-            <button class="btn small" data-add-fallback>＋ 添加兜底</button>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-title">说明</div>
-          <div class="card-desc" data-i18n-html="routing.note">
-            路由规则与厂商清单保存在 <span class="mono" style="color:var(--text-3);">~/.xylem/config.json</span>，点击右上角「保存配置」持久化（统一两空格缩进）。统计追加到 <span class="mono">~/.xylem/stats.jsonl</span>，重启不清零。
-            健康检查：<span class="mono">GET /health</span> · 模型列表：<span class="mono">GET /v1/models</span> · 对话代理：<span class="mono">POST /v1/chat/completions</span>
-          </div>
-        </div>
-      </section>
       <!-- ============ request stats ============ -->
       <section id="viewStats" class="view">
         <div class="section-head">
@@ -506,6 +487,11 @@
           <div class="chip-row" id="statClients"><span class="muted">暂无请求</span></div>
         </div>
         <div class="card">
+          <div class="card-title">按意图分布</div>
+          <div class="card-desc">每个意图的请求数、tokens、缓存命中、错误与平均分——比率的分子和分母都在同一行，便于核对评分权重。</div>
+          <div id="statIntents"><span class="muted">暂无请求</span></div>
+        </div>
+        <div class="card">
           <div class="card-title">按模型分布</div>
           <div class="card-desc">网关实际选用的厂商/模型计数（含失败请求）。</div>
           <div class="chip-row" id="statModels"><span class="muted">暂无请求</span></div>
@@ -518,7 +504,7 @@
         <div class="card">
           <div class="card-title">最近请求</div>
           <div class="card-desc">每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。</div>
-          <div id="statRecent"><div class="loading">加载中…</div></div>
+          <div id="statRecent" class="table-scroll"><div class="loading">加载中…</div></div>
         </div>
       </section>
       <!-- ============ agent onboarding ============ -->
@@ -728,16 +714,12 @@ const EN = {
   "AI 路由网关控制台": "AI routing gateway console",
   "管理": "MANAGE",
   "厂商与模型": "Providers & Models",
-  "路由规则": "Routing",
   "请求统计": "Requests",
   "Agent 接入": "Agents",
   "连接中…": "connecting…",
   "运行正常": "running",
   "无法连接": "unreachable",
-  "保存配置": "Save config",
-  "路由改动尚未保存": "routing changes are not saved yet",
   "管理已接入的 AI 厂商与模型清单": "Manage connected AI providers and their models",
-  "配置请求路由的优先级与兜底链路": "Configure routing priority and fallback chain",
   "请求是否到达网关、实际命中了哪个模型": "Whether requests reach the gateway and which model they hit",
   "AI Agent 快速检测与接入指南": "Quick detection and onboarding for AI agents",
 
@@ -759,22 +741,24 @@ const EN = {
   "上下文": "Context",
   "启用": "Enabled",
 
-  // routing
-  "路由策略": "Routing strategy",
-  "多厂商请求的分发方式。priority 严格按优先级顺序；round_robin 在优先级列表内轮询起点，实现负载均衡（天然带故障转移）。": "How requests are spread across providers. priority follows the list strictly; round_robin rotates the starting point for load balancing with built-in failover.",
-  "priority · 严格优先级": "priority · strict order",
-  "round_robin · 轮询负载均衡": "round_robin · load balanced",
-  "智能选型偏好（model 为 auto 或未指定时生效）": "Auto-selection preference (applies when model is auto or omitted)",
-  "quality · 质量优先": "quality · prefer quality",
-  "cost · 成本优先": "cost · prefer cost",
-  "balanced · 质量/成本/延迟加权": "balanced · weighted quality/cost/latency",
-  "优先级顺序": "Priority order",
-  "请求按此顺序选择厂商；点击标签可移除，点击「添加」可追加。留空则按名称自动排序。": "Providers are tried in this order. Click a tag to remove it, or “Add” to append. Empty means alphabetical.",
-  "＋ 添加优先级": "+ Add priority",
-  "兜底链路": "Fallback chain",
-  "首选厂商失败后，按此顺序尝试下一家；点击标签可移除。": "If the first provider fails, try the next one in this order. Click a tag to remove it.",
-  "＋ 添加兜底": "+ Add fallback",
-  "说明": "Notes",
+  // scheduling
+  "调度说明": "How routing works",
+  "按意图分布": "By intent",
+  "每个意图的请求数、tokens、缓存命中、错误与平均分——比率的分子和分母都在同一行，便于核对评分权重。": "Per intent: requests, tokens, cache hits, errors and the average winning score — each ratio's numerator next to its denominator, for checking the weights.",
+  "意图": "Intent",
+  "输入": "In",
+  "输出": "Out",
+  "缓存": "Cached",
+  "错误": "Errors",
+  "平均分": "Avg score",
+  "请求": "Requests",
+  "优先级已更新": "priority updated",
+  "模型顺序已更新": "model order updated",
+  "上移（提高优先级）": "move up (higher priority)",
+  "下移（降低优先级）": "move down (lower priority)",
+  "上移（同分时优先）": "move up (wins ties)",
+  "下移": "move down",
+  "拖动调整次序": "drag to reorder",
   "刷新": "Refresh",
   "概览": "Overview",
   "按客户端分布": "By client",
@@ -891,7 +875,6 @@ const EN = {
   "该厂商未返回模型列表，请手动输入": "the provider returned no model list; enter the name manually",
   "无法获取厂商模型列表，请手动输入": "could not fetch the provider model list; enter the name manually",
   "切换界面语言 / switch language": "switch language / 切换界面语言",
-  "保存路由策略与优先级改动": "save routing strategy and priority changes",
   "鉴权失败、上游错误等": "auth failures, upstream errors, etc.",
   "基于最近成功的请求": "based on recent successful requests",
   "最近 ": "last ",
@@ -948,7 +931,7 @@ const EN = {
   "拒绝": "rejected",
 
   // HTML paragraphs (data-i18n-html)
-  "routing.note": "Routing rules and providers live in <span class=\"mono\" style=\"color:var(--text-3);\">~/.xylem/config.json</span>; click “Save config” to persist (two-space indent). Stats append to <span class=\"mono\">~/.xylem/stats.jsonl</span> and survive restarts. Health: <span class=\"mono\">GET /health</span> · Models: <span class=\"mono\">GET /v1/models</span> · Chat: <span class=\"mono\">POST /v1/chat/completions</span>",
+  "sched.note": "Order is priority: providers are tried top to bottom and a failure falls through to the next one. Models are scored per intent (quality band + cost/latency weights); the list order only breaks ties. Drag a card or use ↑ ↓ to reorder.",
   "claude.note": "The installer writes the <span class=\"mono\">~/.claude/settings.json</span> env block (ANTHROPIC_BASE_URL points at the gateway; the API key is forwarded upstream). Or set the variables manually:",
   "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand."
 };
@@ -1110,9 +1093,7 @@ async function loadConfig() {
     }
     applyLang();
     renderProviders();
-    renderRouting();
     renderAgentView();
-    clearDirty();
   } catch (e) {
     $("providerList").innerHTML = '<div class="empty-state"><div class="icon">⚠</div>' + tr("加载配置失败：") + escapeHtml(e.message) + '</div>';
     toast(tr("加载配置失败：") + e.message, true);
@@ -1140,12 +1121,15 @@ function renderProviders() {
     const card = document.createElement("div");
     card.className = "provider" + (p.enabled === false ? " is-disabled" : "");
     card.setAttribute("data-provider", p.name);
+    // 拖动卡片即可改优先级：providers 数组顺序就是网关的尝试顺序。
+    card.draggable = true;
     const models = p.models || [];
     let rows = "";
     if (models.length) {
       rows = models.map(m => `
-        <tr class="${m.enabled === false ? "row-disabled" : ""}">
-          <td><span class="m-name">${escapeHtml(m.name)}</span></td>
+        <tr class="${m.enabled === false ? "row-disabled" : ""}" draggable="true"
+            data-drag-model="${encodeURIComponent(m.name)}" data-drag-provider="${encodeURIComponent(p.name)}">
+          <td><span class="drag-handle" title="拖动调整次序">⠿</span><span class="m-name">${escapeHtml(m.name)}</span></td>
           <td>${escapeHtml(m.display || m.name)}</td>
           <td>
             <span class="quality-bar">
@@ -1161,7 +1145,11 @@ function renderProviders() {
               <input type="checkbox" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
             </label>
           </td>
-          <td style="text-align:right;"><button class="btn small danger" data-del-model="${encodeURIComponent(m.name)}" data-model-provider="${encodeURIComponent(p.name)}">删除</button></td>
+          <td class="order-cell">
+            <button class="btn small ghost" title="上移（同分时优先）" data-move-model="up" data-model-provider="${encodeURIComponent(p.name)}" data-move-model-name="${encodeURIComponent(m.name)}">↑</button>
+            <button class="btn small ghost" title="下移" data-move-model="down" data-model-provider="${encodeURIComponent(p.name)}" data-move-model-name="${encodeURIComponent(m.name)}">↓</button>
+            <button class="btn small danger" data-del-model="${encodeURIComponent(m.name)}" data-model-provider="${encodeURIComponent(p.name)}">删除</button>
+          </td>
         </tr>`).join("");
     } else {
       rows = '<tr><td colspan="8" class="muted" style="text-align:center;padding:14px;">暂无模型，点击下方「添加模型」</td></tr>';
@@ -1183,6 +1171,8 @@ function renderProviders() {
           <span class="count-badge">${models.length} ${LANG === "zh" ? "模型" : (models.length === 1 ? "model" : "models")}</span>
           ${(p.accounts || []).length ? '<span class="count-badge">' + p.accounts.length + (LANG === "zh" ? " 账号" : " accounts") + '</span>' : ''}
           <span class="muted" style="font-size:11px;">${Number(p.timeout_ms) || 0}ms</span>
+          <button class="btn small ghost" title="上移（提高优先级）" data-move-provider="up" data-move-name="${encodeURIComponent(p.name)}">↑</button>
+          <button class="btn small ghost" title="下移（降低优先级）" data-move-provider="down" data-move-name="${encodeURIComponent(p.name)}">↓</button>
           <button class="btn small danger" data-del-provider="${encodeURIComponent(p.name)}">删除厂商</button>
         </div>
       </div>
@@ -1200,30 +1190,6 @@ function renderProviders() {
     list.appendChild(card);
   });
   localizeDom();
-}
-
-function renderRouting() {
-  const po = $("preferenceOrder");
-  const fb = $("fallbackChain");
-  if (config.routing) {
-    $("routingStrategy").value = config.routing.strategy || "priority";
-    $("routingPreference").value = config.routing.preference || "quality";
-  }
-  const pref = config.routing.preference_order || [];
-  const fall = config.routing.fallback_chain || [];
-  po.innerHTML = pref.length
-    ? pref.map((n, i) => tagHtml(n, i, "pref")).join("")
-    : '<span class="muted" style="font-size:12px;padding:6px 0;">未配置，将按厂商名称自动排序</span>';
-  fb.innerHTML = fall.length
-    ? fall.map((n, i) => tagHtml(n, i, "fallback")).join("")
-    : '<span class="muted" style="font-size:12px;padding:6px 0;">未配置兜底链路</span>';
-  po.insertAdjacentHTML("beforeend", '<span class="tag-add" data-add-pref-tag>＋ 添加</span>');
-  fb.insertAdjacentHTML("beforeend", '<span class="tag-add" data-add-fallback-tag>＋ 添加</span>');
-  localizeDom();
-}
-
-function tagHtml(name, idx, kind) {
-  return `<span class="tag" data-route-tag="${kind}" data-idx="${idx}"><span class="route-num">${idx + 1}</span>${escapeHtml(name)}<span class="x">×</span></span>`;
 }
 
 /* ---------- health check ---------- */
@@ -1441,31 +1407,102 @@ async function confirmAddModel() {
   }
 }
 
-let configDirty = false;
-
-function markDirty() {
-  configDirty = true;
-  const btn = $("btnSave");
-  if (btn) { btn.classList.add("dirty"); btn.textContent = tr("保存配置") + " •"; }
-}
-
-function clearDirty() {
-  configDirty = false;
-  const btn = $("btnSave");
-  if (btn) { btn.classList.remove("dirty"); btn.textContent = tr("保存配置"); }
-}
-
-async function saveConfig() {
-  try {
-    await api("/api/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
-    clearDirty();
-    toast(tr("配置已保存"));
-  } catch (e) { toast(tr("保存失败：") + e.message, true); }
-}
-
 async function persistConfig() {
   await api("/api/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
 }
+
+/* ---------- ordering: providers array order IS the priority ---------- */
+async function commitOrder(msg) {
+  try {
+    await persistConfig();
+    providers = config.providers || [];
+    renderProviders();
+    toast(msg);
+  } catch (e) {
+    toast(tr("保存失败：") + e.message, true);
+    await loadConfig();
+  }
+}
+
+function reorderByName(list, dragName, targetName) {
+  const from = list.findIndex(x => x.name === dragName);
+  const to = list.findIndex(x => x.name === targetName);
+  if (from < 0 || to < 0 || from === to) return false;
+  const [item] = list.splice(from, 1);
+  list.splice(to, 0, item);
+  return true;
+}
+
+async function moveProvider(name, delta) {
+  const list = config.providers || [];
+  const i = list.findIndex(p => p.name === name), j = i + delta;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const [p] = list.splice(i, 1);
+  list.splice(j, 0, p);
+  await commitOrder(tr("优先级已更新"));
+}
+
+async function moveModel(provider, name, delta) {
+  const p = (config.providers || []).find(x => x.name === provider);
+  if (!p) return;
+  const list = p.models || [];
+  const i = list.findIndex(m => m.name === name), j = i + delta;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const [m] = list.splice(i, 1);
+  list.splice(j, 0, m);
+  await commitOrder(tr("模型顺序已更新"));
+}
+
+let dragItem = null;
+
+document.addEventListener("dragstart", e => {
+  const row = e.target.closest("tr[data-drag-model]");
+  if (row) {
+    dragItem = { kind: "model", provider: decodeURIComponent(row.dataset.dragProvider), name: decodeURIComponent(row.dataset.dragModel) };
+    e.dataTransfer.effectAllowed = "move";
+    row.classList.add("dragging");
+    return;
+  }
+  const card = e.target.closest(".provider");
+  if (card) {
+    dragItem = { kind: "provider", name: card.dataset.provider };
+    e.dataTransfer.effectAllowed = "move";
+    card.classList.add("dragging");
+  }
+});
+
+document.addEventListener("dragend", () => {
+  document.querySelectorAll(".dragging, .drop-target").forEach(el => el.classList.remove("dragging", "drop-target"));
+  dragItem = null;
+});
+
+document.addEventListener("dragover", e => {
+  if (!dragItem) return;
+  const target = dragItem.kind === "provider" ? e.target.closest(".provider") : e.target.closest("tr[data-drag-model]");
+  if (!target) return;
+  if (dragItem.kind === "model" && decodeURIComponent(target.dataset.dragProvider) !== dragItem.provider) return;
+  e.preventDefault();
+  document.querySelectorAll(".drop-target").forEach(el => el.classList.remove("drop-target"));
+  target.classList.add("drop-target");
+});
+
+document.addEventListener("drop", async e => {
+  if (!dragItem) return;
+  e.preventDefault();
+  if (dragItem.kind === "provider") {
+    const target = e.target.closest(".provider");
+    if (target && reorderByName(config.providers || [], dragItem.name, target.dataset.provider)) {
+      await commitOrder(tr("优先级已更新"));
+    }
+    return;
+  }
+  const row = e.target.closest("tr[data-drag-model]");
+  if (!row || decodeURIComponent(row.dataset.dragProvider) !== dragItem.provider) return;
+  const p = (config.providers || []).find(x => x.name === dragItem.provider);
+  if (p && reorderByName(p.models || [], dragItem.name, decodeURIComponent(row.dataset.dragModel))) {
+    await commitOrder(tr("模型顺序已更新"));
+  }
+});
 
 /* ---------- enable/disable switches ---------- */
 document.addEventListener("change", async e => {
@@ -1544,26 +1581,6 @@ $("btnTogglePlatformKey").onclick = () => {
   $("btnTogglePlatformKey").textContent = tr(show ? "隐藏" : "显示");
 };
 
-function addRoute(kind) {
-  const names = providers.map(p => p.name);
-  const used = (kind === "pref" ? config.routing.preference_order : config.routing.fallback_chain) || [];
-  if (!names.length) { toast(tr("请先添加厂商"), true); return; }
-  const hint = used.length ? tr("（已选：") + used.join(LANG === "zh" ? "、" : ", ") + ")" : "";
-  const v = prompt(tr("厂商名称") + hint + "\n" + tr("可选：") + names.join(LANG === "zh" ? "、" : ", "));
-  if (!v) return;
-  const key = kind === "pref" ? "preference_order" : "fallback_chain";
-  config.routing[key] = [...(config.routing[key] || []), v.trim()];
-  renderRouting();
-  markDirty();
-}
-
-function removeRoute(kind, idx) {
-  const key = kind === "pref" ? "preference_order" : "fallback_chain";
-  config.routing[key] = (config.routing[key] || []).filter((_, i) => i !== idx);
-  renderRouting();
-  markDirty();
-}
-
 /* ---------- event bindings ---------- */
 $("btnAddProvider").onclick = openDrawer;
 $("btnCloseDrawer").onclick = closeDrawer;
@@ -1577,18 +1594,7 @@ $("btnToggleKey").onclick = () => {
 };
 $("drawerBackdrop").onclick = e => { if (e.target === $("drawerBackdrop")) closeDrawer(); };
 $("btnAddAccount").onclick = () => addAccountRow("", "", 1);
-$("routingStrategy").onchange = () => {
-  if (!config.routing) config.routing = {};
-  config.routing.strategy = $("routingStrategy").value;
-  markDirty();
-};
-$("routingPreference").onchange = () => {
-  if (!config.routing) config.routing = {};
-  config.routing.preference = $("routingPreference").value;
-  markDirty();
-};
 $("pPreset").onchange = applyPreset;
-$("btnSave").onclick = saveConfig;
 $("mNameSel").onchange = () => {
   const v = $("mNameSel").value;
   const manual = $("mName");
@@ -1690,6 +1696,22 @@ async function loadStats() {
   }
 }
 
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
+
+function pct(part, total) {
+  if (!total) return "–";
+  return Math.round((part / total) * 100) + "%";
+}
+
+// scoreDetail 把「为什么选这个模型」摊开：带内/带外 + 各加权项，直接对应 docs/design/routing.md 的公式。
+function scoreDetail(b) {
+  if (!b) return "";
+  const n = (v) => Number(v || 0).toFixed(3);
+  return `评分 ${n(b.score)} · ${b.in_band ? "带内" : "带外"} · 质量 ${b.quality} · 成本项 +${n(b.cost_term)} · 延迟项 +${n(b.latency_term)} · 健康惩罚 -${n(b.health_penalty)}`;
+}
+
 function renderStats(s) {
   const recent = s.recent || [];
   const okLat = recent.filter(r => r.status === "ok" && r.latency_ms > 0).map(r => r.latency_ms);
@@ -1713,6 +1735,27 @@ function renderStats(s) {
     ? clientKeys.map(k => `<span class="chip">${escapeHtml(k)} <b>${byClient[k]}</b></span>`).join("")
     : '<span class="muted">暂无请求</span>';
 
+  const intentStats = s.intent_stats || {};
+  const intentKeys = Object.keys(intentStats).sort((a, b) => (intentStats[b].requests || 0) - (intentStats[a].requests || 0));
+  $("statIntents").innerHTML = intentKeys.length
+    ? `<table class="stat-table intent-table">
+         <thead><tr><th style="width:90px;">意图</th><th class="num">请求</th><th class="num">输入</th><th class="num">输出</th>
+           <th class="num">缓存</th><th class="num">错误</th><th class="num" title="命中模型的平均评分">平均分</th></tr></thead>
+         <tbody>${intentKeys.map(k => {
+           const v = intentStats[k];
+           return `<tr>
+             <td class="mono">${escapeHtml(k)}</td>
+             <td class="num">${v.requests}</td>
+             <td class="num">${fmtNum(v.tokens_in)}</td>
+             <td class="num">${fmtNum(v.tokens_out)}</td>
+             <td class="num">${v.cached_in ? fmtNum(v.cached_in) + ' <span class="muted">' + pct(v.cached_in, v.tokens_in) + '</span>' : '–'}</td>
+             <td class="num">${v.errors || 0}</td>
+             <td class="num">${v.score_samples ? v.avg_score.toFixed(2) : '–'}</td>
+           </tr>`;
+         }).join("")}</tbody>
+       </table>`
+    : '<span class="muted">暂无请求</span>';
+
   const byModel = s.by_model || {};
   const modelKeys = Object.keys(byModel).sort((a, b) => byModel[b] - byModel[a]);
   $("statModels").innerHTML = modelKeys.length
@@ -1729,8 +1772,8 @@ function renderStats(s) {
   $("statRecent").innerHTML = `
     <table class="stat-table">
       <thead><tr>
-        <th style="width:150px;">时间</th><th style="width:120px;">客户端</th><th style="width:90px;">入口</th><th style="width:18%;">请求模型</th>
-        <th style="width:26%;">实际路由</th><th style="width:70px;">状态</th>
+        <th style="width:140px;">时间</th><th style="width:110px;">客户端</th><th style="width:80px;">入口</th><th style="width:80px;">意图</th><th style="width:16%;">请求模型</th>
+        <th style="width:24%;">实际路由</th><th style="width:70px;">状态</th>
         <th class="num" style="width:80px;">延迟</th><th class="num" style="width:90px;">tokens</th>
       </tr></thead>
       <tbody>${recent.map(r => {
@@ -1739,10 +1782,11 @@ function renderStats(s) {
         const err = r.error ? `<div class="err-cell" title="${escapeHtml(r.error)}">${escapeHtml(r.error)}</div>` : "";
         return `<tr>
           <td class="muted mono">${escapeHtml(r.time)}</td>
-          <td>${escapeHtml(r.client || "unknown")}</td>
+          <td class="muted ua-cell" title="${escapeHtml(r.client || "")}">${escapeHtml(r.client || "unknown")}</td>
           <td class="muted">${escapeHtml(r.source || "-")}</td>
+          <td class="muted mono">${escapeHtml(r.intent || "–")}</td>
           <td class="mono">${escapeHtml(r.requested || "-")}</td>
-          <td class="mono">${route}${err}</td>
+          <td class="mono" title="${escapeHtml(scoreDetail(r.score))}">${route}${err}${r.score ? `<span class="muted"> · ${Number(r.score.score).toFixed(2)}</span>` : ""}</td>
           <td><span class="badge ${cls}">${label}</span></td>
           <td class="num">${r.latency_ms ? r.latency_ms + " ms" : "–"}</td>
           <td class="num muted">${(r.tokens_in || 0) + (r.tokens_out || 0) || "–"}</td>
@@ -1754,7 +1798,6 @@ function renderStats(s) {
 
 const VIEWS = {
   providers: ["厂商与模型", "管理已接入的 AI 厂商与模型清单"],
-  routing: ["路由规则", "配置请求路由的优先级与兜底链路"],
   stats: ["请求统计", "请求是否到达网关、实际命中了哪个模型"],
   agents: ["Agent 接入", "AI Agent 快速检测与接入指南"],
 };
@@ -1770,16 +1813,20 @@ document.querySelectorAll(".nav-item").forEach(item => {
     $("pageTitle").textContent = VIEWS[v][0];
     $("pageCrumb").textContent = VIEWS[v][1];
     localizeDom(document.querySelector(".topbar"));
-    if (v !== "routing" && configDirty) {
-      toast(tr("路由改动尚未保存"), true);
-    }
-    $("btnSave").style.display = v === "routing" ? "" : "none";
     if (v === "stats") loadStats();
   };
 });
 
 document.addEventListener("click", e => {
   const t = e.target;
+  const mvP = t.closest("[data-move-provider]");
+  if (mvP) { moveProvider(decodeURIComponent(mvP.dataset.moveName), mvP.dataset.moveProvider === "up" ? -1 : 1); return; }
+  const mvM = t.closest("[data-move-model]");
+  if (mvM) {
+    moveModel(decodeURIComponent(mvM.dataset.modelProvider), decodeURIComponent(mvM.dataset.moveModelName),
+      mvM.dataset.moveModel === "up" ? -1 : 1);
+    return;
+  }
   const delP = t.closest("[data-del-provider]");
   if (delP) { removeProvider(decodeURIComponent(delP.dataset.delProvider)); return; }
   const delM = t.closest("[data-del-model]");
@@ -1792,12 +1839,6 @@ document.addEventListener("click", e => {
   }
   const addM = t.closest("[data-add-model]");
   if (addM) { openModelModal(decodeURIComponent(addM.dataset.addModel)); return; }
-  const routeTag = t.closest("[data-route-tag]");
-  if (routeTag) { removeRoute(routeTag.dataset.routeTag, parseInt(routeTag.dataset.idx, 10)); return; }
-  if (t.closest("[data-add-pref-tag]")) { addRoute("pref"); return; }
-  if (t.closest("[data-add-fallback-tag]")) { addRoute("fallback"); return; }
-  if (t.closest("[data-add-pref]")) { addRoute("pref"); return; }
-  if (t.closest("[data-add-fallback]")) { addRoute("fallback"); return; }
 });
 
 wireCopyButtons();

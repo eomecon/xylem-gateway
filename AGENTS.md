@@ -133,9 +133,15 @@ and a `yap/` folder do not work. That is why the whole app lives in the `app/` p
 - Claude Code prints one `unrecognized model` line on startup for the alias. It is expected: the
   gateway decides per request, so no native ID is both honest and accurate. Do not "fix" it by
   renaming the alias or resurrecting `modelOverrides`
-- The only selection knobs are `routing.preference` (`quality` default / `cost` / `balanced`) and
-  `routing.strategy` (`priority` default / `round_robin`). Add no hidden per-request heuristic that
-  bypasses them; if the ranking changes, update `docs/design/routing.md` in the same commit
+- Selection is intent-based, in two steps: `classifyIntent` (`router_intent.xgo`) labels a turn
+  chat/code/reasoning/long from its shape and LAST user message only, then `scoreBreakdown`
+  (`router_scorer.xgo`) applies a quality band plus cost/latency weights (defaults per intent,
+  overridable via `routing.intent`). Scores are recorded per request (`RequestLog.Score` +
+  `intent_stats`) so a pick can be audited. There is no `routing.preference`/`routing.strategy`
+  knob and no intent-specific model table any more — do not reintroduce one; tune the band/weights
+  instead. Provider order IS the `providers` array order (priority and failover), while model array
+  order only breaks score ties. If the ranking changes, update `docs/design/routing.md` in the same
+  commit
 - Renaming the alias is a cross-cutting edit — registry/router comments, the three CLI defaults above,
   i18n (`tui.confirm_auto`, `tui.auto_label`), the console hint in `internal/web/public/index.html`,
   `docs/design/routing.md`, `docs/guide/troubleshooting.md`, and the tests that use `xylem-auto-1.1`

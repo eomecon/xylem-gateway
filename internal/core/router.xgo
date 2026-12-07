@@ -2,10 +2,8 @@ package core
 
 import (
 	"errors"
-	"math"
 	"sort"
 	"strings"
-	"sync/atomic"
 )
 
 type RouteDecision struct {
@@ -15,6 +13,9 @@ type RouteDecision struct {
 	Quality   float64
 	Cost      float64
 	LatencyMs int
+	// Score is the intent-weighted breakdown that placed this candidate; recorded with the request
+	// so "why this model" is answerable from the ledger afterwards.
+	Score ScoreBreakdown
 }
 
 // parseModelRef parses a model reference:
@@ -35,47 +36,49 @@ func (r *ModelRegistry) parseModelRef(req *ChatRequest) (provider, model string)
 	return "", m
 }
 
+// providerPriority returns the configured provider order (the providers array order, mirrored into
+// providerOrder at load/save). Unknown providers simply never match, so a stale entry is harmless.
+func (r *ModelRegistry) providerPriority() []string {
+	if len(r.providerOrder) > 0 {
+		return r.providerOrder
+	}
+	names := make([]string, 0, len(r.Providers))
+	for name := range r.Providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
 func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	providerFilter, modelFilter := r.parseModelRef(req)
+	// Classify once per request and carry it on the request: the scorer reads it, the request
+	// ledger records it, and the console shows what the router thought the turn was.
+	if req != nil && req.Intent == "" {
+		req.Intent = string(classifyIntent(req))
+	}
 
-	order := r.Routing.PreferenceOrder
+	order := r.providerPriority()
 	if providerFilter != "" {
 		// explicit provider: choose only within it, no cross-provider fallback
 		order = []string{providerFilter}
-	} else {
-		if len(order) == 0 {
-			names := make([]string, 0, len(r.Providers))
-			for name := range r.Providers {
-				names = append(names, name)
-			}
-			sort.Strings(names)
-			order = names
-		}
-		// multi-provider round-robin: rotate the preference_order start point to balance load
-		if r.Routing.Strategy == "round_robin" && len(order) > 1 && r.rrRouting != nil {
-			start := (atomic.AddUint64(r.rrRouting, 1) - 1) % uint64(len(order))
-			rot := make([]string, 0, len(order))
-			rot = append(rot, order[start:]...)
-			rot = append(rot, order[:start]...)
-			order = rot
-		}
 	}
 
 	candidates := r.collectCandidates(req, ctxLen, order, modelFilter)
-	if len(candidates) == 0 && providerFilter == "" {
-		// when preference_order is empty or all configured providers are gone, fall back to name order
-		// so routing stays usable after providers are replaced.
-		candidates = r.collectCandidates(req, ctxLen, nil, modelFilter)
-	}
 	if len(candidates) == 0 && providerFilter == "" && modelFilter != "" {
 		// alias downgrade: agents often send model names the gateway does not know (e.g. custom
 		// IDs like ANTHROPIC_MODEL=xylem-auto-1.1 in Claude Code); treat those as smart selection
 		// instead of returning 400. An explicit provider:model stays strict.
 		candidates = r.collectCandidates(req, ctxLen, order, "")
-		if len(candidates) == 0 {
-			candidates = r.collectCandidates(req, ctxLen, nil, "")
+	}
+	if len(candidates) == 0 {
+		// The context filter can empty the list (long prompt, small max_context). Retry
+		// unconstrained: let the upstream decide instead of failing the turn.
+		candidates = r.collectCandidates(req, 0, order, modelFilter)
+		if len(candidates) == 0 && providerFilter == "" {
+			candidates = r.collectCandidates(req, 0, r.providerPriority(), modelFilter)
 		}
 	}
 	if len(candidates) == 0 {
@@ -87,20 +90,13 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 	return candidates, nil
 }
 
-// collectCandidates gathers route candidates in order; an empty order sorts providers by name.
-// A non-empty modelFilter keeps only that model name. The caller must hold the read lock.
+// collectCandidates gathers route candidates in provider priority order; inside each provider the
+// models are ranked by the request's intent. A non-empty modelFilter keeps only that model name.
+// The caller must hold the read lock.
 func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []string, modelFilter string) []RouteDecision {
-	if len(order) == 0 {
-		names := make([]string, 0, len(r.Providers))
-		for name := range r.Providers {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		order = names
-	}
-	preference := r.Routing.Preference
-	if preference == "" {
-		preference = prefQuality
+	intent := Intent("")
+	if req != nil {
+		intent = Intent(req.Intent)
 	}
 	candidates := []RouteDecision{}
 	for _, name := range order {
@@ -108,7 +104,7 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 		if !ok || !isEnabled(p.Enabled) {
 			continue
 		}
-		for _, m := range rankModels(p, ctxLen, preference) {
+		for _, m := range r.rankModels(p, ctxLen, intent) {
 			if modelFilter != "" && m.Name != modelFilter {
 				continue
 			}
@@ -119,6 +115,7 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 				Quality:   m.Quality,
 				Cost:      m.Cost,
 				LatencyMs: m.LatencyMs,
+				Score:     m.Breakdown,
 			})
 		}
 	}
@@ -164,9 +161,14 @@ func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
 	return out
 }
 
-// rankModels ranks usable models by smart-selection preference (dropping disabled and over-context models).
-func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig {
-	var models []ModelConfig
+// rankModels orders one provider's usable models for the request's intent (dropping disabled and
+// over-context models). Scores are computed against this provider's own candidate set, so cost and
+// latency are compared in the range that actually exists instead of against global constants.
+//
+// The sort is stable: models with equal scores keep their configured array order, which is the
+// manual order the console's provider page edits. Manual order therefore acts as the tie-break.
+func (r *ModelRegistry) rankModels(p *ProviderConfig, ctxLen int, intent Intent) []RankedModel {
+	var models []RankedModel
 	for _, m := range p.Models {
 		if !isEnabled(m.Enabled) {
 			continue
@@ -174,62 +176,51 @@ func rankModels(p *ProviderConfig, ctxLen int, preference string) []ModelConfig 
 		if m.MaxContext > 0 && m.MaxContext < ctxLen {
 			continue
 		}
-		models = append(models, m)
+		models = append(models, RankedModel{ModelConfig: m})
 	}
-	if len(models) < 2 {
+	if len(models) == 0 {
 		return models
 	}
-	switch preference {
-	case prefCost:
+	if intent == "" {
+		intent = IntentChat
+	}
+	bestQuality := 0.0
+	rng := scoreRange{minCost: models[0].Cost, maxCost: models[0].Cost,
+		minLatency: float64(models[0].LatencyMs), maxLatency: float64(models[0].LatencyMs)}
+	for _, m := range models {
+		if m.Quality > bestQuality {
+			bestQuality = m.Quality
+		}
+		if m.Cost < rng.minCost {
+			rng.minCost = m.Cost
+		}
+		if m.Cost > rng.maxCost {
+			rng.maxCost = m.Cost
+		}
+		if lat := float64(m.LatencyMs); lat < rng.minLatency {
+			rng.minLatency = lat
+		} else if lat > rng.maxLatency {
+			rng.maxLatency = lat
+		}
+	}
+	for i := range models {
+		models[i].Breakdown = r.scoreBreakdown(intent, models[i].ModelConfig, p.Name, bestQuality, rng)
+	}
+	if len(models) > 1 {
 		sort.SliceStable(models, func(i, j int) bool {
-			if models[i].Cost != models[j].Cost {
-				return models[i].Cost < models[j].Cost
-			}
-			return models[i].Quality > models[j].Quality
-		})
-	case prefBalanced:
-		// normalized weighting: quality 0.5 + cost 0.3 + latency 0.2
-		minQ, maxQ := models[0].Quality, models[0].Quality
-		minC, maxC := models[0].Cost, models[0].Cost
-		minL, maxL := float64(models[0].LatencyMs), float64(models[0].LatencyMs)
-		for _, m := range models {
-			minQ = math.Min(minQ, m.Quality)
-			maxQ = math.Max(maxQ, m.Quality)
-			minC = math.Min(minC, m.Cost)
-			maxC = math.Max(maxC, m.Cost)
-			minL = math.Min(minL, float64(m.LatencyMs))
-			maxL = math.Max(maxL, float64(m.LatencyMs))
-		}
-		norm := func(v, lo, hi float64) float64 {
-			if hi == lo {
-				return 1
-			}
-			return (v - lo) / (hi - lo)
-		}
-		score := func(m ModelConfig) float64 {
-			return 0.5*norm(m.Quality, minQ, maxQ) +
-				0.3*(1-norm(m.Cost, minC, maxC)) +
-				0.2*(1-norm(float64(m.LatencyMs), minL, maxL))
-		}
-		sort.SliceStable(models, func(i, j int) bool { return score(models[i]) > score(models[j]) })
-	default: // quality
-		sort.SliceStable(models, func(i, j int) bool {
-			if models[i].Quality != models[j].Quality {
-				return models[i].Quality > models[j].Quality
-			}
-			if models[i].Cost != models[j].Cost {
-				return models[i].Cost < models[j].Cost
-			}
-			return models[i].LatencyMs < models[j].LatencyMs
+			return models[i].Breakdown.Score > models[j].Breakdown.Score
 		})
 	}
 	return models
 }
 
+// estimateContextLength converts prompt characters to a rough token count (~4 chars per token) so
+// it is comparable with max_context, which is expressed in tokens. Comparing raw characters made
+// 128k-token models reject prompts that were only ~30k tokens but 130k characters long.
 func estimateContextLength(req *ChatRequest) int {
 	total := 0
 	for _, m := range req.Messages {
 		total += len(m.Role) + len(m.Content)
 	}
-	return total
+	return (total + 3) / 4
 }

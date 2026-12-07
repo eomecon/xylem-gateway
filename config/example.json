@@ -21,9 +21,8 @@
     }
   ],
   "routing": {
-    "preference": "balanced",
-    "strategy": "priority",
-    "preference_order": ["example"],
-    "fallback_chain": ["example"]
+    "intent": {
+      "chat": { "quality_band": 0.55, "cost_weight": 0.75, "latency_weight": 0.25 }
+    }
   }
 }
