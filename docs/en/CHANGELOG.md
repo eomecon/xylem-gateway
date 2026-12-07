@@ -8,9 +8,48 @@
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-07
+
+1.0 draws a single line: **nothing is lost at the protocol bridge any more**. Both the Anthropic
+`/v1/messages` entry point and the OpenAI-compatible one carry tool calls in and out, reasoning content
+flows back to either kind of upstream, and smart selection exposes one readable alias,
+`xylem-auto-1.1`, whose window the gateway derives from the routable models instead of faking a native
+model ID. Everything below has changed since 0.6.0.
 
 ### Changed
+- Fixed the Anthropic entry point (`POST /v1/messages`) dropping tools: `tools` / `tool_choice` were
+  discarded before the upstream call, so the model never saw the tool schema and could only write the
+  call as prose — DeepSeek emits its own `<|DSML|>` markup, which the client then prints as text
+  (under Claude Code: "the model typed the Bash command instead of running it"). Tools are now forwarded
+  as OpenAI function schemas, `tool_choice` (`auto`/`any`/`tool`/`none`) is mapped, assistant `tool_use`
+  and user `tool_result` blocks round-trip as `tool_calls` and `role=tool` messages, and upstream
+  `tool_calls` come back as `tool_use` blocks with `stop_reason: tool_use`.
+  Verified: Claude Code ran `echo XY-TOOL-OK` through the gateway and returned its real stdout
+- Fixed reasoning output being dropped entirely: `reasoning_content` (OpenAI-compatible upstreams) and
+  `thinking` blocks (Anthropic upstreams) were neither stored nor forwarded. That meant multi-turn tool
+  loops lost the previous turn's chain (deepseek-reasoner requires it back), and a small `max_tokens`
+  left the visible answer empty because the budget was spent thinking (`max_tokens=60` returned
+  `content:[]`). Reasoning now lands in `Message.ReasoningContent` and is echoed upstream; when there is
+  no visible text and no tool call the thinking is returned as a text block (`stop_reason` stays
+  `max_tokens`, so the truncation is still visible), and with a real answer the thinking never leaks into
+  `content`
+- Fixed tool passthrough to `api_type: anthropic` upstreams: the gateway only ever called
+  `Chat(ctx, model, messages, …)`, which sends role+content and nothing else, so `tools` and
+  `tool_calls` disappeared on that hop — the same tool worked against an OpenAI-compatible upstream and
+  was written out as prose against an Anthropic one. Both upstream kinds now implement `ChatWithTools`:
+  `tools` are remapped to `{name, description, input_schema}`, `tool_choice` is mapped back, assistant
+  `tool_calls` become `tool_use` blocks and `role=tool` becomes `tool_result` blocks (merged into the
+  neighbouring user turn and placed first, as Anthropic requires); coming back, `tool_use` becomes
+  `tool_calls` and `stop_reason` is normalized to `stop` / `length` / `tool_calls`, with signed
+  `thinking` blocks echoed unchanged
+- The smart-selection alias moved from `xylem-v1` to `xylem-auto-1.1` (`cli.AutoAlias`): it is what
+  `xylem setup` / `xylem tui` write, and `xylem status` now shows the name the user actually picked.
+  `xylem setup --agent claude` no longer borrows a native model ID and renames it through
+  `modelOverrides`; it writes the alias and sets the window explicitly with
+  `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (auto uses the smallest window among the available models, so no
+  routing decision can overflow), and stale alias mappings in `modelOverrides` are removed.
+  **Not a breaking change**: the gateway treats unknown model names as `auto`, so old configs keep
+  working
 - The model table is no longer maintained in this repo: `xylem models sync` now pulls
   [models.dev](https://models.dev/api.json), picks one authoritative entry per family (the lab's own entry
   first, otherwise what most gateways agree on) and writes `~/.xylem/models.json`. A new model needs one

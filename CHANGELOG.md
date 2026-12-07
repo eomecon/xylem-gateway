@@ -7,9 +7,37 @@
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.0.0] - 2026-12-07
+
+1.0 的界线只有一条：**经网关的协议桥不再丢东西**。Anthropic `/v1/messages` 与 OpenAI 兼容入口都能收发工具调用，
+思考内容在两种上游之间都能回流；智能选型对外只有一个用户看得懂的别名 `xylem-auto-1.1`，窗口由网关按可路由
+模型给出，不再借原生模型 ID 伪造。以下是 0.6.0 以来的全部对外变更。
 
 ### 变更
+- 修复 Anthropic 入口（`POST /v1/messages`）不转发工具：请求里的 `tools` / `tool_choice` 之前被整段丢掉，
+  上游模型收不到工具定义，只能把调用当正文写出来——DeepSeek 这类会吐自家的 `<|DSML|>` 标记，
+  客户端就把它当文字显示（Claude Code 下表现为“模型把 Bash 命令打成了文本”）。现在
+  `tools` 按 OpenAI function 结构透传、`tool_choice`（`auto`/`any`/`tool`/`none`）对应转换，
+  assistant 的 `tool_use` 与 user 的 `tool_result` 分块分别还原成 `tool_calls` 与 `role=tool` 消息，
+  回程把上游 `tool_calls` 转成 `tool_use` 分块并把 `stop_reason` 置为 `tool_use`。
+  实测：Claude Code 经网关执行 `echo XY-TOOL-OK` 拿到真实 stdout
+- 修复推理模型的思考内容被整体丢弃：`reasoning_content`（OpenAI 兼容上游）与 `thinking` 分块（Anthropic 上游）
+  之前既不入库也不透传，导致两个后果——多轮工具调用时上游拿不到上一轮的思考（DeepSeek 推理模型要求回传），
+  以及 `max_tokens` 偏小时思考吃满额度、正文为空，客户端只看到一条空回答（实测 `max_tokens=60` 返回 `content:[]`）。
+  现在思考进入内部 `Message.ReasoningContent` 并在上游请求中原样回传；正文为空且没有工具调用时把思考作为
+  text 分块返回（`stop_reason` 仍是 `max_tokens`，如实说明被截断），有正文时思考不混进 `content`
+- 修复 `api_type: anthropic` 的上游不透传工具：网关只调 `Chat(ctx, model, messages, ...)`，发出去的只有
+  role+content，`tools` / `tool_calls` 在这一跳整个消失——同一个工具在 OpenAI 兼容上游能用、换到 Anthropic 上游
+  模型就只能把调用写成正文。现在两种上游都实现 `ChatWithTools`：`tools` 反解成 `{name, description, input_schema}`，
+  `tool_choice` 反向映射，assistant `tool_calls` → `tool_use` 分块、`role=tool` → `tool_result` 分块
+  （与相邻 user 轮合并并置于首位，Anthropic 要求），回程 `tool_use` → `tool_calls`、
+  `stop_reason` 归一为 `stop` / `length` / `tool_calls`，带签名的 `thinking` 分块原样回传
+- 智能选型别名由 `xylem-v1` 改为 `xylem-auto-1.1`（`cli.AutoAlias`）：`xylem setup` / `xylem tui`
+  写入的就是这个名字，`xylem status` 显示的名字和用户选的一致。`xylem setup --agent claude`
+  不再把 `ANTHROPIC_MODEL` 借写成原生模型 ID 再靠 `modelOverrides` 改名，而是直接写别名，窗口由
+  `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 显式给出（auto 取可用模型里最小的窗口，任何选型都不会超）；
+  旧配置里的 `modelOverrides` 别名映射会被清掉。
+  **不破坏兼容**：网关对未知模型名一律按 `auto` 处理，老配置不改也能用
 - 模型表不再由仓库手工维护：`xylem models sync` 改为从 [models.dev](https://models.dev/api.json) 拉取，
   每个模型取一条权威值（厂商条目优先，否则取多数中转站一致的值）后写入 `~/.xylem/models.json`；
   新增模型只需同步一次，不改代码、不重新打包。`--from URL|路径` 仍可指定自建分发或固定快照，
