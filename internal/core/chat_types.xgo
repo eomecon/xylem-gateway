@@ -106,6 +106,10 @@ type Usage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	// CachedTokens is the part of PromptTokens served from the upstream prefix cache.
+	// OpenAI-compatible upstreams report prompt_tokens_details.cached_tokens, Anthropic
+	// cache_read_input_tokens, DeepSeek prompt_cache_hit_tokens; prompt_tokens already includes them.
+	CachedTokens int `json:"cached_tokens,omitempty"`
 }
 
 type ChatChoice struct {

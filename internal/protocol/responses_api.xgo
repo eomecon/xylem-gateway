@@ -246,6 +246,9 @@ func buildResponseObject(resp *core.ChatResponse, model string, status string) m
 			"input_tokens":  resp.Usage.PromptTokens,
 			"output_tokens": resp.Usage.CompletionTokens,
 			"total_tokens":  resp.Usage.PromptTokens + resp.Usage.CompletionTokens,
+			"input_tokens_details": map[string]any{
+				"cached_tokens": resp.Usage.CachedTokens,
+			},
 		},
 		"parallel_tool_calls": true,
 		"tool_choice":         "auto",

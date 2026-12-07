@@ -25,6 +25,9 @@ type RequestLog struct {
 	LatencyMs int64  `json:"latency_ms"`
 	TokensIn  int    `json:"tokens_in"`
 	TokensOut int    `json:"tokens_out"`
+	// CachedIn is the part of TokensIn served from the upstream prefix cache. 0 when the upstream
+	// does not report it.
+	CachedIn int `json:"cached_in,omitempty"`
 }
 
 type StatsSnapshot struct {
@@ -203,6 +206,7 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 		}
 		l.TokensIn = resp.Usage.PromptTokens
 		l.TokensOut = resp.Usage.CompletionTokens
+		l.CachedIn = resp.Usage.CachedTokens
 	}
 	if err != nil {
 		l.Status = "error"

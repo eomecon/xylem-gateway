@@ -15,6 +15,15 @@
   整体故障仍会走到上游错误，而不是变成误导性的「没有可用模型」；延迟不参与健康判定。
   控制台「请求统计」页新增「模型健康度」表格，`GET /api/stats` 增加 `health` 字段
   （`requests` / `errors` / `error_rate` / `latency_ms` / `healthy`）。计数在进程内，重启清零。
+- 缓存命中统计（从 0.6.0 恢复）：上游返回的缓存命中 tokens 现在贯穿协议层——OpenAI 兼容的
+  `prompt_tokens_details.cached_tokens`、Anthropic 的 `cache_read_input_tokens`、DeepSeek 的
+  `prompt_cache_hit_tokens` 都归一到 `usage.cached_tokens`，每次请求写进统计留痕（`cached_in`）。
+  Anthropic 入口回包补 `usage.cache_read_input_tokens` / `cache_creation_input_tokens`（Claude Code
+  据此显示缓存节省），Responses 入口补 `usage.input_tokens_details.cached_tokens`。控制台概览新增
+  「缓存命中」卡片：最近请求的输入缓存占比，上游不报缓存时显示「–」。
+  Anthropic 上游的 `input_tokens` 本身不含缓存读取/写入，网关内部统一按「prompt 总量」归一
+  （input + cache_read + cache_creation），回包再拆成 `input_tokens`（未命中部分）+ `cache_read`，
+  避免 Claude Code 把同一批 token 记两遍，命中率也不会超过 100%。
 
 ## [1.0.0] - 2026-12-07
 

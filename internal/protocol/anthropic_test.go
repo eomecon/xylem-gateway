@@ -91,6 +91,31 @@ func TestAnthropicResponseConversion(t *testing.T) {
 	}
 }
 
+// Anthropic 客户端自己把 input_tokens + cache_read_input_tokens 当总量：网关必须把缓存部分从
+// input_tokens 里扣掉单独报，否则 Claude Code 会把同一批 token 记两遍。
+func TestAnthropicUsageSeparatesCachedTokens(t *testing.T) {
+	resp := &core.ChatResponse{
+		Choices: []core.ChatChoice{{Index: 0, Message: core.Message{Role: "assistant", Content: "ok"}, FinishReason: "stop"}},
+		Usage:   core.Usage{PromptTokens: 100, CompletionTokens: 5, TotalTokens: 105, CachedTokens: 80},
+	}
+	usage := ToAnthropicResponse(resp)["usage"].(map[string]any)
+	if usage["input_tokens"] != 20 {
+		t.Fatalf("input_tokens should exclude cache reads: %+v", usage)
+	}
+	if usage["cache_read_input_tokens"] != 80 || usage["cache_creation_input_tokens"] != 0 {
+		t.Fatalf("cache fields wrong: %+v", usage)
+	}
+	if usage["input_tokens"].(int)+usage["cache_read_input_tokens"].(int) != 100 {
+		t.Fatalf("input + cache_read must equal the prompt total: %+v", usage)
+	}
+
+	// 上游报的缓存数大于 prompt 总量时不能出现负数
+	weird := ToAnthropicResponse(&core.ChatResponse{Usage: core.Usage{PromptTokens: 10, CachedTokens: 80}})["usage"].(map[string]any)
+	if weird["input_tokens"] != 0 {
+		t.Fatalf("negative input_tokens not clamped: %+v", weird)
+	}
+}
+
 func TestV1MessagesEndToEndViaOpenAI(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/chat/completions" {

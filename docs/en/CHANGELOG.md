@@ -19,6 +19,17 @@ versions follow [SemVer](https://semver.org/).
   page gains a “Model health” table and `GET /api/stats` gains a `health` field
   (`requests` / `errors` / `error_rate` / `latency_ms` / `healthy`). Counters live in the process and
   reset on restart.
+- Cache hit statistics (restored from 0.6.0): upstream cache hits now survive the protocol bridge —
+  OpenAI-compatible `prompt_tokens_details.cached_tokens`, Anthropic `cache_read_input_tokens` and
+  DeepSeek `prompt_cache_hit_tokens` are normalised into `usage.cached_tokens` and recorded per request
+  as `cached_in` in the ledger. The Anthropic entry point returns `usage.cache_read_input_tokens` /
+  `cache_creation_input_tokens` (Claude Code shows cache savings from them) and the Responses entry
+  point returns `usage.input_tokens_details.cached_tokens`. The console overview gains a “Cache hits”
+  card showing the cached share of recent input tokens, or “–” when the upstream reports none.
+  Anthropic upstreams exclude cached reads/creations from `input_tokens`, so the gateway normalises
+  the prompt total internally (input + cache_read + cache_creation) and splits it back into
+  `input_tokens` (the uncached part) plus `cache_read` on the way out. Without that split Claude Code
+  would count the same tokens twice and the hit rate could exceed 100%.
 
 ## [1.0.0] - 2026-12-07
 

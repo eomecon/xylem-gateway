@@ -315,10 +315,22 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 		"content":     content,
 		"stop_reason": stopReason,
 		"usage": map[string]any{
-			"input_tokens":  resp.Usage.PromptTokens,
-			"output_tokens": resp.Usage.CompletionTokens,
+			// Anthropic 语义：input_tokens 不含缓存读取部分，缓存单独报，客户端自行相加。
+			"input_tokens":                nonNegative(resp.Usage.PromptTokens - resp.Usage.CachedTokens),
+			"output_tokens":               resp.Usage.CompletionTokens,
+			"cache_read_input_tokens":     resp.Usage.CachedTokens,
+			"cache_creation_input_tokens": 0,
 		},
 	}
+}
+
+// nonNegative clamps a token count: an upstream that reports cached tokens larger than the prompt
+// total must not produce a negative input_tokens on the Anthropic wire.
+func nonNegative(n int) int {
+	if n < 0 {
+		return 0
+	}
+	return n
 }
 
 // anthropicStopReason maps OpenAI finish_reason to Anthropic stop_reason.

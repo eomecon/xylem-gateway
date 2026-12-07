@@ -52,6 +52,38 @@ type UsageUp struct {
 	CompletionTokens int `json:"completion_tokens"`
 	InputTokens      int `json:"input_tokens"`
 	OutputTokens     int `json:"output_tokens"`
+	// Anthropic wire: input_tokens EXCLUDES cached reads/creations, so the billed prompt total is
+	// input + cache_read + cache_creation.
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	// OpenAI wire
+	PromptTokensDetails struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	// DeepSeek wire: same idea under a different name
+	PromptCacheHitTokens int `json:"prompt_cache_hit_tokens"`
+}
+
+// promptTokens normalises the prompt total: OpenAI-compatible wires already include cached tokens in
+// prompt_tokens, Anthropic reports them separately, so its total is input + cache_read + cache_creation.
+// Keeping one meaning (total, cached included) is what makes the cache hit rate a sane ratio.
+func (u UsageUp) promptTokens() int {
+	if u.PromptTokens > 0 {
+		return u.PromptTokens
+	}
+	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
+// cachedTokens is the number of prompt tokens served from the upstream prefix cache. Empty for
+// upstreams that do not report it, which simply means the console shows no cache hit rate.
+func (u UsageUp) cachedTokens() int {
+	if u.PromptTokensDetails.CachedTokens > 0 {
+		return u.PromptTokensDetails.CachedTokens
+	}
+	if u.CacheReadInputTokens > 0 {
+		return u.CacheReadInputTokens
+	}
+	return u.PromptCacheHitTokens
 }
 
 type OpenAIChatClient struct {
@@ -120,6 +152,7 @@ func (c *OpenAIChatClient) Chat(ctx context.Context, model string, messages []Me
 			PromptTokens:     up.Usage.PromptTokens,
 			CompletionTokens: up.Usage.CompletionTokens,
 			TotalTokens:      up.Usage.PromptTokens + up.Usage.CompletionTokens,
+			CachedTokens:     up.Usage.cachedTokens(),
 		},
 	}, nil
 }
@@ -239,6 +272,7 @@ func (c *OpenAIChatClient) ChatWithTools(ctx context.Context, model string, req 
 			PromptTokens:     up.Usage.PromptTokens,
 			CompletionTokens: up.Usage.CompletionTokens,
 			TotalTokens:      up.Usage.PromptTokens + up.Usage.CompletionTokens,
+			CachedTokens:     up.Usage.cachedTokens(),
 		},
 	}, nil
 }
@@ -393,9 +427,10 @@ func anthropicChatResponse(up *AnthropicResponseUpstream) (*ChatResponse, error)
 			FinishReason: openAIFinishReason(up.StopReason),
 		}},
 		Usage: Usage{
-			PromptTokens:     up.Usage.InputTokens,
+			PromptTokens:     up.Usage.promptTokens(),
 			CompletionTokens: up.Usage.OutputTokens,
-			TotalTokens:      up.Usage.InputTokens + up.Usage.OutputTokens,
+			TotalTokens:      up.Usage.promptTokens() + up.Usage.OutputTokens,
+			CachedTokens:     up.Usage.cachedTokens(),
 		},
 	}, nil
 }

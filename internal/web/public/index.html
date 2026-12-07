@@ -799,6 +799,7 @@ const EN = {
   "失败 / 拒绝": "Failed / rejected",
   "平均延迟": "Avg latency",
   "最近 tokens": "Recent tokens",
+  "缓存命中": "Cache hits",
   "时间": "Time",
   "客户端": "Client",
   "入口": "Entry",
@@ -1694,12 +1695,17 @@ function renderStats(s) {
   const okLat = recent.filter(r => r.status === "ok" && r.latency_ms > 0).map(r => r.latency_ms);
   const avg = okLat.length ? Math.round(okLat.reduce((a, b) => a + b, 0) / okLat.length) : 0;
   const tokens = recent.reduce((a, r) => a + (r.tokens_in || 0) + (r.tokens_out || 0), 0);
+  // 缓存命中率只统计最近这批请求里有输入 token 的记录；上游不报缓存时显示 “–”。
+  const inTokens = recent.reduce((a, r) => a + (r.tokens_in || 0), 0);
+  const cachedIn = recent.reduce((a, r) => a + (r.cached_in || 0), 0);
+  const cacheRate = inTokens ? Math.round(cachedIn / inTokens * 100) : 0;
   $("statGrid").innerHTML = `
     <div class="stat-card"><div class="stat-label">总请求</div><div class="stat-value">${s.total}</div><div class="stat-sub">到达网关的次数（含拒绝）</div></div>
     <div class="stat-card"><div class="stat-label">成功</div><div class="stat-value" style="color:#4ade80;">${s.ok}</div><div class="stat-sub">上游正常返回</div></div>
     <div class="stat-card"><div class="stat-label">失败 / 拒绝</div><div class="stat-value" style="color:${s.err ? "#ff8b8e" : "var(--text-1)"};">${s.err}</div><div class="stat-sub">鉴权失败、上游错误等</div></div>
     <div class="stat-card"><div class="stat-label">平均延迟</div><div class="stat-value">${avg ? avg.toLocaleString() + " ms" : "–"}</div><div class="stat-sub">基于最近成功的请求</div></div>
-    <div class="stat-card"><div class="stat-label">最近 tokens</div><div class="stat-value">${tokens.toLocaleString()}</div><div class="stat-sub">${LANG === "zh" ? "最近 " + recent.length + " 条合计" : "last " + recent.length + " requests"}</div></div>`;
+    <div class="stat-card"><div class="stat-label">最近 tokens</div><div class="stat-value">${tokens.toLocaleString()}</div><div class="stat-sub">${LANG === "zh" ? "最近 " + recent.length + " 条合计" : "last " + recent.length + " requests"}</div></div>
+    <div class="stat-card"><div class="stat-label">缓存命中</div><div class="stat-value" style="color:${inTokens && cacheRate >= 50 ? "#4ade80" : "var(--text-1)"};">${inTokens ? cacheRate + "%" : "–"}</div><div class="stat-sub">${LANG === "zh" ? "输入缓存 " + cachedIn.toLocaleString() + " / " + inTokens.toLocaleString() : "cached " + cachedIn.toLocaleString() + " / " + inTokens.toLocaleString()}</div></div>`;
 
   const byClient = s.by_client || {};
   const clientKeys = Object.keys(byClient).sort((a, b) => byClient[b] - byClient[a]);
