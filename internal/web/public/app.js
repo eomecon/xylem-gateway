@@ -1226,7 +1226,7 @@ function initToolkitView() {
       const formData = new FormData();
       formData.append('file', file);
       
-      const res = await fetch('/api/toolkit/import', {
+      const res = await fetch('/api/toolkit/upload', {
         method: 'POST',
         body: formData
       });

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -199,4 +200,197 @@ func ToolkitRoute(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, 200, out)
+}
+
+// POST /api/toolkit/import
+// 导入工具包文件（catalog.json 或 SKILL.md）
+func ToolkitImport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// 解析 multipart form（最大 10MB）
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Failed to parse form: " + err.Error()})
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "No file uploaded"})
+		return
+	}
+	defer file.Close()
+
+	// 读取文件内容
+	content, err := io.ReadAll(file)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to read file: " + err.Error()})
+		return
+	}
+
+	filename := header.Filename
+	toolkitDir := toolkitDir()
+
+	// 确保 toolkit 目录存在
+	if err := os.MkdirAll(toolkitDir, 0755); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create toolkit dir: " + err.Error()})
+		return
+	}
+
+	var message string
+
+	if filename == "catalog.json" {
+		// 导入 catalog.json
+		destPath := filepath.Join(toolkitDir, "catalog.json")
+		if err := os.WriteFile(destPath, content, 0644); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to write catalog: " + err.Error()})
+			return
+		}
+		message = "catalog.json imported"
+
+	} else if strings.HasSuffix(filename, ".md") {
+		// 导入 SKILL.md
+		// 从 frontmatter 提取 name
+		name := extractSkillName(content)
+		if name == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Cannot extract skill name from frontmatter"})
+			return
+		}
+
+		// 创建技能目录
+		skillDir := filepath.Join(toolkitDir, name)
+		if err := os.MkdirAll(skillDir, 0755); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create skill dir: " + err.Error()})
+			return
+		}
+
+		// 写入 SKILL.md
+		destPath := filepath.Join(skillDir, "SKILL.md")
+		if err := os.WriteFile(destPath, content, 0644); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to write skill: " + err.Error()})
+			return
+		}
+
+		// 更新 catalog.json
+		if err := updateCatalog(name, filepath.Join(name, "SKILL.md")); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to update catalog: " + err.Error()})
+			return
+		}
+
+		message = fmt.Sprintf("Skill '%s' imported", name)
+
+	} else {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Unsupported file type. Expected catalog.json or *.md"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ok",
+		"message": message,
+	})
+}
+
+// 从 SKILL.md 的 frontmatter 提取 name
+func extractSkillName(content []byte) string {
+	lines := strings.Split(string(content), "\n")
+	inFrontmatter := false
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "---" {
+			if inFrontmatter {
+				break
+			}
+			inFrontmatter = true
+			continue
+		}
+		if inFrontmatter && strings.HasPrefix(line, "name:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "name:"))
+		}
+	}
+	return ""
+}
+
+// 更新 catalog.json，添加新技能
+func updateCatalog(name, path string) error {
+	catalogPath := filepath.Join(toolkitDir(), "catalog.json")
+
+	// 读取现有 catalog
+	var catalog struct {
+		Version string `json:"version"`
+		Skills  []struct {
+			Name        string   `json:"name"`
+			Path        string   `json:"path"`
+			Description string   `json:"description"`
+			Triggers    []string `json:"triggers"`
+			Tier        string   `json:"tier"`
+			Domain      string   `json:"domain"`
+			Actions     []string `json:"actions"`
+			Scope       string   `json:"scope"`
+			SHA256      string   `json:"sha256"`
+		} `json:"skills"`
+	}
+
+	data, err := os.ReadFile(catalogPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return err
+		}
+		// catalog 不存在，创建新的
+		catalog.Version = "1.0.0"
+	} else {
+		if err := json.Unmarshal(data, &catalog); err != nil {
+			return err
+		}
+	}
+
+	// 计算 SHA256
+	skillPath := filepath.Join(toolkitDir(), path)
+	content, err := os.ReadFile(skillPath)
+	if err != nil {
+		return err
+	}
+	hash := fmt.Sprintf("%x", sha256.Sum256(content))
+
+	// 检查是否已存在
+	for i, skill := range catalog.Skills {
+		if skill.Name == name {
+			// 更新现有技能
+			catalog.Skills[i].Path = path
+			catalog.Skills[i].SHA256 = hash
+			goto write
+		}
+	}
+
+	// 添加新技能
+	catalog.Skills = append(catalog.Skills, struct {
+		Name        string   `json:"name"`
+		Path        string   `json:"path"`
+		Description string   `json:"description"`
+		Triggers    []string `json:"triggers"`
+		Tier        string   `json:"tier"`
+		Domain      string   `json:"domain"`
+		Actions     []string `json:"actions"`
+		Scope       string   `json:"scope"`
+		SHA256      string   `json:"sha256"`
+	}{
+		Name:        name,
+		Path:        path,
+		Description: "Imported skill",
+		Triggers:    []string{},
+		Tier:        "work",
+		Domain:      "general",
+		Actions:     []string{"analyze"},
+		Scope:       "task",
+		SHA256:      hash,
+	})
+
+write:
+	// 写回 catalog
+	data, err = json.MarshalIndent(catalog, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(catalogPath, data, 0644)
 }

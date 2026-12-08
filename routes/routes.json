@@ -16,6 +16,7 @@
     {"method": "DELETE", "path": "/api/models", "handler": "DeleteModel", "desc": "删除模型（provider/name 走查询参数，模型名可能带 /）"},
     {"method": "GET", "path": "/api/stats", "handler": "Stats", "desc": "统计"},
     {"method": "GET", "path": "/api/toolkit", "handler": "ToolkitCatalog", "desc": "工具包目录（带 ETag 缓存）"},
+    {"method": "POST", "path": "/api/toolkit/upload", "handler": "ToolkitImport", "desc": "导入工具包文件"},
     {"method": "GET", "path": "/api/toolkit/{name}", "handler": "ToolkitSkill", "desc": "按需拉取单个技能"},
     {"method": "POST", "path": "/api/route", "handler": "ToolkitRoute", "desc": "语义路由：输入→技能+模型"},
     {"method": "GET", "path": "/install", "handler": "InstallScript", "desc": "安装脚本"},
