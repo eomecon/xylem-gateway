@@ -23,6 +23,7 @@
 面向参与开发与发版：
 
 - [开发](dev/development.md) — 工具链、构建、加路由、代码规范
+- [流程](dev/workflow.md) — Issue → 分支 → PR → 合并 → 发版
 - [发布](dev/release.md) — 版本号、tag 流程、发布正文
 
 ## English

@@ -271,6 +271,31 @@ Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization: `.githu
 8. **`make help` breaks on `##` continuation lines**: the help target greps `^## `, so a
    continuation written as `##` shows up as its own entry. Use `#` for continuation lines
 
+## Development workflow
+
+**Work goes through Issue → branch → PR, not straight onto `main`.** The full procedure is
+`docs/dev/workflow.md` — read it before starting a non-trivial change.
+
+The short version: an **Issue** records what is being solved and, just as importantly, what is
+explicitly *not* being solved; a **branch** carries one Issue's work; a **PR** records why the
+change was made and how it was verified; **release** is a separate step on its own.
+
+| when | do |
+|---|---|
+| a task with a clear boundary | open an Issue (现象 / 期望 / 范围 / 验收), claim it in a comment, branch off `main` |
+| the boundary is unclear | open an Issue labelled `needs-design` and ask the questions — do not start coding |
+| the branch is ready to be read as a whole | open a PR, fill in 做了什么 / 为什么 / 怎么验的 / 影响面 |
+| a one-line fix (typo, obvious doc polish) | skip the Issue; branch + PR, say "无关联 issue" |
+| the PR needs a decision | stop and wait: merging, releasing, and any change to an Issue's scope |
+| the user said "提交" | commit; without it, leave the changes in the working tree |
+
+Never merge, never release, and never silently widen an Issue's scope. Use the existing labels
+(`feature` `bug` `refactor` `ci` `build` `docs` `chore`, plus `needs-design`) — `release.yml`
+categorises the changelog by them, and a made-up label lands in "其他变更".
+
+Write Issue and PR bodies **to a file** (`--body-file`), never inline: they contain code blocks
+and indentation that inline quoting mangles. Same reason as `git commit -F`.
+
 ## Commit conventions
 
 **Format**: `type(scope): 中文短句` — the title is Chinese, imperative, one line, no trailing period.

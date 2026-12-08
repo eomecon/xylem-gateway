@@ -1,5 +1,30 @@
 # 开发
 
+## 从零到第一个 PR
+
+完整流程见 [流程](workflow.md)（Issue → 分支 → PR → 合并 → 发版）。这里是最短路径：
+
+```bash
+# 1. 开 Issue（写清现象、期望、范围、验收）
+gh issue create --title "fix: 流式首字延迟高" --body-file issue.md --label bug
+
+# 2. 分支（一个 Issue 一个分支）
+git switch -c fix/stream-first-token-latency
+
+# 3. 改代码、提交（提交约定见 AGENTS.md）
+make check                      # 提交前的门禁
+git commit -F commit-msg.txt
+
+# 4. 提 PR（描述写清 为什么 / 怎么验的 / 影响面）
+gh pr create --title "fix: 流式首字延迟高" --body-file pr.md
+
+# 5. 合并后收尾
+git checkout main && git pull && git branch -d fix/stream-first-token-latency
+```
+
+**Issue 和 PR 的正文一律写文件再提交**（`--body-file`），不内联 `-b "…"`：
+正文里要带代码块和缩进，内联引号会把它弄坏。这跟 `git commit -F` 同理。
+
 ## 工具链
 
 - Go 1.27+
