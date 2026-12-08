@@ -9,6 +9,7 @@ import (
 )
 
 func TestCooldownEscalatesOnStreak(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -31,6 +32,7 @@ func TestCooldownEscalatesOnStreak(t *testing.T) {
 }
 
 func TestCooldownEscalatesFurther(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -53,6 +55,7 @@ func TestCooldownEscalatesFurther(t *testing.T) {
 }
 
 func TestCooldownDeescalatesOnRecovery(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -79,6 +82,7 @@ func TestCooldownDeescalatesOnRecovery(t *testing.T) {
 }
 
 func TestCooldownDeescalatesStepByStep(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -115,6 +119,7 @@ func TestCooldownDeescalatesStepByStep(t *testing.T) {
 }
 
 func TestCooldownNotPermanent(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -129,18 +134,19 @@ func TestCooldownNotPermanent(t *testing.T) {
 		t.Fatalf("expected level 7, got %d", cd.Level)
 	}
 
-	// 恢复应该能降回 0
+	// 恢复应该能降回 0（此时条目被清理）
 	for i := 0; i < 21; i++ {
 		reg.updateCooldown("test", "model", nil)
 	}
 
 	cd = reg.modelCooldowns["test/model"]
-	if cd.Level != 0 {
-		t.Errorf("expected level 0 after full recovery, got %d", cd.Level)
+	if cd != nil {
+		t.Errorf("expected cooldown entry removed after full recovery, got level %d", cd.Level)
 	}
 }
 
 func TestRetryAfterOverridesSteps(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -172,6 +178,7 @@ func TestRetryAfterOverridesSteps(t *testing.T) {
 }
 
 func TestAuthErrorEscalatesImmediately(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}
@@ -194,6 +201,7 @@ func TestAuthErrorEscalatesImmediately(t *testing.T) {
 }
 
 func TestSuccessResetsStreak(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
 	reg := &ModelRegistry{
 		modelCooldowns: make(map[string]*modelCooldown),
 	}

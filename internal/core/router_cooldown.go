@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -97,6 +98,11 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 		r.modelCooldowns = make(map[string]*modelCooldown)
 	}
 	c := r.modelCooldowns[key]
+	// Lazy entry creation: only allocate on failure or when an existing entry must be updated
+	if c == nil && err == nil {
+		r.stateMu.Unlock()
+		return
+	}
 	if c == nil {
 		c = &modelCooldown{}
 		r.modelCooldowns[key] = c
@@ -113,8 +119,14 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 		if c.Streak <= -cfg.StreakDown && c.Level > 0 {
 			c.Level--
 			c.Streak = 0
+			// Clean up fully recovered entries
+			if c.Level == 0 {
+				delete(r.modelCooldowns, key)
+			}
 			r.stateMu.Unlock()
-			r.saveCooldowns()
+			if err := r.saveCooldowns(); err != nil {
+				fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
+			}
 			return
 		}
 		r.stateMu.Unlock()
@@ -132,7 +144,9 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 		c.Until = time.Now().Add(retryAfter)
 		c.HardReason = kind.String()
 		r.stateMu.Unlock()
-		r.saveCooldowns()
+		if err := r.saveCooldowns(); err != nil {
+			fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
+		}
 		return
 	}
 
@@ -141,31 +155,33 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 		(kind == errorKindAuth || kind == errorKindRateLimit || kind == errorKindQuota)
 
 	if !shouldUp {
-		// 再查错误率（样本够才算）。
-		r.stateMu.Unlock()
-		stats := r.healthSnapshot(key)
+		// 再查错误率（样本够才算）— 在锁内直接读，避免 TOCTOU
+		stats := r.healthStats[key]
 		if stats != nil &&
 			stats.RequestCount >= int64(cfg.MinSamples) &&
 			stats.ErrorRate >= cfg.ErrorRateUp {
 			shouldUp = true
 		}
-		r.stateMu.Lock()
-		c = r.modelCooldowns[key] // 重新拿，防止 unlock 期间变了
 	}
 
 	if shouldUp {
 		steps := cfg.StepsOrDefault()
 		if c.Level < len(steps) {
 			c.Level++
+			c.Until = time.Now().Add(steps[c.Level-1])
+			c.Streak = 0 // 升档后重新数
+			c.HardReason = kind.String()
+		} else {
+			// 已到最高档，只刷新冷却时间
+			c.Until = time.Now().Add(steps[len(steps)-1])
 		}
-		c.Until = time.Now().Add(steps[c.Level-1])
-		c.Streak = 0 // 升档后重新数
-		c.HardReason = kind.String()
 	}
 	r.stateMu.Unlock()
 
 	if shouldUp {
-		r.saveCooldowns()
+		if err := r.saveCooldowns(); err != nil {
+			fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
+		}
 	}
 }
 
@@ -198,8 +214,10 @@ func (r *ModelRegistry) getCooldownInfo(key string) *CooldownInfo {
 		return nil // cooldown expired
 	}
 
+	// Copy the value to avoid returning a pointer into shared state
+	until := cd.Until
 	return &CooldownInfo{
-		Until:      &cd.Until,
+		Until:      &until,
 		Level:      cd.Level,
 		HardReason: cd.HardReason,
 	}
@@ -213,19 +231,26 @@ type CooldownInfo struct {
 }
 
 // healthSnapshot 拿一个模型的错误率快照（给 updateCooldown 用）。
+// 返回副本以避免共享指针。
 func (r *ModelRegistry) healthSnapshot(key string) *HealthStats {
 	r.stateMu.RLock()
 	defer r.stateMu.RUnlock()
-	return r.healthStats[key]
+	if s := r.healthStats[key]; s != nil {
+		cp := *s
+		return &cp
+	}
+	return nil
 }
 
 // cooldownConfig 返回当前生效的冷却配置（零值走默认）。
 // 返回的 CooldownConfig 所有字段都已填充默认值，调用方直接用即可。
 func (r *ModelRegistry) cooldownConfig() CooldownConfig {
 	var c CooldownConfig
+	r.mu.RLock()
 	if r.Routing.Cooldown != nil {
 		c = *r.Routing.Cooldown
 	}
+	r.mu.RUnlock()
 	// 填充默认值
 	if len(c.Steps) == 0 {
 		c.Steps = []int{60, 300, 600, 1800, 3600, 5400, 7200}
@@ -334,42 +359,4 @@ func (c CooldownConfig) StepsOrDefault() []time.Duration {
 	return out
 }
 
-// StreakUpOrDefault 返回生效的升档阈值。
-func (c CooldownConfig) StreakUpOrDefault() int {
-	if c.StreakUp > 0 {
-		return c.StreakUp
-	}
-	return 3
-}
-
-// StreakDownOrDefault 返回生效的降档阈值。
-func (c CooldownConfig) StreakDownOrDefault() int {
-	if c.StreakDown > 0 {
-		return c.StreakDown
-	}
-	return 3
-}
-
-// ErrorRateUpOrDefault 返回生效的升档错误率阈值。
-func (c CooldownConfig) ErrorRateUpOrDefault() float64 {
-	if c.ErrorRateUp > 0 {
-		return c.ErrorRateUp
-	}
-	return 0.30
-}
-
-// ErrorRateDownOrDefault 返回生效的降档错误率阈值。
-func (c CooldownConfig) ErrorRateDownOrDefault() float64 {
-	if c.ErrorRateDown > 0 {
-		return c.ErrorRateDown
-	}
-	return 0.10
-}
-
-// MinSamplesOrDefault 返回生效的最小样本数。
-func (c CooldownConfig) MinSamplesOrDefault() int {
-	if c.MinSamples > 0 {
-		return c.MinSamples
-	}
-	return 10
-}
+// (defaults are filled inline by cooldownConfig; no separate OrDefault methods needed)
