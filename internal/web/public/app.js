@@ -1112,6 +1112,7 @@ const VIEWS = {
   providers: ["厂商与模型", "管理已接入的 AI 厂商与模型清单"],
   stats: ["请求统计", "请求是否到达网关、实际命中了哪个模型"],
   agents: ["Agent 接入", "AI Agent 快速检测与接入指南"],
+  toolkit: ["工具包", "管理 AI Agent 可用的技能包"],
 };
 
 document.querySelectorAll(".nav-item").forEach(item => {
@@ -1126,6 +1127,7 @@ document.querySelectorAll(".nav-item").forEach(item => {
     $("pageCrumb").textContent = VIEWS[v][1];
     localizeDom(document.querySelector(".topbar"));
     if (v === "stats") loadStats();
+    if (v === "toolkit") loadToolkit();
   };
 });
 
