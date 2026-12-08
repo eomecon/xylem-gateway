@@ -10,7 +10,7 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
-## [Unreleased]
+## [2.4.0.0] - 2026-12-08
 
 ### Added
 - **Per-model tiered cooldown**: a model that keeps failing is moved to the back of the candidate
