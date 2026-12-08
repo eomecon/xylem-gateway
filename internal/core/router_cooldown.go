@@ -1,0 +1,375 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/fsx"
+)
+
+// modelCooldown 是「provider/model 现在能不能试」的运行时判断。
+// 跟 healthStats 平级，同一个 key 空间（"provider/model"）。
+type modelCooldown struct {
+	Until      time.Time `json:"until"`       // 这个时刻之前别试
+	Level      int       `json:"level"`       // 冷却阶梯第几档（0 起）
+	Streak     int       `json:"streak"`      // 连续失败（正）或连续恢复（负）次数
+	HardReason string    `json:"hard_reason"` // 401/403/429/402 的原因描述
+}
+
+// cooldownFile 是持久化到 ~/.xylem/cooldown.json 的形状。
+type cooldownFile struct {
+	Version  int                      `json:"version"`
+	Cooldown map[string]modelCooldown `json:"cooldown"`
+}
+
+// errorKind 是上游错误的分类，决定升不升档、用不用 Retry-After。
+type errorKind int
+
+const (
+	errorKindNetwork errorKind = iota
+	errorKindRateLimit
+	errorKindAuth
+	errorKindQuota
+	errorKindUpstream
+	errorKindOther
+)
+
+func (k errorKind) String() string {
+	switch k {
+	case errorKindRateLimit:
+		return "rate limited"
+	case errorKindAuth:
+		return "auth failed"
+	case errorKindQuota:
+		return "quota exceeded"
+	case errorKindUpstream:
+		return "upstream error"
+	case errorKindNetwork:
+		return "network error"
+	default:
+		return "unknown error"
+	}
+}
+
+// classifyUpstreamError 把上游错误分类，决定升不升档、用不用 Retry-After。
+func classifyUpstreamError(err error) (errorKind, time.Duration) {
+	if err == nil {
+		return errorKindOther, 0
+	}
+	var ue *UpstreamError
+	if !errors.As(err, &ue) {
+		return errorKindNetwork, 0
+	}
+	switch ue.StatusCode {
+	case 429:
+		return errorKindRateLimit, extractRetryAfter(ue)
+	case 401, 403:
+		return errorKindAuth, 0
+	case 402:
+		return errorKindQuota, 0
+	default:
+		if ue.StatusCode >= 500 {
+			return errorKindUpstream, 0
+		}
+		return errorKindOther, 0
+	}
+}
+
+// extractRetryAfter 从上游错误里提取恢复时间。优先看 HTTP 头 Retry-After，
+// 其次看错误体里的 retry_after / resets_in / reset_at 字段。
+func extractRetryAfter(ue *UpstreamError) time.Duration {
+	// TODO: 实现从 HTTP 头和错误体里提取 Retry-After
+	// 现在先返回 0，后续补上
+	return 0
+}
+
+// updateCooldown 记一次尝试的结果，决定升档还是降档。
+// 由 updateHealth 的调用点顺带调（gateway.go / stream_registry.go 那四处）。
+func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
+	key := provider + "/" + model
+	kind, retryAfter := classifyUpstreamError(err)
+
+	r.stateMu.Lock()
+	if r.modelCooldowns == nil {
+		r.modelCooldowns = make(map[string]*modelCooldown)
+	}
+	c := r.modelCooldowns[key]
+	if c == nil {
+		c = &modelCooldown{}
+		r.modelCooldowns[key] = c
+	}
+
+	cfg := r.cooldownConfig()
+
+	if err == nil {
+		// 成功：连续恢复。streak 变负，到阈值降一档。
+		if c.Streak > 0 {
+			c.Streak = 0
+		}
+		c.Streak--
+		if c.Streak <= -cfg.StreakDown && c.Level > 0 {
+			c.Level--
+			c.Streak = 0
+			r.stateMu.Unlock()
+			r.saveCooldowns()
+			return
+		}
+		r.stateMu.Unlock()
+		return
+	}
+
+	// 失败：连续失败。streak 变正。
+	if c.Streak < 0 {
+		c.Streak = 0
+	}
+	c.Streak++
+
+	// 429 带 Retry-After：直接用上游给的时间，不走阶梯。
+	if retryAfter > 0 {
+		c.Until = time.Now().Add(retryAfter)
+		c.HardReason = kind.String()
+		r.stateMu.Unlock()
+		r.saveCooldowns()
+		return
+	}
+
+	// 升档判断：连续失败 / 错误率 / 硬错误，任一触发。
+	shouldUp := c.Streak >= cfg.StreakUp ||
+		(kind == errorKindAuth || kind == errorKindRateLimit || kind == errorKindQuota)
+
+	if !shouldUp {
+		// 再查错误率（样本够才算）。
+		r.stateMu.Unlock()
+		stats := r.healthSnapshot(key)
+		if stats != nil &&
+			stats.RequestCount >= int64(cfg.MinSamples) &&
+			stats.ErrorRate >= cfg.ErrorRateUp {
+			shouldUp = true
+		}
+		r.stateMu.Lock()
+		c = r.modelCooldowns[key] // 重新拿，防止 unlock 期间变了
+	}
+
+	if shouldUp {
+		steps := cfg.StepsOrDefault()
+		if c.Level < len(steps) {
+			c.Level++
+		}
+		c.Until = time.Now().Add(steps[c.Level-1])
+		c.Streak = 0 // 升档后重新数
+		c.HardReason = kind.String()
+	}
+	r.stateMu.Unlock()
+
+	if shouldUp {
+		r.saveCooldowns()
+	}
+}
+
+// isCoolingDown 报告 provider/model 现在该不该跳过。
+func (r *ModelRegistry) isCoolingDown(provider, model string) bool {
+	key := provider + "/" + model
+
+	r.stateMu.RLock()
+	c := r.modelCooldowns[key]
+	r.stateMu.RUnlock()
+
+	if c == nil {
+		return false
+	}
+	return time.Now().Before(c.Until)
+}
+
+// getCooldownInfo returns cooldown information for a model, or nil if not cooling down.
+func (r *ModelRegistry) getCooldownInfo(key string) *CooldownInfo {
+	r.stateMu.RLock()
+	defer r.stateMu.RUnlock()
+
+	cd, ok := r.modelCooldowns[key]
+	if !ok || cd == nil {
+		return nil
+	}
+
+	now := time.Now()
+	if now.After(cd.Until) {
+		return nil // cooldown expired
+	}
+
+	return &CooldownInfo{
+		Until:      &cd.Until,
+		Level:      cd.Level,
+		HardReason: cd.HardReason,
+	}
+}
+
+// CooldownInfo carries cooldown information for display.
+type CooldownInfo struct {
+	Until      *time.Time
+	Level      int
+	HardReason string
+}
+
+// healthSnapshot 拿一个模型的错误率快照（给 updateCooldown 用）。
+func (r *ModelRegistry) healthSnapshot(key string) *HealthStats {
+	r.stateMu.RLock()
+	defer r.stateMu.RUnlock()
+	return r.healthStats[key]
+}
+
+// cooldownConfig 返回当前生效的冷却配置（零值走默认）。
+// 返回的 CooldownConfig 所有字段都已填充默认值，调用方直接用即可。
+func (r *ModelRegistry) cooldownConfig() CooldownConfig {
+	var c CooldownConfig
+	if r.Routing.Cooldown != nil {
+		c = *r.Routing.Cooldown
+	}
+	// 填充默认值
+	if len(c.Steps) == 0 {
+		c.Steps = []int{60, 300, 600, 1800, 3600, 5400, 7200}
+	}
+	if c.StreakUp <= 0 {
+		c.StreakUp = 3
+	}
+	if c.StreakDown <= 0 {
+		c.StreakDown = 3
+	}
+	if c.ErrorRateUp <= 0 {
+		c.ErrorRateUp = 0.30
+	}
+	if c.ErrorRateDown <= 0 {
+		c.ErrorRateDown = 0.10
+	}
+	if c.MinSamples <= 0 {
+		c.MinSamples = 10
+	}
+	return c
+}
+
+// saveCooldowns 把当前状态原子写进 cooldownPath()。
+// 升档、降档、到点清除时调；写失败只 log 不中断。
+func (r *ModelRegistry) saveCooldowns() error {
+	r.stateMu.RLock()
+	file := cooldownFile{
+		Version:  1,
+		Cooldown: make(map[string]modelCooldown, len(r.modelCooldowns)),
+	}
+	for k, v := range r.modelCooldowns {
+		file.Cooldown[k] = *v
+	}
+	r.stateMu.RUnlock()
+
+	data, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return err
+	}
+	return fsx.WriteFileAtomic(cooldownPath(), data, 0o600)
+}
+
+// loadCooldowns 启动时从 cooldownPath() 读回，过滤过期的。
+func (r *ModelRegistry) loadCooldowns() {
+	data, err := os.ReadFile(cooldownPath())
+	if err != nil {
+		return // 文件不存在不算错误（首次运行）
+	}
+
+	var file cooldownFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return
+	}
+
+	r.stateMu.Lock()
+	defer r.stateMu.Unlock()
+
+	if r.modelCooldowns == nil {
+		r.modelCooldowns = make(map[string]*modelCooldown)
+	}
+
+	now := time.Now()
+	for k, v := range file.Cooldown {
+		// 过滤过期的
+		if now.Before(v.Until) {
+			c := v
+			r.modelCooldowns[k] = &c
+		}
+	}
+}
+
+// cooldownPath 返回冷却状态持久化的路径。
+func cooldownPath() string {
+	if p := os.Getenv("XYLEM_COOLDOWN"); p != "" {
+		return p
+	}
+	return filepath.Join(ConfigDir(), "cooldown.json")
+}
+
+// CooldownConfig 是配置文件的冷却配置形状。
+type CooldownConfig struct {
+	// Steps 是阶梯秒数；nil 用默认 [60,300,600,1800,3600,5400,7200]。
+	Steps []int `json:"steps,omitempty"`
+	// StreakUp 是连续失败多少次升档；0 用默认 3。
+	StreakUp int `json:"streak_up,omitempty"`
+	// ErrorRateUp 是错误率多少升档；0 用默认 0.30。
+	ErrorRateUp float64 `json:"error_rate_up,omitempty"`
+	// StreakDown 是连续恢复多少次降档；0 用默认 3。
+	StreakDown int `json:"streak_down,omitempty"`
+	// ErrorRateDown 是错误率多少降档；0 用默认 0.10。
+	ErrorRateDown float64 `json:"error_rate_down,omitempty"`
+	// MinSamples 是错误率阈值的最小样本；0 用默认 10。
+	MinSamples int `json:"min_samples,omitempty"`
+}
+
+// StepsOrDefault 返回生效的阶梯（零值走默认）。
+func (c CooldownConfig) StepsOrDefault() []time.Duration {
+	steps := c.Steps
+	if len(steps) == 0 {
+		steps = []int{60, 300, 600, 1800, 3600, 5400, 7200}
+	}
+	out := make([]time.Duration, len(steps))
+	for i, s := range steps {
+		out[i] = time.Duration(s) * time.Second
+	}
+	return out
+}
+
+// StreakUpOrDefault 返回生效的升档阈值。
+func (c CooldownConfig) StreakUpOrDefault() int {
+	if c.StreakUp > 0 {
+		return c.StreakUp
+	}
+	return 3
+}
+
+// StreakDownOrDefault 返回生效的降档阈值。
+func (c CooldownConfig) StreakDownOrDefault() int {
+	if c.StreakDown > 0 {
+		return c.StreakDown
+	}
+	return 3
+}
+
+// ErrorRateUpOrDefault 返回生效的升档错误率阈值。
+func (c CooldownConfig) ErrorRateUpOrDefault() float64 {
+	if c.ErrorRateUp > 0 {
+		return c.ErrorRateUp
+	}
+	return 0.30
+}
+
+// ErrorRateDownOrDefault 返回生效的降档错误率阈值。
+func (c CooldownConfig) ErrorRateDownOrDefault() float64 {
+	if c.ErrorRateDown > 0 {
+		return c.ErrorRateDown
+	}
+	return 0.10
+}
+
+// MinSamplesOrDefault 返回生效的最小样本数。
+func (c CooldownConfig) MinSamplesOrDefault() int {
+	if c.MinSamples > 0 {
+		return c.MinSamples
+	}
+	return 10
+}

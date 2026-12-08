@@ -87,6 +87,12 @@ type HealthView struct {
 	ErrorRate float64 `json:"error_rate"`
 	LatencyMs int64   `json:"latency_ms"`
 	Healthy   bool    `json:"healthy"`
+	// CooldownUntil is when the model's cooldown expires (nil if not cooling down).
+	CooldownUntil *time.Time `json:"cooldown_until,omitempty"`
+	// CooldownLevel is which tier the model is at (0 = not cooling, 1-7 = tier).
+	CooldownLevel int `json:"cooldown_level,omitempty"`
+	// HardReason is the reason for hard cooldown (401/403/429/402), empty if not applicable.
+	HardReason string `json:"hard_reason,omitempty"`
 }
 
 const (
@@ -469,13 +475,20 @@ func GetStats() StatsSnapshot {
 		health = make(map[string]HealthView, len(raw))
 		for k, v := range raw {
 			healthy := v.RequestCount < healthMinSamples || v.ErrorRate <= healthMaxErrorRate
-			health[k] = HealthView{
+			hv := HealthView{
 				Requests:  v.RequestCount,
 				Errors:    v.ErrorCount,
 				ErrorRate: v.ErrorRate,
 				LatencyMs: v.LatencyMs,
 				Healthy:   healthy,
 			}
+			// Add cooldown info if present
+			if cd := reg.getCooldownInfo(k); cd != nil {
+				hv.CooldownUntil = cd.Until
+				hv.CooldownLevel = cd.Level
+				hv.HardReason = cd.HardReason
+			}
+			health[k] = hv
 		}
 	}
 	return StatsSnapshot{

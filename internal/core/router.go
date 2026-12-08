@@ -127,6 +127,7 @@ func (r *ModelRegistry) collectCandidates(req *ChatRequest, ctxLen int, order []
 
 // preferHealthy stably sorts candidates so unhealthy entries move behind healthy ones of the SAME
 // provider, preserving the provider order the caller established.
+// Within each health category, cooling-down models move behind ready ones.
 func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
 	if len(cands) < 2 {
 		return cands
@@ -155,10 +156,29 @@ func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
 				degraded = append(degraded, c)
 			}
 		}
-		out = append(out, healthy...)
-		out = append(out, degraded...)
+		// Within each health category, split by cooldown status
+		healthyReady, healthyCooling := r.splitByCooldown(healthy)
+		degradedReady, degradedCooling := r.splitByCooldown(degraded)
+		out = append(out, healthyReady...)
+		out = append(out, healthyCooling...)
+		out = append(out, degradedReady...)
+		out = append(out, degradedCooling...)
 	}
 	return out
+}
+
+// splitByCooldown splits candidates into ready (not cooling down) and cooling (cooling down).
+func (r *ModelRegistry) splitByCooldown(cands []RouteDecision) (ready, cooling []RouteDecision) {
+	ready = make([]RouteDecision, 0, len(cands))
+	cooling = make([]RouteDecision, 0, len(cands))
+	for _, c := range cands {
+		if r.isCoolingDown(c.Provider, c.Model) {
+			cooling = append(cooling, c)
+		} else {
+			ready = append(ready, c)
+		}
+	}
+	return
 }
 
 // rankModels orders one provider's usable models for the request's intent (dropping disabled and
