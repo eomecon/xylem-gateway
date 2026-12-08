@@ -10,6 +10,21 @@
 第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
 [`docs/dev/release.md`](docs/dev/release.md)。
 
+## [未发布]
+
+### 新增
+- **工具包系统**：`/api/toolkit` 服务技能 catalog（ETag 缓存，304 不重复下载），
+  `/api/toolkit/{name}` 按需拉取 SKILL.md 并在响应前校验 sha256，
+  `POST /api/toolkit/upload` 离线导入（catalog.json 或单个 SKILL.md），
+  `POST /api/toolkit/sync` 从 xylem-toolkit 仓库克隆/拉取最新技能
+- **控制台「工具包」视图**：技能列表卡片（名称/描述/领域/触发词）、GitHub 同步与离线导入按钮；
+  顺带把 1871 行的单文件 index.html 拆成 style.css / app.js / index.html
+- **CLI `xylem toolkit`**：`list` / `sync` / `import <file>` / `show <name>`，经网关 API 操作
+
+### 修复
+- **误提交的嵌入式仓库**：`xylem toolkit sync` 会把 xylem-toolkit 克隆到 `./toolkit`，
+  曾作为 gitlink 被误提交；已从索引移除并加入 `.gitignore`
+
 ## [2.4.0.1] - 2026-12-08
 
 ### 修复
