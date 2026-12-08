@@ -155,12 +155,12 @@ type ModelRegistry struct {
 	providerOrder []string
 
 	// runtime routing state (not persisted); guarded by stateMu
-	stateMu          sync.RWMutex
-	rr               map[string]*uint64              // provider-level and account-level round-robin counters
-	rrRouting        *uint64                         // provider start-point counter
-	cooldown         map[string]map[string]time.Time // provider -> account -> cooldown deadline
-	healthStats      map[string]*HealthStats         // "provider/model" -> live health metrics
-	modelCooldowns   map[string]*modelCooldown       // "provider/model" -> model-level cooldown state
+	stateMu        sync.RWMutex
+	rr             map[string]*uint64              // provider-level and account-level round-robin counters
+	rrRouting      *uint64                         // provider start-point counter
+	cooldown       map[string]map[string]time.Time // provider -> account -> cooldown deadline
+	healthStats    map[string]*HealthStats         // "provider/model" -> live health metrics
+	modelCooldowns map[string]*modelCooldown       // "provider/model" -> model-level cooldown state
 }
 
 // mergeProviderOrder builds the priority order: providers array order first, with a legacy
