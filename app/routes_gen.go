@@ -28,6 +28,11 @@ func mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/models", httpapi.AddModel)
 	mux.HandleFunc("DELETE /api/models", httpapi.DeleteModel)
 	mux.HandleFunc("GET /api/stats", httpapi.Stats)
+	mux.HandleFunc("GET /api/toolkit", httpapi.ToolkitCatalog)
+	mux.HandleFunc("GET /api/toolkit/{name}", func(w http.ResponseWriter, r *http.Request) {
+		httpapi.ToolkitSkill(w, r, r.PathValue("name"))
+	})
+	mux.HandleFunc("POST /api/route", httpapi.ToolkitRoute)
 	mux.HandleFunc("GET /install", httpapi.InstallScript)
 	mux.HandleFunc("GET /download/xylem", httpapi.DownloadCLI)
 	mux.HandleFunc("GET /ui/", httpapi.ServeUI)
