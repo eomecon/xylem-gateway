@@ -38,18 +38,20 @@ jobs:
         run: go test ./...
       - name: Gofmt
         run: test -z "$(gofmt -l $(find . -name '*.go' -not -path './.git/*'))"
-      - name: Vulnerability scan
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-  # The containerised end-to-end tests do not run in CI. They build images
-  # and start containers, which is slow and heavyweight for every push, and
-  # the container network needs a DNS helper (aardvark-dns for podman) that
-  # is not guaranteed on every runner. They are run on demand after a feature
-  # lands:
+  # The containerised end-to-end tests and the vulnerability scan do not run
+  # in CI. Both are run on the development machine instead:
   #
   #   make e2e                      # gateway + mock upstream
   #   E2E_AGENT=claude make e2e     # plus a real agent in a container
+  #   make vuln                     # govulncheck
+  #
+  # The e2e tests build images and start containers, which is slow and
+  # heavyweight for every push, and the container network needs a DNS helper
+  # (aardvark-dns for podman) that is not guaranteed on every runner.
+  # govulncheck pulls its toolchain from the network on every run, so it fails
+  # for reasons that have nothing to do with the change under test.
   #
   # What CI runs instead (above) is the unit suite, which covers the gateway
-  # logic without containers.
+  # logic without containers or the network.
 

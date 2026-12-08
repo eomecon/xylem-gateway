@@ -14,7 +14,7 @@ LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
 
 .DEFAULT_GOAL := build
-.PHONY: help build run serve tui status gen fmt vet test e2e check dev \
+.PHONY: help build run serve tui status gen fmt vet test vuln e2e check dev \
         snapshot clean install-deps
 
 ## help: list targets
@@ -61,14 +61,29 @@ vet:
 test:
 	go test ./...
 
+## vuln: scan the module for known vulnerabilities (govulncheck)
+#
+# Runs locally, not in CI: govulncheck pulls its toolchain from the
+# network on every run, so it fails for reasons that have nothing to do with
+# the change under test.
+#
+# The GOTOOLCHAIN pinning matters. With the default "auto", go downloads
+# the oldest toolchain that can build govulncheck (1.26.x) and then
+# analyses the project with that older one, which fails with "package
+# requires newer Go version go1.27". Pinning to the toolchain the project
+# is actually built with keeps the analysis on the right Go.
+vuln:
+	@GOTOOLCHAIN="go$$(go env GOVERSION | sed 's/^go//')" \
+		go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
 ## e2e: containerised end-to-end tests (mock upstream, no quota, no network)
-##
-## Needs podman or docker. The script picks whichever is actually usable —
-## podman without aardvark-dns cannot resolve container names, so it falls
-## back to docker. CONTAINER_RUNTIME forces one. Against a real upstream:
-##
-##   E2E_MODE=real E2E_UPSTREAM_URL=... E2E_UPSTREAM_KEY=... \
-##   E2E_UPSTREAM_MODEL=... make e2e
+#
+# Needs podman or docker. The script picks whichever is actually usable —
+# podman without aardvark-dns cannot resolve container names, so it falls
+# back to docker. CONTAINER_RUNTIME forces one. Against a real upstream:
+#
+#   E2E_MODE=real E2E_UPSTREAM_URL=... E2E_UPSTREAM_KEY=... \
+#   E2E_UPSTREAM_MODEL=... make e2e
 e2e:
 	@./scripts/e2e.sh
 

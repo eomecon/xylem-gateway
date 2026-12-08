@@ -78,6 +78,9 @@ brew install podman && podman machine start   # macOS
 > 按需跑：新功能落地后 `make e2e`，加 `E2E_AGENT=claude` 就把 agent 也一起测。
 > CI 里跑的是单测那层（`make check`），不含容器。
 
+依赖扫描同理放本地（`make vuln`）。govulncheck 每次要从网上拉工具链，
+会因为跟这次改动无关的原因失败——CI 红了分不清是不是自己的锅。
+
 ### 连 agent 一起测
 
 默认只测网关。加上 `E2E_AGENT` 会把 agent 也放进容器 —— agent 才是宿主测试隔离不掉的那部分
