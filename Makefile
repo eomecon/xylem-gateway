@@ -63,9 +63,9 @@ test:
 
 ## e2e: containerised end-to-end tests (mock upstream, no quota, no network)
 ##
-## Needs podman (preferred) or docker. Podman runs rootless and needs no
-## daemon; the script picks whichever it finds, or CONTAINER_RUNTIME to
-## force one. Against a real upstream:
+## Needs podman or docker. The script picks whichever is actually usable —
+## podman without aardvark-dns cannot resolve container names, so it falls
+## back to docker. CONTAINER_RUNTIME forces one. Against a real upstream:
 ##
 ##   E2E_MODE=real E2E_UPSTREAM_URL=... E2E_UPSTREAM_KEY=... \
 ##   E2E_UPSTREAM_MODEL=... make e2e

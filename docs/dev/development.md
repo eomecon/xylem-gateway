@@ -53,15 +53,24 @@ make e2e          # mock 上游：不烧额度、不连外网、不碰宿主
   而不是等整个答案（缓冲式实现会在这里露馅）
 - **宿主未被污染**：跑完宿主的 agent 配置文件 mtime 没变
 
-需要容器运行时。**podman 优先**（rootless、不需要守护进程），没有就用 docker：
+需要容器运行时。podman 和 docker 都能用，脚本自动挑一个**真正可用**的：
 
 ```bash
-# 缺 podman 时脚本会打印安装指引
+make e2e                      # 自动选
+CONTAINER_RUNTIME=docker make e2e   # 强制指定
+```
+
+「可用」不等于「装了」：podman 把自有网络上的名字解析交给 `aardvark-dns` 这个独立包，
+有些发行版不带它（Deepin 就不带）。缺了它容器起得来但互相解析不了，测试会报
+「网关没起来」—— 看着像网关坏了，其实是个缺包。所以检测会看这个能力在不在，
+podman 不可用就自动退到 docker。
+
+要装 podman 的话：
+
+```bash
 sudo apt-get install -y podman      # Debian / Ubuntu / Deepin
 sudo dnf install -y podman          # Fedora / RHEL
 brew install podman && podman machine start   # macOS
-
-CONTAINER_RUNTIME=docker make e2e   # 强制用 docker
 ```
 
 ### 连 agent 一起测
