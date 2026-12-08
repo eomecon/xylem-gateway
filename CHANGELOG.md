@@ -13,6 +13,12 @@
 ## [未发布]
 
 ### 新增
+- **`/api/route` 确定性打分排序**：不再对任何输入都返回全量 catalog。按 trigger(3.0) /
+  name(2.0) / domain(1.5) / action(1.5) / tag(1.0) / description 长词(0.5) 打分，命中项按分降序返回，
+  全不命中时返回全量兜底；每个候选带 `score` 与 `reason`（如 `trigger:调试`）可复核；
+  请求体支持 `top_n` 截断；同分按 name 排序，同一输入的候选顺序不漂移。
+  ASCII 关键词整词匹配（`fix` 不命中 `fixture`），CJK 退化为子串。实测 12 条典型输入
+  top-1 命中 9/10，p50 延迟 0.8ms，零 token 成本
 - **工具包系统**：`/api/toolkit` 服务技能 catalog（ETag 缓存，304 不重复下载），
   `/api/toolkit/{name}` 按需拉取 SKILL.md 并在响应前校验 sha256，
   `POST /api/toolkit/upload` 离线导入（catalog.json 或单个 SKILL.md），

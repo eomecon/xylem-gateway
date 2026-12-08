@@ -119,11 +119,11 @@ type RoutingConfig struct {
 	// Cooldown configures the model-level cooldown behavior.
 	// Zero fields keep their defaults; see CooldownConfig.
 	Cooldown *CooldownConfig `json:"cooldown,omitempty"`
-	// RouterModel is the model used for intent recognition and skill matching
-	// (/api/route). Empty means the router falls back to candidate listing only.
+	// RouterModel is reserved for a future model-based router. /api/route is
+	// deterministic today (see internal/httpapi/toolkit_rank.go) and reads neither
+	// this field nor RouterProvider, so setting them changes nothing yet.
 	RouterModel string `json:"router_model,omitempty"`
-	// RouterProvider is the provider that serves RouterModel. Empty means the
-	// router model name is resolved across all providers.
+	// RouterProvider is the provider that would serve RouterModel. See RouterModel.
 	RouterProvider string `json:"router_provider,omitempty"`
 }
 

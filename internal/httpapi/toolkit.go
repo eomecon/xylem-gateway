@@ -153,13 +153,17 @@ func ToolkitSkill(w http.ResponseWriter, r *http.Request, name string) {
 
 // ToolkitRoute POST /api/route
 //
-// Semantic routing is deliberately NOT implemented as a model call here. The gateway
-// serves the catalog and the router skill; the agent's light model does the matching.
-// This endpoint validates the request shape and returns the candidate set the router
-// should consider, so a caller can do routing client-side without parsing catalog.json.
+// Semantic routing is deliberately NOT implemented as a model call here. Triggers are
+// hand-written per skill in Chinese and English, so deterministic matching ranks the
+// catalog predictably at ~1ms with zero token cost; see toolkit_rank.go for the rules.
+//
+// Selection: skills with score > 0 are returned first, score descending. If nothing
+// scores, the full catalog comes back with score 0 — an agent must never end up with
+// an empty candidate list just because its wording missed every trigger.
 func ToolkitRoute(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Input string `json:"input"`
+		TopN  int    `json:"top_n,omitempty"` // optional cap; <=0 or omitted means no cap
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "invalid JSON body: " + err.Error()})
@@ -183,21 +187,37 @@ func ToolkitRoute(w http.ResponseWriter, r *http.Request) {
 		Domain      string   `json:"domain,omitempty"`
 		Actions     []string `json:"actions,omitempty"`
 		Scope       string   `json:"scope,omitempty"`
+		Score       float64  `json:"score"`
+		Reason      []string `json:"reason,omitempty"`
 	}
 	out := struct {
 		Input       string      `json:"input"`
 		CatalogETag string      `json:"catalog_etag"`
 		Router      string      `json:"router"`
+		Matched     int         `json:"matched"`
 		Candidates  []candidate `json:"candidates"`
-	}{Input: req.Input, CatalogETag: etag, Router: "router"}
+	}{Input: req.Input, CatalogETag: etag, Router: "rank"}
 
-	for _, s := range cat.Skills {
-		if s.Status == "deprecated" {
-			continue
+	ranked := rankSkills(req.Input, cat)
+	for _, s := range ranked {
+		if s.score > 0 {
+			out.Matched++
 		}
+	}
+	// Any hit narrows the list to the hits; a total miss keeps the full catalog so the
+	// agent still has something to choose from (and can decide "no skill applies").
+	keep := ranked
+	if out.Matched > 0 {
+		keep = ranked[:out.Matched]
+	}
+	if req.TopN > 0 && req.TopN < len(keep) {
+		keep = keep[:req.TopN]
+	}
+	for _, s := range keep {
 		out.Candidates = append(out.Candidates, candidate{
-			Name: s.Name, Description: s.Description, Triggers: s.Triggers,
-			Tier: s.Tier, Domain: s.Domain, Actions: s.Actions, Scope: s.Scope,
+			Name: s.row.Name, Description: s.row.Description, Triggers: s.row.Triggers,
+			Tier: s.row.Tier, Domain: s.row.Domain, Actions: s.row.Actions, Scope: s.row.Scope,
+			Score: s.score, Reason: s.reason,
 		})
 	}
 	writeJSON(w, 200, out)
