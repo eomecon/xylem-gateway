@@ -33,8 +33,11 @@ PATCH 只留给用户能感知的修复。第四段的正当用途是「**跟着
 
 ## 流程
 
+CHANGELOG 条目在**功能 PR 里**就写好了（写进 `[未发布]` 段，见 `docs/dev/workflow.md`
+「CHANGELOG 条目跟着功能 PR 走」）。发版这一步**只做改名**，不写内容：
+
 ```bash
-# 1) 把 CHANGELOG.md 的 [未发布] 整理成新版本段
+# 1) 把 CHANGELOG.md 的 [未发布] 改名为新版本段（加日期），中英两份都改
 git add CHANGELOG.md docs/en/CHANGELOG.md
 git commit -m "chore(release): vX.Y.Z.W"
 
@@ -45,6 +48,9 @@ git push origin main && git push origin vX.Y.Z.W
 # 3) 等 Actions 完成，再补发布正文
 gh release edit vX.Y.Z.W --notes-file notes.md
 ```
+
+发版前确认 `[未发布]` 段里的条目确实都进了这一版 —— 攒了没发的改动（比如只动了 BUILD 段的
+文档）应该留在 `[未发布]` 里，不跟着这一版走。
 
 ## 制品
 
