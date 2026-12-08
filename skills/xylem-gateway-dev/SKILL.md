@@ -183,6 +183,38 @@ pointing `ANTHROPIC_BASE_URL` at a debug port silently kept talking to the old p
 binary with the tools bug, so the fix "did not work"). Rebuild, restart the process on the configured
 port, confirm that PID owns `:10178`, then run `claude -p "…" --allowedTools Bash`.
 
+## Development workflow
+
+Work goes through **Issue → branch → PR**, not straight onto `main`. The full procedure is
+`docs/dev/workflow.md`; `AGENTS.md` has the short version for agents.
+
+- An **Issue** records what is being solved and, just as importantly, what is explicitly *not*
+  being solved. That "not doing" section is the most valuable part of an issue: it stops scope
+  creep and tells later readers that something was left out on purpose.
+- **One Issue, one branch**: `fix/short-desc`, `feat/short-desc`.
+- A **PR** records why the change was made and how it was verified. "How it was verified" means
+  the real output, not "tested".
+- **Issue and PR bodies go through a file** (`gh issue create --body-file`, `gh pr create
+  --body-file`), never inline: they contain code blocks and indentation that inline quoting
+  mangles. Same reason as `git commit -F`.
+- **Use the existing labels** — `feature` `bug` `refactor` `ci` `build` `docs` `chore` (same
+  names as `.github/release.yml`, so the changelog categorisation works) plus `needs-design`.
+  A made-up label lands in "其他变更".
+- **Releasing is a separate step.** No tag, no version bump, no CHANGELOG rewrite in a
+  feature PR.
+
+## Push
+
+The HTTPS remote cannot push changes to `.github/workflows/` — the OAuth token has no
+`workflow` scope, and GitHub refuses the push. SSH works (`ssh -T git@github.com` →
+`Hi eomecon!`). Push over SSH:
+
+```bash
+git push git@github.com:eomecon/xylem-gateway.git main:main
+```
+
+Or switch the remote once: `git remote set-url origin git@github.com:eomecon/xylem-gateway.git`.
+
 ## Verification
 
 ```bash
