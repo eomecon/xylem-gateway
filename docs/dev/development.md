@@ -64,6 +64,20 @@ brew install podman && podman machine start   # macOS
 CONTAINER_RUNTIME=docker make e2e   # 强制用 docker
 ```
 
+### 连 agent 一起测
+
+默认只测网关。加上 `E2E_AGENT` 会把 agent 也放进容器 —— agent 才是宿主测试隔离不掉的那部分
+（它会写自己的 settings 和会话状态）。容器里 agent 的 HOME 是容器自己的目录，宿主的
+`~/.claude` 一个字节都不动：
+
+```bash
+E2E_AGENT=claude make e2e          # 真实 Claude Code 2.1.339
+E2E_AGENT=codex  make e2e          # Codex CLI
+```
+
+agent 镜像比较大、跑得慢，所以默认不开。CI 里也不开——网关那层改动最常见，agent 集成
+按需在本地或 nightly 跑。
+
 ### 真实上游
 
 默认用假上游。要打真实上游必须**显式给凭据**——不提供就拒绝跑，免得不小心烧额度：

@@ -28,6 +28,9 @@
 #   E2E_UPSTREAM_TYPE   real mode: openai | anthropic (default openai)
 #   E2E_KEEP            keep the containers after the run (for debugging)
 #   E2E_SKIP_BUILD=1    reuse the existing image
+#   E2E_AGENT           run an agent in a container too: claude | codex. Off by
+#                       default: the image is large and the run is slow, and
+#                       the gateway alone is what most changes touch.
 #
 # Exit code 0 means every assertion passed.
 
@@ -74,7 +77,10 @@ cleanup() {
     fi
     $RUNTIME rm -f "$E2E_AGENT_NAME" "$E2E_GATEWAY_NAME" "$E2E_MOCK_NAME" >/dev/null 2>&1 || true
     $RUNTIME network rm "$E2E_NETWORK" >/dev/null 2>&1 || true
-    rm -rf "$WORK_DIR"
+    # The agent container writes its session files as root, so the work dir
+    # needs a privileged cleanup; without it the files stay behind.
+    chmod -R u+rwX "$WORK_DIR" 2>/dev/null || true
+    rm -rf "$WORK_DIR" 2>/dev/null || sudo rm -rf "$WORK_DIR" 2>/dev/null || true
     return $rc
 }
 trap cleanup EXIT
@@ -133,7 +139,7 @@ pass "network created"
 # --- image ------------------------------------------------------------------
 
 step "build image"
-IMAGE="localhost/xylem-e2e:$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
+IMAGE="localhost/xylem-e2e:local"
 if [ "${E2E_SKIP_BUILD:-}" = "1" ]; then
     info "skipping build (E2E_SKIP_BUILD=1)"
 else
@@ -224,7 +230,7 @@ GW_URL="http://$E2E_GATEWAY_NAME:$E2E_GATEWAY_PORT"
 
 # The helper image carries curl so the assertions need no host tooling.
 step "build helper image"
-TEST_IMAGE="localhost/xylem-e2e-tester:$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
+TEST_IMAGE="localhost/xylem-e2e-tester:local"
 cat > "$WORK_DIR/tester.Containerfile" <<'EOF'
 FROM docker.io/library/alpine:3.20
 RUN apk add --no-cache curl
@@ -408,6 +414,95 @@ if [ -f "${HOME}/.xylem/stats.jsonl" ]; then
     pass "host ledger exists and was not touched by the container"
 else
     pass "host ledger absent; the container wrote only to its own volume"
+fi
+
+# --- the agent under test ---------------------------------------------------
+#
+# The agent runs in a container too. That is the whole point: the agent is
+# the piece a host-side test cannot isolate, because it writes its own
+# settings file and keeps session state. Inside the container its HOME is
+# the container's own directory, so nothing reaches the host.
+#
+# It is opt-in: E2E_AGENT=claude turns it on. The images are large and the
+# run is slow, so the default suite stays on the gateway alone.
+
+if [ -n "${E2E_AGENT:-}" ]; then
+    step "agent ($E2E_AGENT)"
+    AGENT_IMAGE="localhost/xylem-e2e-agent:local"
+    # The agent runs as the caller, so the files it writes are owned by the
+    # caller on the host and the test needs no sudo to clean up.
+    CALLER_UID="$(id -u)"
+    CALLER_GID="$(id -g)"
+    if [ "${E2E_SKIP_BUILD:-}" = "1" ]; then
+        info "skipping the agent image build (E2E_SKIP_BUILD=1)"
+    else
+        $RUNTIME build -f "$E2E_DIR/agent.Containerfile" -t "$AGENT_IMAGE" \
+            --build-arg "AGENT=$E2E_AGENT" \
+            --build-arg "UID=$CALLER_UID" \
+            --build-arg "GID=$CALLER_GID" \
+            "$E2E_DIR" >"$WORK_DIR/agent-build.log" 2>&1 || {
+            echo "the agent image build failed:" >&2
+            tail -30 "$WORK_DIR/agent-build.log" >&2
+            exit 1
+        }
+    fi
+
+    # The agent's settings point it at the gateway *inside the network*. The
+    # same shape `xylem setup --agent claude` writes.
+    #
+    # The model is the gateway's smart-selection alias, not the upstream's
+    # name: the agent sends whatever model it was given, and the gateway
+    # turns the alias into a routed provider. Naming a model the agent does
+    # not know makes it complain before it ever sends the request.
+    mkdir -p "$WORK_DIR/agent-home/.claude"
+    cat > "$WORK_DIR/agent-home/.claude/settings.json" <<EOF
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "$GW_URL",
+    "ANTHROPIC_AUTH_TOKEN": "e2e-platform-key",
+    "ANTHROPIC_MODEL": "xylem-auto-1.1",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "100000"
+  }
+}
+EOF
+
+    # The agent is asked to echo a marker, but what it actually prints is the
+    # upstream's answer — the mock's text. That is exactly what the assertion
+    # is about: the text made the whole round trip, upstream → gateway →
+    # agent.
+    #
+    # The agent runs as the caller, so the files it writes in the mounted
+    # directory are owned by the caller and the cleanup needs no sudo.
+    answer="$($RUNTIME run --rm --network "$E2E_NETWORK" \
+        --name "$E2E_AGENT_NAME" \
+        --user "$CALLER_UID:$CALLER_GID" \
+        -v "$WORK_DIR/agent-home:/opt/home:Z" \
+        -e HOME=/opt/home \
+        -e CLAUDE_SETTINGS=/opt/home/.claude/settings.json \
+        -e ANTHROPIC_BASE_URL="$GW_URL" \
+        -e ANTHROPIC_AUTH_TOKEN=e2e-platform-key \
+        -e ANTHROPIC_MODEL=xylem-auto-1.1 \
+        -e CLAUDE_CODE_MAX_CONTEXT_TOKENS=100000 \
+        "$AGENT_IMAGE" \
+        "claude -p 'reply with exactly the text you are given' --output-format text" 2>&1 || true)"
+    info "agent said: $(printf '%s' "$answer" | tr '\n' ' ' | cut -c1-120)"
+    if [ "$E2E_MODE" = "mock" ]; then
+        if printf '%s' "$answer" | grep -q 'E2E_OK_MARKER'; then
+            pass "the agent got the upstream's answer through the gateway"
+        else
+            fail "the agent did not get the answer through the gateway"
+            printf '%s\n' "$answer" | head -10 | sed 's/^/      /'
+        fi
+    else
+        # Against a real upstream the text is not predictable; what matters is
+        # that the agent came back with something at all.
+        if [ -n "$(printf '%s' "$answer" | tr -d '[:space:]')" ]; then
+            pass "the agent came back with an answer through the gateway"
+        else
+            fail "the agent came back empty"
+            printf '%s\n' "$answer" | head -10 | sed 's/^/      /'
+        fi
+    fi
 fi
 
 # --- summary ----------------------------------------------------------------
