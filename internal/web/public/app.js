@@ -1209,12 +1209,15 @@ async function loadToolkit() {
 }
 
 function initToolkitView() {
-  const btnImport = document.getElementById('btnImportToolkit');
+  const btnSync = document.getElementById('btnSyncToolkit');
   const btnChooseFile = document.getElementById('btnChooseFile');
   const fileImport = document.getElementById('fileImport');
   const importStatus = document.getElementById('importStatus');
   
-  btnImport.onclick = () => fileImport.click();
+  // 从 GitHub 同步
+  btnSync.onclick = syncToolkitFromGitHub;
+  
+  // 离线导入
   btnChooseFile.onclick = () => fileImport.click();
   
   fileImport.onchange = async (e) => {
@@ -1257,4 +1260,27 @@ function initToolkitView() {
 // 初始化工具包视图
 if (document.getElementById('viewToolkit')) {
   initToolkitView();
+}
+
+// 从 GitHub 同步工具包
+async function syncToolkitFromGitHub() {
+  const statusEl = document.getElementById('importStatus');
+  statusEl.textContent = '正在从 GitHub 同步...';
+  statusEl.style.color = 'var(--text-2)';
+  
+  try {
+    const res = await fetch('/api/toolkit/sync', { method: 'POST' });
+    const data = await res.json();
+    
+    if (!res.ok) throw new Error(data.error || 'Sync failed');
+    
+    statusEl.textContent = '✓ ' + data.message;
+    statusEl.style.color = 'var(--green)';
+    
+    // 刷新技能列表
+    setTimeout(() => loadToolkit(), 1000);
+  } catch (err) {
+    statusEl.textContent = '✗ 同步失败: ' + err.message;
+    statusEl.style.color = 'var(--danger)';
+  }
 }

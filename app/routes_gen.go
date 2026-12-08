@@ -30,6 +30,7 @@ func mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/stats", httpapi.Stats)
 	mux.HandleFunc("GET /api/toolkit", httpapi.ToolkitCatalog)
 	mux.HandleFunc("POST /api/toolkit/upload", httpapi.ToolkitImport)
+	mux.HandleFunc("POST /api/toolkit/sync", httpapi.ToolkitSync)
 	mux.HandleFunc("GET /api/toolkit/{name}", func(w http.ResponseWriter, r *http.Request) {
 		httpapi.ToolkitSkill(w, r, r.PathValue("name"))
 	})

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -393,4 +394,49 @@ write:
 		return err
 	}
 	return os.WriteFile(catalogPath, data, 0644)
+}
+
+// POST /api/toolkit/sync
+// 从 GitHub 同步工具包
+func ToolkitSync(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	toolkitDir := toolkitDir()
+	repoURL := "https://github.com/eomecon/xylem-toolkit.git"
+
+	// 检查是否已存在 git 仓库
+	gitDir := filepath.Join(toolkitDir, ".git")
+	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
+		// 目录不存在或不是 git 仓库，执行 clone
+		if err := os.MkdirAll(toolkitDir, 0755); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create dir: " + err.Error()})
+			return
+		}
+
+		cmd := exec.Command("git", "clone", repoURL, toolkitDir)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Clone failed: " + string(output)})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status":  "ok",
+			"message": "Toolkit cloned from GitHub",
+		})
+	} else {
+		// 已存在，执行 pull
+		cmd := exec.Command("git", "-C", toolkitDir, "pull", "origin", "main")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Pull failed: " + string(output)})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status":  "ok",
+			"message": "Toolkit updated from GitHub",
+		})
+	}
 }
