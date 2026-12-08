@@ -1667,7 +1667,7 @@ function renderHealth(h) {
       <thead><tr>
         <th>厂商 / 模型</th><th class="num" style="width:80px;">请求</th>
         <th class="num" style="width:90px;">错误率</th><th class="num" style="width:100px;">延迟估计</th>
-        <th style="width:90px;">状态</th>
+        <th style="width:90px;">状态</th><th style="width:120px;">冷却</th>
       </tr></thead>
       <tbody>${keys.map(k => {
         const v = h[k] || {};
@@ -1675,12 +1675,27 @@ function renderHealth(h) {
         const badge = v.healthy
           ? '<span class="badge ok">健康</span>'
           : '<span class="badge err">降级</span>';
+        let cooldown = '–';
+        if (v.cooldown_until) {
+          const until = new Date(v.cooldown_until);
+          const now = new Date();
+          const diff = Math.ceil((until - now) / 1000);
+          if (diff > 0) {
+            const mins = Math.floor(diff / 60);
+            const secs = diff % 60;
+            const timeStr = mins > 0 ? `${mins}m${secs}s` : `${secs}s`;
+            const level = v.cooldown_level || 1;
+            const reason = v.hard_reason ? ` (${v.hard_reason})` : '';
+            cooldown = `<span class="badge err">L${level} ${timeStr}${reason}</span>`;
+          }
+        }
         return `<tr>
           <td class="mono" style="white-space:nowrap;">${escapeHtml(k)}</td>
           <td class="num">${v.requests || 0}</td>
           <td class="num">${rate}%</td>
           <td class="num">${v.latency_ms ? v.latency_ms + " ms" : "–"}</td>
           <td>${badge}</td>
+          <td>${cooldown}</td>
         </tr>`;
       }).join("")}</tbody>
     </table>`;

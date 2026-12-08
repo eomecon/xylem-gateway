@@ -84,6 +84,7 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 		if len(accounts) == 0 {
 			res, err := r.streamVia(client, cand, req, "", fn)
 			r.updateHealth(name, cand.Model, 0, err != nil)
+			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
 				return res, nil
 			}
@@ -93,6 +94,7 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 		for _, acc := range accounts {
 			res, err := r.streamVia(client, cand, req, acc.APIKey, fn)
 			r.updateHealth(name, cand.Model, 0, err != nil)
+			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				return res, nil

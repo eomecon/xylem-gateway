@@ -116,6 +116,9 @@ type RoutingConfig struct {
 	// Intent overrides the built-in per-intent weights, keyed by chat/code/reasoning/long.
 	// Zero fields keep their defaults; see defaultIntentPolicy.
 	Intent map[string]IntentPolicyConfig `json:"intent,omitempty"`
+	// Cooldown configures the model-level cooldown behavior.
+	// Zero fields keep their defaults; see CooldownConfig.
+	Cooldown *CooldownConfig `json:"cooldown,omitempty"`
 }
 
 // IntentPolicyConfig is the config-file shape of one intent's trade-off.
@@ -152,11 +155,12 @@ type ModelRegistry struct {
 	providerOrder []string
 
 	// runtime routing state (not persisted); guarded by stateMu
-	stateMu     sync.RWMutex
-	rr          map[string]*uint64              // provider-level and account-level round-robin counters
-	rrRouting   *uint64                         // provider start-point counter
-	cooldown    map[string]map[string]time.Time // provider -> account -> cooldown deadline
-	healthStats map[string]*HealthStats         // "provider/model" -> live health metrics
+	stateMu        sync.RWMutex
+	rr             map[string]*uint64              // provider-level and account-level round-robin counters
+	rrRouting      *uint64                         // provider start-point counter
+	cooldown       map[string]map[string]time.Time // provider -> account -> cooldown deadline
+	healthStats    map[string]*HealthStats         // "provider/model" -> live health metrics
+	modelCooldowns map[string]*modelCooldown       // "provider/model" -> model-level cooldown state
 }
 
 // mergeProviderOrder builds the priority order: providers array order first, with a legacy
@@ -190,13 +194,14 @@ func mergeProviderOrder(providers []ProviderConfig, legacy []string) []string {
 // with `rename .tmp: no such file or directory`.
 func NewEmptyRegistry(path string) *ModelRegistry {
 	return &ModelRegistry{
-		Providers:   map[string]*ProviderConfig{},
-		Clients:     map[string]ProviderClient{},
-		configPath:  path,
-		rr:          map[string]*uint64{},
-		rrRouting:   new(uint64),
-		cooldown:    map[string]map[string]time.Time{},
-		healthStats: map[string]*HealthStats{},
+		Providers:      map[string]*ProviderConfig{},
+		Clients:        map[string]ProviderClient{},
+		configPath:     path,
+		rr:             map[string]*uint64{},
+		rrRouting:      new(uint64),
+		cooldown:       map[string]map[string]time.Time{},
+		healthStats:    map[string]*HealthStats{},
+		modelCooldowns: map[string]*modelCooldown{},
 	}
 }
 
@@ -234,23 +239,25 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	}
 	_ = json.Unmarshal(data, &legacy)
 	reg := &ModelRegistry{
-		PlatformKey:   cfg.APIKey,
-		Language:      cfg.Language,
-		Providers:     make(map[string]*ProviderConfig, len(cfg.Providers)),
-		Clients:       make(map[string]ProviderClient),
-		Routing:       cfg.Routing,
-		configPath:    path,
-		providerOrder: mergeProviderOrder(cfg.Providers, legacy.Routing.PreferenceOrder),
-		rr:            map[string]*uint64{},
-		rrRouting:     new(uint64),
-		cooldown:      map[string]map[string]time.Time{},
-		healthStats:   map[string]*HealthStats{},
+		PlatformKey:    cfg.APIKey,
+		Language:       cfg.Language,
+		Providers:      make(map[string]*ProviderConfig, len(cfg.Providers)),
+		Clients:        make(map[string]ProviderClient),
+		Routing:        cfg.Routing,
+		configPath:     path,
+		providerOrder:  mergeProviderOrder(cfg.Providers, legacy.Routing.PreferenceOrder),
+		rr:             map[string]*uint64{},
+		rrRouting:      new(uint64),
+		cooldown:       map[string]map[string]time.Time{},
+		healthStats:    map[string]*HealthStats{},
+		modelCooldowns: map[string]*modelCooldown{},
 	}
 	for _, p := range cfg.Providers {
 		reg.Providers[p.Name] = &p
 		reg.Clients[p.Name] = NewProviderClient(p.APIType, p.BaseURL, p.TimeoutMs)
 	}
 	fillModelSpecs(reg.Providers)
+	reg.loadCooldowns()
 	return reg, nil
 }
 

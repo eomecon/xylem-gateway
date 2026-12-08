@@ -212,6 +212,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			attemptStart := time.Now()
 			resp, err := chatVia(client, cand.Model, req, "")
 			r.updateHealth(name, cand.Model, time.Since(attemptStart).Milliseconds(), err != nil)
+			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
 				attachRoute(resp, cand)
 				return resp, nil
@@ -224,6 +225,7 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			attemptStart := time.Now()
 			resp, err := chatVia(client, cand.Model, req, acc.APIKey)
 			r.updateHealth(name, cand.Model, time.Since(attemptStart).Milliseconds(), err != nil)
+			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				attachRoute(resp, cand)
