@@ -262,6 +262,329 @@ func classifyUpstreamError(err error) (kind errorKind, retryAfter time.Duration)
 - **不把冷却状态塞进 `stats.jsonl`**。账本是「发生过什么」，冷却是「现在该避开谁」，
   分开存。
 
+## 实现方案
+
+按现有的包结构和命名风格来，不新加顶层概念。
+
+### 文件布局
+
+```
+internal/core/
+├── router_cooldown.go       # 新增：冷却状态机（升档、降档、Retry-After、持久化）
+├── router_cooldown_test.go  # 新增：状态机单测（不碰网络）
+├── stats.go                 # RequestLog 加 Attempts 字段
+├── router.go                # preferHealthy 末尾加冷却排序
+├── registry.go              # RoutingConfig 加 Cooldown 字段；LoadRegistry 恢复冷却状态
+└── gateway.go               # HandleWithFallback 记 Attempts
+internal/httpapi/
+└── handlers.go              # Stats 返回加 cooldown 快照
+```
+
+一个文件一个职责：状态机全在 `router_cooldown.go`，别处只调它的公开方法。
+
+### 类型
+
+`internal/core/router_cooldown.go`：
+
+```go
+// modelCooldown 是「provider/model 现在能不能试」的运行时判断。
+// 跟 healthStats 平级，同一个 key 空间（"provider/model"）。
+type modelCooldown struct {
+    Until      time.Time `json:"until"`        // 这个时刻之前别试
+    Level      int       `json:"level"`        // 冷却阶梯第几档（0 起）
+    Streak     int       `json:"streak"`       // 连续失败（正）或连续恢复（负）次数
+    HardReason string    `json:"hard_reason"`  // 401/403/429/402 的原因描述
+}
+
+// 持久化到 ~/.xylem/cooldown.json 的形状。
+type cooldownFile struct {
+    Version  int                         `json:"version"`
+    Cooldown map[string]modelCooldown    `json:"cooldown"`
+}
+```
+
+`ModelRegistry` 加一个字段，跟 `healthStats` 同一把锁：
+
+```go
+// registry.go，runtime routing state 那块
+stateMu     sync.RWMutex
+rr          map[string]*uint64
+rrRouting   *uint64
+cooldown    map[string]map[string]time.Time // 账号级，不动
+healthStats map[string]*HealthStats
+modelCooldowns map[string]*modelCooldown    // 新增：模型级
+```
+
+### 配置
+
+`RoutingConfig` 加一段，跟 `Intent` 同级，零值走默认：
+
+```go
+type RoutingConfig struct {
+    Intent   map[string]IntentPolicyConfig `json:"intent,omitempty"`
+    Cooldown *CooldownConfig               `json:"cooldown,omitempty"`
+}
+
+type CooldownConfig struct {
+    // 阶梯秒数；nil 用默认 [60,300,600,1800,3600,5400,7200]。
+    Steps []int `json:"steps,omitempty"`
+    // 升档阈值；0 用默认。
+    StreakUp     int     `json:"streak_up,omitempty"`     // 连续失败，默认 3
+    ErrorRateUp  float64 `json:"error_rate_up,omitempty"` // 默认 0.30
+    // 降档阈值；0 用默认。
+    StreakDown   int     `json:"streak_down,omitempty"`   // 连续恢复，默认 3
+    ErrorRateDown float64 `json:"error_rate_down,omitempty"` // 默认 0.10
+    // 错误率阈值的最小样本；0 用默认 10。
+    MinSamples int `json:"min_samples,omitempty"`
+}
+```
+
+### 状态机
+
+`router_cooldown.go` 的核心，四个方法：
+
+```go
+// updateCooldown 记一次尝试的结果，决定升档还是降档。
+// 由 updateHealth 的调用点顺带调（gateway.go / stream_registry.go 那四处）。
+func (r *ModelRegistry) updateCooldown(provider, model string, err error)
+
+// isCoolingDown 报告 provider/model 现在该不该跳过。
+func (r *ModelRegistry) isCoolingDown(provider, model string) bool
+
+// saveCooldowns 把当前状态原子写进 cooldownPath()。
+// 升档、降档、到点清除时调；写失败只 log 不中断。
+func (r *ModelRegistry) saveCooldowns() error
+
+// loadCooldowns 启动时从 cooldownPath() 读回，过滤过期的。
+func (r *ModelRegistry) loadCooldowns()
+```
+
+**updateCooldown 的逻辑**（一个方法把升档降档都收进来，避免两处分别维护 streak）：
+
+```go
+func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
+    key := provider + "/" + model
+    kind, retryAfter := classifyUpstreamError(err)
+
+    r.stateMu.Lock()
+    c := r.modelCooldowns[key]
+    if c == nil {
+        c = &modelCooldown{}
+        r.modelCooldowns[key] = c
+    }
+
+    if err == nil {
+        // 成功：连续恢复。streak 变负，到阈值降一档。
+        if c.Streak > 0 { c.Streak = 0 }
+        c.Streak--
+        if c.Streak <= -cfg.StreakDown && c.Level > 0 {
+            c.Level--
+            c.Streak = 0
+            r.saveCooldownsLocked() // 降档也落盘
+        }
+        r.stateMu.Unlock()
+        return
+    }
+
+    // 失败：连续失败。streak 变正。
+    if c.Streak < 0 { c.Streak = 0 }
+    c.Streak++
+
+    // 429 带 Retry-After：直接用上游给的时间，不走阶梯。
+    if retryAfter > 0 {
+        c.Until = time.Now().Add(retryAfter)
+        c.HardReason = kind.String()
+        r.stateMu.Unlock()
+        r.saveCooldowns()
+        return
+    }
+
+    // 升档判断：连续失败 / 错误率 / 硬错误，任一触发。
+    shouldUp := c.Streak >= cfg.StreakUp ||
+        (kind == errorKindAuth || kind == errorKindRateLimit || kind == errorKindQuota)
+
+    if !shouldUp {
+        // 再查错误率（样本够才算）。
+        r.stateMu.Unlock()
+        if stats := r.healthSnapshot(key); stats != nil &&
+            stats.RequestCount >= int64(cfg.MinSamples) &&
+            stats.ErrorRate >= cfg.ErrorRateUp {
+            shouldUp = true
+        }
+        r.stateMu.Lock()
+        c = r.modelCooldowns[key] // 重新拿，防止 unlock 期间变了
+    }
+
+    if shouldUp {
+        steps := cfg.StepsOrDefault()
+        if c.Level < len(steps) {
+            c.Level++
+        }
+        c.Until = time.Now().Add(steps[c.Level-1])
+        c.Streak = 0 // 升档后重新数
+        c.HardReason = kind.String()
+    }
+    r.stateMu.Unlock()
+
+    if shouldUp {
+        r.saveCooldowns()
+    }
+}
+```
+
+`classifyUpstreamError` 已经在「错误信号怎么取」那节定好了签名，实现就是
+`errors.As(err, &UpstreamError)` + switch status code。
+
+### 选型：preferHealthy 末尾加一档
+
+`preferHealthy` 现在的结尾是「健康的在前、不健康的在后」。冷却排序接在它后面，
+同一层语义（都是「这个模型现在最好别试」）：
+
+```go
+// preferHealthy 的 for 循环里，分完 healthy/degraded 之后，
+// 各自再按冷却分成 ready/cooling：
+for _, name := range seenProviders {
+    group := byProvider[name]
+    healthy, degraded := splitByHealth(group)      // 现有逻辑
+
+    readyH, coolingH := splitByCooldown(healthy)   // 新增
+    readyD, coolingD := splitByCooldown(degraded)  // 新增
+
+    out = append(out, readyH...)
+    out = append(out, readyD...)
+    out = append(out, coolingH...)
+    out = append(out, coolingD...)
+}
+```
+
+**冷却中的模型不剔除**，排在「能用但不健康」之后 —— 全灭时错误穿透，不报
+「没有可用模型」。这跟 `isHealthy` 的 "REORDERS, never drops" 是同一条原则。
+
+### 留痕：Attempts 字段
+
+`internal/core/stats.go` 的 `RequestLog`：
+
+```go
+type RequestLog struct {
+    // ...现有字段...
+    Attempts []Attempt `json:"attempts,omitempty"`
+}
+
+type Attempt struct {
+    Provider  string `json:"provider"`
+    Model     string `json:"model"`
+    Status    string `json:"status"` // ok / error / cooling-skipped
+    Error     string `json:"error,omitempty"`
+    LatencyMs int64  `json:"latency_ms"`
+}
+```
+
+`HandleWithFallback`（`gateway.go`）的循环里记每一跳：先试的记 `error`，成功的
+记 `ok`，冷却期间被跳过的记 `cooling-skipped`。最后一条成功的那个 Attempt 就是
+现有 `provider`/`model` 字段 —— 不重复记。
+
+流式路径（`stream_registry.go`）同样记。它现在的 `RecordStreamRequest` 只记最终
+结果，也要带上 Attempts。
+
+### 控制台
+
+「模型健康度」那张卡加三列，数据从 `Stats()` 返回的 `health` 里带：
+
+```go
+// stats.go，HealthView 加三个字段
+type HealthView struct {
+    Requests  int64   `json:"requests"`
+    Errors    int64   `json:"errors"`
+    ErrorRate float64 `json:"error_rate"`
+    LatencyMs int64   `json:"latency_ms"`
+    Healthy   bool    `json:"healthy"`
+    // 新增：
+    CooldownUntil *time.Time `json:"cooldown_until,omitempty"`
+    CooldownLevel int        `json:"cooldown_level,omitempty"`
+    HardReason    string     `json:"hard_reason,omitempty"`
+}
+```
+
+控制台那行「错误率超过 15% 的模型会在候选排序中排到同厂商健康模型之后（不会被
+剔除）」的描述要加一句「冷却中的模型标『不可用（至 HH:MM）』，不会被剔除」。
+
+### 观察指标
+
+`StatsSummary` 加一个 `Cooldown` 段，跟 `ByIntent` 平级：
+
+```go
+type CooldownMetrics struct {
+    UpByStreak    int64 `json:"up_by_streak"`    // 连续失败触发的升档
+    UpByErrorRate int64 `json:"up_by_error_rate"` // 错误率触发的升档
+    UpByHard      int64 `json:"up_by_hard"`      // 硬错误触发的升档
+    Down          int64 `json:"down"`            // 降档次数
+    Skipped       int64 `json:"skipped"`         // 冷却期间被跳过的请求数
+}
+```
+
+这些计数只在内存里累加（跟 `RequestLog` 一样），重启清零 —— 它们是「看看阈值
+合不合适」的临时指标，不是留痕。控制台加一行展示。
+
+### 持久化
+
+`cooldownPath()` 放 `internal/core/registry.go`，跟 `ConfigDir()` 同文件：
+
+```go
+// cooldownPath returns where the per-model cooldown state is persisted.
+func cooldownPath() string {
+    return filepath.Join(ConfigDir(), "cooldown.json")
+}
+```
+
+**写入时机**：升档、降档、到点清除时各调一次 `saveCooldowns()`。用
+`fsx.WriteFileAtomic(cooldownPath(), data, 0o600)` —— 跟 `config.json` 同款，
+避免半截文件。
+
+**恢复时机**：`LoadRegistry` 末尾调 `reg.loadCooldowns()`：
+
+```go
+// LoadRegistry 末尾，fillModelSpecs 之后
+reg.loadCooldowns()
+```
+
+`loadCooldowns` 读文件、`json.Unmarshal`、过滤 `until` 早于现在的，剩下的装进
+`modelCooldowns`。文件不存在不算错误（首次运行）。
+
+**一个坑**：`level` 和 `streak` 必须一起存。否则重启后 streak 清零，下次升档
+又从第 1 档开始 —— 反复坏的模型永远停在 1m 档，2 小时的档位用不上。
+
+### 测试
+
+`router_cooldown_test.go` 只测状态机，不碰网络：
+
+| 用例 | 断言 |
+|---|---|
+| `TestCooldownEscalatesOnStreak` | 连续 3 次失败 → level 从 0 升到 1，until ≈ now+60s |
+| `TestCooldownEscalatesFurther` | 再连续 3 次失败 → level 升到 2，until ≈ now+300s |
+| `TestCooldownDeescalatesOnRecovery` | level 2 的模型连续 3 次成功 → level 降到 1 |
+| `TestCooldownDeescalatesStepByStep` | level 3 → 恢复 3 次 → level 2 → 恢复 3 次 → level 1 |
+| `TestCooldownNotPermanent` | level 7（封顶）的模型恢复后也能降回 0 |
+| `TestRetryAfterOverridesSteps` | 429 + Retry-After: 90 → until = now+90s，不走阶梯 |
+| `TestAuthErrorEscalatesImmediately` | 401 一次 → 立刻升档，不等 3 次 |
+| `TestSuccessResetsStreak` | 连续 2 次失败后 1 次成功 → streak 清零，不升档 |
+| `TestCooldownPersistence` | 写盘后重新 load，level/streak/until 都在 |
+| `TestLoadCooldownsSkipsExpired` | 文件里有 until 早于现在的，load 后被过滤掉 |
+| `TestIsCoolingDown` | until 在未来 → true；until 在过去 → false |
+
+`router_health_test.go` 里现有 `preferHealthy` 的用例要补一个：冷却中的模型排在
+不健康的模型之后、但仍在候选里。
+
+### 改动顺序
+
+1. `router_cooldown.go` + 类型 + 状态机 + 单测（纯逻辑，先过）
+2. `RoutingConfig.Cooldown` + `registry.go` 的字段和 `loadCooldowns`（配置层）
+3. `preferHealthy` 加冷却排序（选型的最小改动）
+4. `gateway.go` / `stream_registry.go` 记 Attempts（留痕）
+5. `stats.go` 的 `HealthView` + `StatsSummary.Cooldown`（控制台数据）
+6. 控制台前端加三列（`internal/web/public/index.html`）
+
+每一步 `make check` 过了再往下。
+
 ## 一句话
 
 给模型这一级加一个**会升档也会降档**的冷却：连续失败时 1m→5m→10m→30m→60m→90m→
