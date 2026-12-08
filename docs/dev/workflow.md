@@ -248,3 +248,22 @@ git checkout main && git pull && git branch -d <分支>
 
 **body 一律走文件**（`--body-file`），不内联 `-b "…"`：描述里要带代码块和缩进，
 内联引号会踩坑。这跟提交信息用 `git commit -F` 是同一条理由。
+
+## 推送
+
+本机的 GitHub URL 全局解析成 SSH：
+
+```
+url.git@github.com:.insteadOf https://github.com/
+```
+
+所以 `git push`、`git pull`、`gh repo clone` 都走 SSH，**平常的命令就行**，不用记特殊
+URL。改 `.github/workflows/` 也能正常推 —— 用 HTTPS 的 OAuth token 推会被拒（缺
+`workflow` scope），SSH key 没有这个限制，而且它只能做 git 操作，比一个带 `repo`
+scope 的 token 权限小。
+
+万一规则没了（换机器、重装），恢复：
+
+```bash
+git config --global url.git@github.com:.insteadOf https://github.com/
+```

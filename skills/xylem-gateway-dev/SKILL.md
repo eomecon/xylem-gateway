@@ -206,14 +206,20 @@ Work goes through **Issue → branch → PR**, not straight onto `main`. The ful
 ## Push
 
 The HTTPS remote cannot push changes to `.github/workflows/` — the OAuth token has no
-`workflow` scope, and GitHub refuses the push. SSH works (`ssh -T git@github.com` →
-`Hi eomecon!`). Push over SSH:
+`workflow` scope, and GitHub refuses the push. The machine now resolves GitHub URLs to SSH
+globally:
 
-```bash
-git push git@github.com:eomecon/xylem-gateway.git main:main
+```
+url.git@github.com:.insteadof https://github.com/
 ```
 
-Or switch the remote once: `git remote set-url origin git@github.com:eomecon/xylem-gateway.git`.
+So `git push`, `git pull` and `gh repo clone` all go over SSH (`ssh -T git@github.com` →
+`Hi eomecon!`), and a plain `git push origin main` handles workflow changes. **Do not
+remember a special push URL** — and do not try to widen the token's scopes; the SSH path
+covers it.
+
+If the rule is ever missing, `git config --global url.git@github.com:.insteadOf
+https://github.com/` restores it.
 
 ## Verification
 

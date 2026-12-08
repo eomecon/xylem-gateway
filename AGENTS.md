@@ -296,6 +296,12 @@ categorises the changelog by them, and a made-up label lands in "其他变更".
 Write Issue and PR bodies **to a file** (`--body-file`), never inline: they contain code blocks
 and indentation that inline quoting mangles. Same reason as `git commit -F`.
 
+**Push with the ordinary command.** This machine resolves GitHub URLs to SSH globally
+(`url.git@github.com:.insteadOf https://github.com/`), so `git push origin <branch>` works
+even for `.github/workflows/` changes — the HTTPS OAuth token lacks `workflow` scope and
+GitHub rejects those pushes. Do not reach for a special push URL, and do not try to widen
+the token's scopes.
+
 ## Commit conventions
 
 **Format**: `type(scope): 中文短句` — the title is Chinese, imperative, one line, no trailing period.
