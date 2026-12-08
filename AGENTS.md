@@ -142,6 +142,15 @@ if it drifts).
   parsing them early breaks the tool call. After the first chunk has been delivered a failure must
   **not** fail over to the next provider — the client already saw part of the answer, and replaying
   it would duplicate the text.
+- **The end-to-end tests run in containers, and the agent goes in too.** `make e2e` starts the
+  gateway, a mock upstream and the assertion client on a private container network. An agent under
+  test (`E2E_AGENT=claude`) runs in a container as well: an agent on the host is the one thing a
+  host-side test cannot isolate, because it writes its own settings and session state. Keep it that
+  way — the point is that `~/.claude` on the host must not change during a test run, and there is an
+  assertion for exactly that. The mock upstream (`tools/mock-upstream`) is deliberate: the tests
+  assert on the gateway, not on a third party, so they stay deterministic and cost no quota. A real
+  upstream is a separate mode (`E2E_MODE=real`) that requires the credentials to be passed in
+  explicitly, so no quota is ever spent by accident.
 
 ## Adding an agent
 
