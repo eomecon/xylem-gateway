@@ -68,15 +68,48 @@ require_runtime() {
     RUNTIME="$rt"
     RUN="$RUNTIME run"
     EXEC="$RUNTIME exec"
-    # Podman and docker differ in a few flags the scripts use:
-    #   --network-alias only exists on podman
-    #   --userns=keep-id only exists on podman (rootless needs it to map the
-    #   calling user into the container so the files it writes are owned by
-    #   that user on the host)
     if [ "$RUNTIME" = "podman" ]; then
         RUN="$RUNTIME run --userns=keep-id"
     else
         RUN="$RUNTIME run"
     fi
     return 0
+}
+
+# check_podman_dns verifies that podman can resolve names on its own networks.
+#
+# Podman delegates that to aardvark-dns, a separate package. Some
+# distributions ship podman without it (Deepin's does), and the failure is
+# confusing: the containers start, but every name lookup fails, so the test
+# reports "the gateway did not come up" while the real problem is a missing
+# DNS server.
+check_podman_dns() {
+    [ "$RUNTIME" = "podman" ] || return 0
+    if command -v aardvark-dns >/dev/null 2>&1; then
+        return 0
+    fi
+    cat >&2 <<'EOF'
+
+Podman is installed but aardvark-dns is missing.
+
+Podman delegates DNS on its own networks to aardvark-dns, a separate package.
+Without it the containers start but cannot resolve each other by name, and
+the test fails with a misleading "the gateway did not come up".
+
+Install it:
+  Debian / Ubuntu / Deepin:
+      sudo apt-get install -y aardvark-dns
+  Fedora / RHEL:
+      sudo dnf install -y aardvark-dns
+
+Some distributions do not package it at all. Debian's builds work with
+Deepin's netavark:
+      curl -O https://deb.debian.org/debian/pool/main/a/aardvark-dns/aardvark-dns_1.4.0-3_amd64.deb
+      sudo dpkg -i aardvark-dns_1.4.0-3_amd64.deb
+
+To use Docker instead for now:
+      CONTAINER_RUNTIME=docker make e2e
+
+EOF
+    return 1
 }

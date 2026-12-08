@@ -90,6 +90,10 @@ trap cleanup EXIT
 require_runtime || exit 1
 info "container runtime: $RUNTIME"
 
+# Podman without aardvark-dns cannot resolve container names, and the
+# failure looks like a broken gateway rather than a missing package.
+check_podman_dns || exit 1
+
 # --- mode -------------------------------------------------------------------
 
 if [ "$E2E_MODE" = "real" ]; then
