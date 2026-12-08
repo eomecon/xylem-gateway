@@ -64,6 +64,9 @@ make check                         # routes --check + go build/vet/test, failure
 make gen                           # regenerate app/routes_gen.go after editing routes/routes.json
 make dev                           # rebuild ./xylem on every .go change
 make snapshot                      # cross-compile the six release tarballs into dist/
+make e2e                           # containerised end-to-end tests (mock upstream); add
+                                   # E2E_AGENT=claude to put a real agent in a container too
+make vuln                          # govulncheck; GOTOOLCHAIN is pinned inside the target
 
 ./xylem serve                      # start gateway on :10178, console at /ui/
 ./xylem tui                        # TUI: pick agent → pick model → write config
@@ -151,6 +154,15 @@ if it drifts).
   assert on the gateway, not on a third party, so they stay deterministic and cost no quota. A real
   upstream is a separate mode (`E2E_MODE=real`) that requires the credentials to be passed in
   explicitly, so no quota is ever spent by accident.
+- **CI runs only the deterministic layer.** `make check` (routes --check, build, vet, test,
+  gofmt) is what CI does. The containerised end-to-end tests and the vulnerability scan
+  (`make vuln`) are **not** in CI and must not be added back: the e2e tests build images and
+  start containers, which is slow and heavyweight for every push, and they need a DNS helper
+  (aardvark-dns) that podman depends on and no runner is guaranteed to have; govulncheck pulls
+  its toolchain from the network on every run, so it fails for reasons that have nothing to do
+  with the change under test. The point of keeping them out is that a red CI has to mean "my
+  change broke something" — a check that can fail for external reasons destroys that signal.
+  After a feature lands, run `E2E_AGENT=claude make e2e` locally.
 
 ## Adding an agent
 
@@ -252,6 +264,12 @@ Note template: `.github/RELEASE_NOTES_TEMPLATE.md`; auto-categorization: `.githu
    unknown alias as `auto`
 5. **Release CDN delay**: for 1–2 minutes after publishing, `releases/latest/download/...` may still serve the previous version
 6. **Never `pkill` the gateway from inside the gateway process**: use `kill <pid>` or an external process manager
+7. **`GOTOOLCHAIN` must be pinned for `make vuln`**: the default "auto" downloads the oldest
+   toolchain that can build govulncheck (1.26.x) and analyses the project with that older one,
+   which fails with "package requires newer Go version go1.27". The Makefile pins it to
+   `go env GOVERSION`
+8. **`make help` breaks on `##` continuation lines**: the help target greps `^## `, so a
+   continuation written as `##` shows up as its own entry. Use `#` for continuation lines
 
 ## Commit conventions
 

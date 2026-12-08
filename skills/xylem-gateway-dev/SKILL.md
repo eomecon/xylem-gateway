@@ -15,6 +15,8 @@ to `AGENTS.md` (which holds conventions; this holds failure modes).
 - Editing `internal/web/public/index.html` (the `/ui/` console) and needing to verify real behavior
 - Debugging: `model not found`, "deleting a model deleted the provider", provider list order changing
   on every refresh, "I changed the frontend but the browser still runs the old one"
+- Working on the test suite: `references/containerized-e2e.md` has the e2e layers, the
+  assertions and why each one exists, and the traps that cost an hour each
 
 ## Build truth chain
 
@@ -187,6 +189,47 @@ port, confirm that PID owns `:10178`, then run `claude -p "…" --allowedTools B
 make check                            # must include "routes ok (N)"
 curl -s localhost:10178/api/config    # provider order identical across 5 runs
 ```
+
+### The three test layers
+
+| layer | command | where it runs | what it covers |
+|---|---|---|---|
+| unit | `make check` | **CI**, every push | routes manifest, build, vet, test, gofmt |
+| end-to-end | `make e2e` | **locally**, on demand | the gateway in containers against a mock upstream |
+| agent | `E2E_AGENT=claude make e2e` | **locally**, after a feature lands | the whole chain: upstream → gateway → a real agent |
+| dependencies | `make vuln` | **locally**, on demand | govulncheck |
+
+**CI runs only the unit layer, and the other two must not be added back.** The e2e tests build
+images and start containers — slow and heavyweight for every push — and podman needs
+`aardvark-dns` for name resolution on its own networks, which no runner is guaranteed to have.
+govulncheck pulls its toolchain from the network on every run, so it fails for reasons that have
+nothing to do with the change under test. The point of keeping them out: a red CI has to mean
+"my change broke something". A check that can fail for external reasons destroys that signal.
+
+The e2e assertions, and why each one exists, are in `references/containerized-e2e.md`.
+
+### The end-to-end tests run in containers, and the agent goes in too
+
+`make e2e` starts the gateway, a mock upstream and the assertion client on a private container
+network. An agent under test (`E2E_AGENT=claude`) runs in a container as well: an agent on the
+host is the one thing a host-side test cannot isolate, because it writes its own settings and
+session state. The point is that `~/.claude` on the host must not change during a test run, and
+there is an assertion for exactly that.
+
+The mock upstream (`tools/mock-upstream`) is deliberate: the tests assert on the gateway, not on
+a third party, so they stay deterministic and cost no quota. A real upstream is a separate mode
+(`E2E_MODE=real`) that requires the credentials to be passed in explicitly, so no quota is ever
+spent by accident.
+
+Two traps that cost an hour each:
+
+- The runtime is picked by **capability, not by presence**. Podman without `aardvark-dns` starts
+  containers that cannot resolve each other by name, and the failure looks like a broken gateway
+  rather than a missing package. `runtime_usable` checks the helper; `CONTAINER_RUNTIME` forces
+  one.
+- `make vuln` must pin `GOTOOLCHAIN`. The default "auto" downloads the oldest toolchain that can
+  build govulncheck (1.26.x) and then analyses the project with that older one, failing with
+  "package requires newer Go version go1.27". The Makefile pins it to `go env GOVERSION`.
 
 Then exercise the UI for real: open `http://127.0.0.1:10178/ui/?t=<timestamp>`, click the actual
 control, and read the request URL it sends. A toast is not evidence — `provider deleted` when you
