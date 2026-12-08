@@ -36,6 +36,48 @@ codex exec "只回复两个字：收到"
 curl -s localhost:10178/api/stats        # 应出现对应记录
 ```
 
+## 端到端测试（容器化）
+
+上面那组命令会动到真实环境：真实 agent 会写 `~/.claude/settings.json`，真实网关用真配置和真账本，
+真实上游烧额度。想重复验证又不动机器，用容器化的 e2e：
+
+```bash
+make e2e          # mock 上游：不烧额度、不连外网、不碰宿主
+```
+
+它把网关、假上游、断言客户端都放进同一个容器网络里，断言包括：
+
+- 网关把请求正确转给上游，答案原样到达
+- 流式帧存在、正常结束
+- **首字延迟**：假上游先睡 2 秒再吐第一块，客户端必须在 2 秒左右拿到第一个**带内容**的帧，
+  而不是等整个答案（缓冲式实现会在这里露馅）
+- **宿主未被污染**：跑完宿主的 agent 配置文件 mtime 没变
+
+需要容器运行时。**podman 优先**（rootless、不需要守护进程），没有就用 docker：
+
+```bash
+# 缺 podman 时脚本会打印安装指引
+sudo apt-get install -y podman      # Debian / Ubuntu / Deepin
+sudo dnf install -y podman          # Fedora / RHEL
+brew install podman && podman machine start   # macOS
+
+CONTAINER_RUNTIME=docker make e2e   # 强制用 docker
+```
+
+### 真实上游
+
+默认用假上游。要打真实上游必须**显式给凭据**——不提供就拒绝跑，免得不小心烧额度：
+
+```bash
+E2E_MODE=real \
+E2E_UPSTREAM_URL=https://your-upstream/api \
+E2E_UPSTREAM_KEY=sk-... \
+E2E_UPSTREAM_MODEL=your-model \
+make e2e
+```
+
+key 只以环境变量传给容器，不会写进测试配置文件。
+
 ## 新增路由
 
 1. 在 `routes/routes.json` 加一条：`method`、`path`（路径参数写 `{name}`）、`handler`（函数名）、

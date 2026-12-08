@@ -41,3 +41,28 @@ jobs:
       - name: Vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
+  e2e:
+    # The containerised end-to-end tests. They run against a mock upstream:
+    # no quota, no real service, no host state touched.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Container runtime
+        run: |
+          # The runner ships podman; the scripts use it when it is there and
+          # fall back to docker otherwise.
+          if command -v podman >/dev/null 2>&1; then
+            echo "CONTAINER_RUNTIME=podman" >> "$GITHUB_ENV"
+            podman info
+          else
+            echo "CONTAINER_RUNTIME=docker" >> "$GITHUB_ENV"
+            docker info
+          fi
+      - name: End-to-end tests
+        env:
+          CONTAINER_RUNTIME: ${{ env.CONTAINER_RUNTIME }}
+        run: ./scripts/e2e.sh
+

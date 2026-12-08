@@ -14,7 +14,7 @@ LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
 
 .DEFAULT_GOAL := build
-.PHONY: help build run serve tui status gen fmt vet test check dev \
+.PHONY: help build run serve tui status gen fmt vet test e2e check dev \
         snapshot clean install-deps
 
 ## help: list targets
@@ -60,6 +60,17 @@ vet:
 ## test: unit tests across the module
 test:
 	go test ./...
+
+## e2e: containerised end-to-end tests (mock upstream, no quota, no network)
+##
+## Needs podman (preferred) or docker. Podman runs rootless and needs no
+## daemon; the script picks whichever it finds, or CONTAINER_RUNTIME to
+## force one. Against a real upstream:
+##
+##   E2E_MODE=real E2E_UPSTREAM_URL=... E2E_UPSTREAM_KEY=... \
+##   E2E_UPSTREAM_MODEL=... make e2e
+e2e:
+	@./scripts/e2e.sh
 
 ## check: pre-commit gate, same failures as CI
 check:

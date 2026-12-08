@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Container runtime detection for the end-to-end tests.
+#
+# The tests need a container runtime. Podman is the default because it runs
+# rootless and needs no daemon; Docker works too and is used when podman is
+# not installed. Override with CONTAINER_RUNTIME=podman|docker.
+#
+# Sourced by the e2e scripts: it sets RUNTIME and the matching RUN/EXEC
+# helper, or explains how to install podman and exits non-zero.
+
+# Detect the runtime once. A caller that wants to check without dying can
+# call detect_runtime_soft instead.
+detect_runtime_soft() {
+    if [ -n "${CONTAINER_RUNTIME:-}" ]; then
+        case "$CONTAINER_RUNTIME" in
+            podman|docker) echo "$CONTAINER_RUNTIME"; return 0 ;;
+            *) echo "CONTAINER_RUNTIME must be podman or docker (got '$CONTAINER_RUNTIME')" >&2; return 1 ;;
+        esac
+    fi
+    if command -v podman >/dev/null 2>&1; then
+        echo podman
+        return 0
+    fi
+    if command -v docker >/dev/null 2>&1; then
+        echo docker
+        return 0
+    fi
+    return 1
+}
+
+# install_hint prints what to do when no runtime is available.
+install_hint() {
+    cat >&2 <<'EOF'
+
+No container runtime found.
+
+The end-to-end tests need podman (preferred) or docker.
+
+Install podman:
+  Debian / Ubuntu / Deepin:
+      sudo apt-get install -y podman
+  Fedora / RHEL:
+      sudo dnf install -y podman
+  Arch:
+      sudo pacman -S podman
+  macOS:
+      brew install podman && podman machine start
+
+Podman runs rootless: no daemon, and no root needed for the containers
+themselves. After installing, verify with:
+      podman info
+
+If you would rather use Docker, install it and the scripts will pick it up
+automatically, or force it with:
+      CONTAINER_RUNTIME=docker make e2e
+
+EOF
+}
+
+# require_runtime sets RUNTIME and the RUN/EXEC helpers, or exits with the
+# install hint.
+require_runtime() {
+    local rt
+    if ! rt="$(detect_runtime_soft)"; then
+        install_hint
+        return 1
+    fi
+    RUNTIME="$rt"
+    RUN="$RUNTIME run"
+    EXEC="$RUNTIME exec"
+    # Podman and docker differ in a few flags the scripts use:
+    #   --network-alias only exists on podman
+    #   --userns=keep-id only exists on podman (rootless needs it to map the
+    #   calling user into the container so the files it writes are owned by
+    #   that user on the host)
+    if [ "$RUNTIME" = "podman" ]; then
+        RUN="$RUNTIME run --userns=keep-id"
+    else
+        RUN="$RUNTIME run"
+    fi
+    return 0
+}

@@ -1,0 +1,61 @@
+# Containerfile for the gateway plus the mock upstream.
+#
+# Two binaries land in the image: the gateway under test and the mock
+# upstream it talks to. They run as separate containers on a shared network,
+# so the test never leaves the pod.
+#
+# The image is deliberately minimal: the gateway is a static Go binary, the
+# mock is a static Go binary, and the runtime is distroless. Nothing in here
+# needs a shell or a package manager.
+
+FROM docker.io/library/golang:1.27 AS build
+
+WORKDIR /src
+
+# The proxy is a build argument, not a hard-coded value: the public
+# proxy.golang.org is not reachable from every network (in this organisation
+# the egress goes through an internal mirror), and a build that cannot fetch
+# its dependencies fails long before it reaches the code.
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=$GOPROXY
+
+# The module files first: they change less often than the sources, so the
+# dependency layer stays cached across ordinary code changes.
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# CGO off makes the binaries static, which is what the distroless runtime
+# needs. The version is stamped the same way the Makefile does it, but from
+# the build argument so the test can tell which build it is running.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+      -ldflags "-s -w -X github.com/eomecon/xylem-gateway/internal/cli.version=${VERSION}" \
+      -o /out/xylem ./app && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w" \
+      -o /out/mock-upstream ./tools/mock-upstream && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w" \
+      -o /out/streamprobe ./tools/streamprobe
+
+
+FROM gcr.io/distroless/static-debian12:nonroot
+
+COPY --from=build /out/xylem /usr/local/bin/xylem
+COPY --from=build /out/mock-upstream /usr/local/bin/mock-upstream
+COPY --from=build /out/streamprobe /usr/local/bin/streamprobe
+
+# A writable directory for the config and the stats ledger, so the container
+# never writes to its own image layer.
+VOLUME ["/data"]
+
+ENV AI_GATEWAY_CONFIG=/data/config.json \
+    XYLEM_STATS=/data/stats.jsonl \
+    HOME=/data/home
+
+USER nonroot:nonroot
+
+EXPOSE 10178
+
+ENTRYPOINT ["/usr/local/bin/xylem"]
+CMD ["serve", "--addr", ":10178"]
