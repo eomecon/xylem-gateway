@@ -1,5 +1,8 @@
 name: ci
 
+# 只跑确定的那层：routes --check / build / vet / test / gofmt。
+# 容器化 e2e 和 govulncheck 不在 CI 里，见 docs/dev/development.md。
+
 on:
   push:
     branches: ["main"]

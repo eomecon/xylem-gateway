@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 讨论方案（还没定）
+    url: https://github.com/eomecon/xylem-gateway/issues/new?labels=needs-design&title=%5B%E6%96%B9%E6%A1%88%E5%BE%85%E5%AE%9A%5D+
+    about: 方案还没定，先讨论清楚再动手
