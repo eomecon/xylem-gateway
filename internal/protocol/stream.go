@@ -3,6 +3,7 @@ package protocol
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/eomecon/xylem-gateway/internal/core"
@@ -261,7 +262,15 @@ type ResponsesStream struct {
 	seq      int
 	started  bool
 	textOpen bool
+	textBuf  strings.Builder
 	toolOpen map[int]bool
+	toolCall map[int]*toolCallState
+}
+
+type toolCallState struct {
+	ID   string
+	Name string
+	Args strings.Builder
 }
 
 // NewResponsesStream starts a Responses stream.
@@ -270,7 +279,7 @@ func NewResponsesStream(w http.ResponseWriter, model string) (*ResponsesStream, 
 	if !ok {
 		return nil, false
 	}
-	return &ResponsesStream{w: sw, model: model, toolOpen: map[int]bool{}}, true
+	return &ResponsesStream{w: sw, model: model, toolOpen: map[int]bool{}, toolCall: map[int]*toolCallState{}}, true
 }
 
 func (s *ResponsesStream) send(event string, payload map[string]any) {
@@ -331,9 +340,21 @@ func (s *ResponsesStream) Write(c core.Chunk) error {
 		s.send("response.output_text.delta", map[string]any{
 			"item_id": "msg_" + s.id, "output_index": 0, "content_index": 0, "delta": c.Content,
 		})
+		s.textBuf.WriteString(c.Content)
 	}
 
 	for _, tc := range c.ToolCalls {
+		st := s.toolCall[tc.Index]
+		if st == nil {
+			st = &toolCallState{}
+			s.toolCall[tc.Index] = st
+		}
+		if tc.ID != "" && st.ID == "" {
+			st.ID = tc.ID
+		}
+		if tc.Name != "" && st.Name == "" {
+			st.Name = tc.Name
+		}
 		if !s.toolOpen[tc.Index] {
 			s.toolOpen[tc.Index] = true
 			s.send("response.output_item.added", map[string]any{
@@ -352,6 +373,7 @@ func (s *ResponsesStream) Write(c core.Chunk) error {
 			s.send("response.function_call_arguments.delta", map[string]any{
 				"item_id": "fc_" + s.id, "output_index": tc.Index + 1, "delta": tc.Arguments,
 			})
+			st.Args.WriteString(tc.Arguments)
 		}
 	}
 	return nil
@@ -363,23 +385,49 @@ func (s *ResponsesStream) Finish(finish string, usage *core.Usage) {
 		s.started = true
 		s.send("response.created", map[string]any{"response": s.responseObject("in_progress", []any{})})
 	}
+	finalText := s.textBuf.String()
 	output := []any{}
 	if s.textOpen {
 		s.textOpen = false
 		s.send("response.output_text.done", map[string]any{
-			"item_id": "msg_" + s.id, "output_index": 0, "content_index": 0, "text": "",
+			"item_id": "msg_" + s.id, "output_index": 0, "content_index": 0, "text": finalText,
 		})
 		s.send("response.content_part.done", map[string]any{
 			"item_id": "msg_" + s.id, "output_index": 0, "content_index": 0,
-			"part": map[string]any{"type": "output_text", "text": "", "annotations": []any{}},
+			"part": map[string]any{"type": "output_text", "text": finalText, "annotations": []any{}},
 		})
+		item := map[string]any{
+			"type": "message", "id": "msg_" + s.id, "status": "completed", "role": "assistant",
+			"content": []any{map[string]any{"type": "output_text", "text": finalText, "annotations": []any{}}},
+		}
 		s.send("response.output_item.done", map[string]any{
 			"output_index": 0,
-			"item": map[string]any{
-				"type": "message", "id": "msg_" + s.id, "status": "completed", "role": "assistant",
-				"content": []any{map[string]any{"type": "output_text", "text": "", "annotations": []any{}}},
-			},
+			"item":         item,
 		})
+		output = append(output, item)
+	}
+	for idx := range s.toolCall {
+		if !s.toolOpen[idx] {
+			continue
+		}
+		st := s.toolCall[idx]
+		args := st.Args.String()
+		s.send("response.function_call_arguments.done", map[string]any{
+			"item_id": "fc_" + s.id, "output_index": idx + 1, "arguments": args,
+		})
+		item := map[string]any{
+			"type":      "function_call",
+			"id":        "fc_" + s.id,
+			"call_id":   st.ID,
+			"name":      st.Name,
+			"arguments": args,
+			"status":    "completed",
+		}
+		s.send("response.output_item.done", map[string]any{
+			"output_index": idx + 1,
+			"item":         item,
+		})
+		output = append(output, item)
 	}
 	u := map[string]any{
 		"input_tokens":  0,

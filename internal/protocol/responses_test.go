@@ -95,6 +95,91 @@ func TestResponsesSSEEmitsToolCalls(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("bad content type %q", ct)
 	}
+	// The tool call must be closed: arguments.done + item.done + completed.output.
+	if !strings.Contains(body, `"type":"response.function_call_arguments.done"`) {
+		t.Fatalf("SSE missing function_call_arguments.done\n%s", body)
+	}
+	var completed map[string]any
+	for _, block := range strings.Split(body, "\n\n") {
+		for _, line := range strings.Split(block, "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			var ev map[string]any
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev); err != nil {
+				continue
+			}
+			if ev["type"] == "response.completed" {
+				completed = ev
+			}
+		}
+	}
+	if completed == nil {
+		t.Fatalf("no response.completed event\n%s", body)
+	}
+	output := completed["response"].(map[string]any)["output"].([]any)
+	if len(output) != 1 {
+		t.Fatalf("completed.output should have the function_call item, got %d items", len(output))
+	}
+	fc := output[0].(map[string]any)
+	if fc["type"] != "function_call" || fc["name"] != "shell" || fc["arguments"] != `{"command":"ls"}` {
+		t.Fatalf("completed.output function_call mismatch: %v", fc)
+	}
+}
+
+// TestResponsesStreamCompletedCarriesText proves the accumulated text lands in
+// the done events and in response.completed.output. Codex CLI reads the text
+// from completed.output — an empty output there renders as an empty answer
+// even when every delta carried the text.
+func TestResponsesStreamCompletedCarriesText(t *testing.T) {
+	rec := httptest.NewRecorder()
+	stream, ok := NewResponsesStream(rec, "xylem-auto-1.1")
+	if !ok {
+		t.Fatal("ResponseRecorder should expose http.Flusher")
+	}
+	if err := stream.Write(core.Chunk{ID: "resp_1", Content: "收"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.Write(core.Chunk{Content: "到"}); err != nil {
+		t.Fatal(err)
+	}
+	stream.Finish("stop", &core.Usage{PromptTokens: 3, CompletionTokens: 2})
+
+	body := rec.Body.String()
+	// done events must carry the accumulated text, not ""
+	if !strings.Contains(body, `"type":"response.output_text.done"`) ||
+		!strings.Contains(body, `"text":"收到"`) {
+		t.Fatalf("output_text.done should carry the accumulated text\n%s", body)
+	}
+	// response.completed must embed the text in output[0].content[0].text
+	var completed map[string]any
+	for _, block := range strings.Split(body, "\n\n") {
+		for _, line := range strings.Split(block, "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			var ev map[string]any
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev); err != nil {
+				continue
+			}
+			if ev["type"] == "response.completed" {
+				completed = ev
+			}
+		}
+	}
+	if completed == nil {
+		t.Fatalf("no response.completed event\n%s", body)
+	}
+	resp := completed["response"].(map[string]any)
+	output := resp["output"].([]any)
+	if len(output) != 1 {
+		t.Fatalf("completed.output should have 1 item, got %d\n%s", len(output), body)
+	}
+	content := output[0].(map[string]any)["content"].([]any)
+	text := content[0].(map[string]any)["text"]
+	if text != "收到" {
+		t.Fatalf("completed.output text should be 收到, got %v", text)
+	}
 }
 
 func TestResponsesNonStreamShape(t *testing.T) {
