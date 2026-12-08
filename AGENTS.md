@@ -132,6 +132,16 @@ if it drifts).
   in the CHANGELOG
 - Stats keep both sides of the decision (`requested` vs the routed `model`) — never collapse them, or
   the console can no longer show that `auto` was in play
+- **Streaming is real, and the three frame formats are contracts.** `stream: true` means the gateway
+  asks the upstream for SSE and relays it chunk by chunk (`internal/core/stream.go` parses the two
+  upstream dialects into `core.Chunk`; `internal/protocol/stream.go` writes the three client
+  dialects). Do not "simplify" it back to buffering the whole answer — that is what it replaced, and
+  the first-token latency is the whole point. A provider without streaming support must **fall back**
+  to the one-shot path and replay the answer as frames, never fail the turn. Tool-call `arguments`
+  arrive in fragments and are passed through as-is: the client concatenates them per index, so
+  parsing them early breaks the tool call. After the first chunk has been delivered a failure must
+  **not** fail over to the next provider — the client already saw part of the answer, and replaying
+  it would duplicate the text.
 
 ## Adding an agent
 

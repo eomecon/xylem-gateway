@@ -10,6 +10,35 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [2.3.0.0] - 2026-12-07
+
+### Added
+- All three entries now support **real streaming**: with `stream: true` the gateway asks the upstream
+  for SSE, parses it chunk by chunk, re-frames each chunk for the client's protocol and flushes it
+  right away. Before, `/v1/chat/completions` fetched the whole answer and chunked it afterwards, and
+  `/v1/messages` ignored the `stream` field and returned one body — so the first-token latency was
+  the latency of the entire answer, which hurts most on long answers
+- Two upstream dialects are supported (the OpenAI `data:` frames and the Anthropic named events),
+  both parsed into a protocol-neutral `core.Chunk`; three client dialects are written back out
+  (`chat.completion.chunk`, the Anthropic event sequence, the Responses event sequence)
+- Tool call arguments are passed through as they arrive: the upstream splits the JSON into
+  fragments and the client concatenates them per index
+
+### Fixed
+- `/v1/messages` now honours the `stream` field the client sends. Claude Code always asks for a
+  stream; the gateway used to answer with one body, which the client accepted but without the
+  first-token latency
+- A streaming request now carries `tools` and `tool_choice`, so tool calls survive the streaming
+  path too
+
+### Changed
+- An upstream that cannot stream falls back to the one-shot call and the answer is replayed as
+  frames: the client still gets a valid stream, only the first-token latency is back to that of
+  the complete answer
+- After the first chunk has been delivered a failure no longer fails over to the next provider (the
+  client already saw part of the answer, and replaying it would duplicate the text); failures before
+  the first chunk still fail over in provider order
+
 ## [2.2.0.0] - 2026-12-07
 
 Known tech debt cleared: the stats ledger no longer grows without bound, downloads are verified
