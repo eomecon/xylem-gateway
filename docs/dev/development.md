@@ -73,6 +73,11 @@ sudo dnf install -y podman          # Fedora / RHEL
 brew install podman && podman machine start   # macOS
 ```
 
+> **不把 e2e 放进 CI。** 它要构建镜像、起容器，对每次 push 来说又重又慢，而且
+> podman 的容器网络还要 aardvark-dns 这个 DNS 帮助包，不是每个 runner 都有。
+> 按需跑：新功能落地后 `make e2e`，加 `E2E_AGENT=claude` 就把 agent 也一起测。
+> CI 里跑的是单测那层（`make check`），不含容器。
+
 ### 连 agent 一起测
 
 默认只测网关。加上 `E2E_AGENT` 会把 agent 也放进容器 —— agent 才是宿主测试隔离不掉的那部分
@@ -84,8 +89,7 @@ E2E_AGENT=claude make e2e          # 真实 Claude Code 2.1.339
 E2E_AGENT=codex  make e2e          # Codex CLI
 ```
 
-agent 镜像比较大、跑得慢，所以默认不开。CI 里也不开——网关那层改动最常见，agent 集成
-按需在本地或 nightly 跑。
+agent 镜像比较大、跑得慢，所以默认不开——网关那层改动最常见，agent 集成按需跑。
 
 ### 真实上游
 
