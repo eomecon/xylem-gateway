@@ -234,12 +234,18 @@ When touching agent integration, also verify:
 ## Release
 
 ```bash
-# 1) Update CHANGELOG.md and docs/en/CHANGELOG.md
+# 1) Rename [未发布]/[Unreleased] to the new version section (add the date), both files
 # 2) git commit
 # 3) Tag to trigger .github/workflows/release.yml
 git tag -a vX.Y.Z.W -m "vX.Y.Z.W: <theme>" && git push origin main && git push origin vX.Y.Z.W
 gh release edit vX.Y.Z.W --notes-file /tmp/notes.md     # six-section template
 ```
+
+The CHANGELOG **entries** are written in the feature PR (into the `[未发布]` / `[Unreleased]`
+section); releasing only renames that section. Rewriting the CHANGELOG at release time loses
+the specifics — after a few PRs the tier numbers and thresholds are gone, and the entries
+degrade into restating PR titles. Writing a version section inside the feature PR is also
+wrong: the version is not decided yet (it follows the four-part rule below).
 
 Versioning is **four-part** `MAJOR.MINOR.PATCH.BUILD` (e.g. `v2.1.1.0`), not plain SemVer:
 the first three segments follow SemVer, and the fourth is a build segment that absorbs
@@ -347,5 +353,6 @@ line that describes the same change may ride along. If a message needs "and also
   never commit a stale generated file
 - no debug leftovers (`fmt.Println`, `/tmp` paths, commented-out blocks)
 
-**Never** in a feature commit: `git push`, a version bump, a tag, or a CHANGELOG rewrite. Pushing and
-releasing are separate, explicit instructions from the user.
+**Never** in a feature commit: `git push`, a version bump, or a tag. Pushing and
+releasing are separate, explicit instructions from the user. The CHANGELOG entry *is* part of
+the feature commit — written into the `[未发布]` section, not into a version section.

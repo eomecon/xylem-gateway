@@ -10,6 +10,20 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [Unreleased]
+
+### Added
+- **Per-model tiered cooldown**: a model that keeps failing is moved to the back of the candidate
+  list for a while, with tiers 1m / 5m / 10m / 30m / 60m / 90m / 120m, and steps back down tier by
+  tier once it recovers — so a broken model stops slowing every request down. Cooling-down models are
+  **never dropped**: when everything is cooling, the error passes through
+- 3 consecutive failures step up a tier, 3 consecutive successes step down; hard errors
+  (401 / 403 / 429 / 402) step up immediately without waiting for samples
+- Cooldown state is persisted to `~/.xylem/cooldown.json` (atomic write) and survives restarts —
+  a restart no longer makes the gateway retry a model it just marked as unusable
+- The console's "Model health" table gains a "Cooldown" column showing the tier and remaining time
+- A `routing.cooldown` config section tunes the tiers and thresholds; defaults apply when omitted
+
 ## [2.3.0.0] - 2026-12-07
 
 ### Added
