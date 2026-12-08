@@ -10,6 +10,17 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [2.4.0.1] - 2026-12-08
+
+### Fixed
+- **`/v1/responses` streaming had an empty `response.completed.output`**: `ResponsesStream.Finish()`
+  hardcoded an empty output array — text deltas were sent as `output_text.delta` events but never
+  accumulated, so done events and completed.output were always empty. Codex CLI reads the final text
+  from completed.output, which rendered as an empty reply on the streaming path
+- **Tool calls were never closed**: the `function_call_arguments.done` event was missing and
+  `completed.output` contained no function_call items. Both events existed in v2.1.0's
+  `writeResponsesSSE` and were lost when v2.3.0 switched to real streaming
+
 ## [2.4.0.0] - 2026-12-08
 
 ### Added

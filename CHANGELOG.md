@@ -10,6 +10,15 @@
 第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
 [`docs/dev/release.md`](docs/dev/release.md)。
 
+## [2.4.0.1] - 2026-12-08
+
+### 修复
+- **`/v1/responses` 流式下 `response.completed.output` 为空**：`ResponsesStream.Finish()` 硬编码空数组，
+  文本 delta 只发 `output_text.delta` 事件但不累积，done 事件和 completed.output 永远为空。
+  Codex CLI 从 completed.output 取最终文本，流式路径下显示空回复
+- **工具调用未收尾**：`function_call_arguments.done` 事件缺失，`completed.output` 不含 function_call 项。
+  v2.1.0 的 `writeResponsesSSE` 有这两个事件，v2.3.0 改真流式时丢失
+
 ## [2.4.0.0] - 2026-12-08
 
 ### 新增
