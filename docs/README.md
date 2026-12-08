@@ -17,6 +17,7 @@
 - [架构](design/architecture.md) — 数据流、分层职责、目录约定、生成物
 - [协议入口](design/protocols.md) — 三套入口、请求转换、SSE、鉴权现状
 - [路由](design/routing.md) — 寻址方式、优先级、兜底、停用开关
+- [不可用模型的阶梯式冷却](design/unavailable-cooldown.md) — 设计：连续失败升档 1m→5m→10m→30m，连续恢复降档，Retry-After 直接用
 
 ## 开发
 
