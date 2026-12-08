@@ -1262,6 +1262,11 @@ if (document.getElementById('viewToolkit')) {
   initToolkitView();
 }
 
+// ============ Router Model Selection ============
+// Deliberately absent: /api/route ranks the catalog deterministically (toolkit_rank.go)
+// and never calls a model, so there is nothing to configure. A selector here would be a
+// control with no effect. Reintroduce this only together with a model-based router.
+
 // 从 GitHub 同步工具包
 async function syncToolkitFromGitHub() {
   const statusEl = document.getElementById('importStatus');
