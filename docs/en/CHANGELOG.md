@@ -10,6 +10,22 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [Unreleased]
+
+### Added
+- **Toolkit system**: `GET /api/toolkit` serves the skill catalog with ETag caching (304 on
+  unchanged), `GET /api/toolkit/{name}` serves a single SKILL.md with sha256 verification,
+  `POST /api/toolkit/upload` imports a catalog.json or a single SKILL.md offline, and
+  `POST /api/toolkit/sync` clones/pulls the latest skills from the xylem-toolkit repo
+- **Console "Toolkit" view**: skill cards (name / description / domain / triggers) with
+  GitHub-sync and offline-import buttons; the 1871-line single-file index.html is split into
+  style.css / app.js / index.html
+- **CLI `xylem toolkit`**: `list` / `sync` / `import <file>` / `show <name>` via the gateway API
+
+### Fixed
+- **Accidental embedded repo**: `xylem toolkit sync` clones xylem-toolkit into `./toolkit`,
+  which was once committed as a gitlink; removed from the index and added to `.gitignore`
+
 ## [2.4.0.1] - 2026-12-08
 
 ### Fixed

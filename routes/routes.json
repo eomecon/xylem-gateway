@@ -15,6 +15,11 @@
     {"method": "POST", "path": "/api/models", "handler": "AddModel", "desc": "新增模型"},
     {"method": "DELETE", "path": "/api/models", "handler": "DeleteModel", "desc": "删除模型（provider/name 走查询参数，模型名可能带 /）"},
     {"method": "GET", "path": "/api/stats", "handler": "Stats", "desc": "统计"},
+    {"method": "GET", "path": "/api/toolkit", "handler": "ToolkitCatalog", "desc": "工具包目录（带 ETag 缓存）"},
+    {"method": "POST", "path": "/api/toolkit/upload", "handler": "ToolkitImport", "desc": "导入工具包文件"},
+    {"method": "POST", "path": "/api/toolkit/sync", "handler": "ToolkitSync", "desc": "从 GitHub 同步工具包"},
+    {"method": "GET", "path": "/api/toolkit/{name}", "handler": "ToolkitSkill", "desc": "按需拉取单个技能"},
+    {"method": "POST", "path": "/api/route", "handler": "ToolkitRoute", "desc": "语义路由：输入→技能+模型"},
     {"method": "GET", "path": "/install", "handler": "InstallScript", "desc": "安装脚本"},
     {"method": "GET", "path": "/download/xylem", "handler": "DownloadCLI", "desc": "下载 CLI"},
     {"method": "GET", "path": "/ui/", "handler": "ServeUI", "desc": "内嵌静态资源"}
