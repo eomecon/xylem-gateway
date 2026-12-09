@@ -1,0 +1,52 @@
+services:
+  # SurrealDB - queryable projection of request ledger
+  surrealdb:
+    image: surrealdb/surrealdb:v1.4.2
+    container_name: xylem-surrealdb
+    command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20202
+    volumes:
+      - surrealdb-data:/data
+    environment:
+      SURREAL_USER: ${SURREAL_USER:-root}
+      SURREAL_PASS: ${SURREAL_PASS:-change-me}
+    ports:
+      - "127.0.0.1:20202:20202"  # Local access only (avoids conflict with knowledge base on 8000)
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:20202/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # Xylem Gateway
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+    container_name: xylem-gateway
+    depends_on:
+      surrealdb:
+        condition: service_healthy
+    volumes:
+      # Mount config directory (create ./config/ with config.json)
+      - ./config:/home/xylem/.xylem:ro
+    environment:
+      # SurrealDB connection (internal network)
+      XYLEM_SURREAL_ENDPOINT: ws://surrealdb:20202
+      XYLEM_SURREAL_USER: ${SURREAL_USER:-root}
+      XYLEM_SURREAL_PASS: ${SURREAL_PASS:-change-me}
+      # Platform key (optional)
+      PLATFORM_KEY: ${PLATFORM_KEY:-}
+    ports:
+      - "10178:10178"  # Gateway API
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10178/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  surrealdb-data:

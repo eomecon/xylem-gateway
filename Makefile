@@ -126,3 +126,33 @@ clean:
 ## install-deps: verify go is on PATH
 install-deps:
 	@go version
+
+## docker: build and start gateway + surrealdb (one-command startup)
+docker:
+	@if [ ! -f .env ]; then \
+		echo "Creating .env from .env.example..."; \
+		cp .env.example .env; \
+		echo "Please edit .env to set SURREAL_USER and SURREAL_PASS"; \
+	fi
+	@if [ ! -d config ]; then \
+		echo "Creating config/ directory with sample config.json..."; \
+		mkdir -p config; \
+		echo '{"storage":{"surrealdb":{"enable":true,"endpoint":"ws://surrealdb:20202","namespace":"xylem","database":"gateway"}}}' > config/config.json; \
+	fi
+	docker compose up --build -d
+	@echo ""
+	@echo "Gateway started at http://localhost:10178"
+	@echo "SurrealDB started at ws://localhost:20202"
+	@echo ""
+	@echo "Useful commands:"
+	@echo "  docker compose logs -f    # follow logs"
+	@echo "  docker compose ps         # check status"
+	@echo "  docker compose down       # stop"
+
+## docker-stop: stop docker containers
+docker-stop:
+	docker compose down
+
+## docker-logs: follow docker logs
+docker-logs:
+	docker compose logs -f

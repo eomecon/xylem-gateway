@@ -7,6 +7,8 @@ ai-gateway
 
 # 本地配置（含平台/厂商密钥，不入库）
 config.json
+config/
+.env
 
 # macOS
 .DS_Store

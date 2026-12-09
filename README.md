@@ -67,6 +67,19 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 写入目标：Claude Code → `~/.claude/settings.json`；Codex CLI → `~/.codex/config.toml`；
 写入前自动备份为 `*.bak-<时间戳>`。从源码构建见 [开发文档](docs/dev/development.md)。
 
+**（可选）Docker 一键启动**
+
+克隆仓库后 `make docker` 自动构建并启动 gateway + SurrealDB：
+
+```bash
+git clone https://github.com/eomecon/xylem-gateway.git
+cd xylem-gateway
+make docker
+```
+
+`make docker` 会自动创建 `.env` 和 `config/config.json`，构建镜像并启动容器。
+网关监听 `:10178`，SurrealDB 监听 `:20202`。详见 [SurrealDB 启动指南](docs/guide/surrealdb.md)。
+
 **（可选）SurrealDB 集成**
 
 请求日志的结构化查询、实时订阅、14 天历史保留需要 SurrealDB，**默认关闭**，
