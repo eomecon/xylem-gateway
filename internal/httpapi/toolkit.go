@@ -137,11 +137,11 @@ func ToolkitSkill(w http.ResponseWriter, r *http.Request, name string) {
 	sum := sha256.Sum256(raw)
 	if got := hex.EncodeToString(sum[:]); row.SHA256 != "" && got != row.SHA256 {
 		writeJSON(w, 500, map[string]string{
-			"error":   "skill content does not match catalog hash",
-			"skill":   name,
-			"want":    row.SHA256,
-			"got":     got,
-			"fix":     "run scripts/update-catalog-hashes.py in the toolkit repo",
+			"error": "skill content does not match catalog hash",
+			"skill": name,
+			"want":  row.SHA256,
+			"got":   got,
+			"fix":   "run scripts/update-catalog-hashes.py in the toolkit repo",
 		})
 		return
 	}
@@ -185,10 +185,10 @@ func ToolkitRoute(w http.ResponseWriter, r *http.Request) {
 		Scope       string   `json:"scope,omitempty"`
 	}
 	out := struct {
-		Input      string      `json:"input"`
-		CatalogETag string     `json:"catalog_etag"`
-		Router     string      `json:"router"`
-		Candidates []candidate `json:"candidates"`
+		Input       string      `json:"input"`
+		CatalogETag string      `json:"catalog_etag"`
+		Router      string      `json:"router"`
+		Candidates  []candidate `json:"candidates"`
 	}{Input: req.Input, CatalogETag: etag, Router: "router"}
 
 	for _, s := range cat.Skills {

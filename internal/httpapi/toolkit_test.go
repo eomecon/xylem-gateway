@@ -33,7 +33,7 @@ func writeToolkitFixture(t *testing.T) string {
 				"name": "test-skill", "path": "test-skill/SKILL.md",
 				"description": "a test", "triggers": []string{"a", "b", "c"},
 				"tier": "work", "domain": "coding", "actions": []string{"write"},
-				"scope": "task",
+				"scope":  "task",
 				"sha256": sha256Hex([]byte(skill)),
 			},
 		},
