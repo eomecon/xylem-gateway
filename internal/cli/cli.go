@@ -114,7 +114,7 @@ func RunSetup(args []string) int {
 	_ = fs.Parse(args)
 
 	if strings.TrimSpace(*agent) == "" {
-		if err := RunTUI(); err != nil {
+		if err := RunTUI(*gatewayURL); err != nil {
 			fmt.Fprintln(os.Stderr, i18n.Tf("setup.err", err))
 			return 1
 		}

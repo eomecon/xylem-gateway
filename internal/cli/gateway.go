@@ -62,7 +62,7 @@ func (g *Gateway) Health() error {
 	}
 	resp, err := g.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf(i18n.T("gw.connect_failed"), g.BaseURL, err)
+		return &ConnectError{BaseURL: g.BaseURL, Err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -70,6 +70,38 @@ func (g *Gateway) Health() error {
 		return fmt.Errorf(i18n.T("gw.health_failed"), resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+// ConnectError marks a transport-level failure (dial/timeout) as opposed to an
+// HTTP-level rejection. The TUI uses it to offer the remote-gateway prompt:
+// a 401/403 means the gateway is reachable but needs a key; a dial error means
+// the gateway isn't there at all, so the user should type a different address.
+type ConnectError struct {
+	BaseURL string
+	Err     error
+}
+
+func (e *ConnectError) Error() string {
+	return fmt.Sprintf(i18n.T("gw.connect_failed"), e.BaseURL, e.Err)
+}
+
+func (e *ConnectError) Unwrap() error { return e.Err }
+
+// NormalizeGatewayURL accepts user input like "host:10178", "http://host:10178",
+// "host:10178/", or "http://host:10178/" and returns a clean base URL.
+// Empty input returns the default.
+func NormalizeGatewayURL(input string) string {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return DefaultGatewayURL()
+	}
+	// Strip trailing slash
+	s = strings.TrimRight(s, "/")
+	// Add scheme if missing
+	if !strings.Contains(s, "://") {
+		s = "http://" + s
+	}
+	return s
 }
 
 func (g *Gateway) Models() ([]ModelInfo, error) {
