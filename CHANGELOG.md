@@ -10,6 +10,28 @@
 第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
 [`docs/dev/release.md`](docs/dev/release.md)。
 
+## [v2.5.1.0] - 2026-12-10
+
+### 新增
+- **工具包格式迁移至 .xskill**：设计 xylem-skill v1 格式（JSON 头 + 围栏小节，每节独立
+  哈希），`toolkit/` 整体迁移：8 个技能从 `catalog.json` + `<name>/SKILL.md` 转为
+  `<name>.xskill`。规范：`docs/design/toolkit-format.md`，实现：`internal/skillfile`
+- **跨仓 include**：语法 `[source!]skill#section`，只展开一层不递归，取内容走
+  `Resolver` 接口（格式层无网络代码）
+- **设备码登录**：device code flow，token 只存 SHA-256 于 `auth_token` 表，90 天过期
+- **数据库为权威**：`toolkit_skill` 表存正文，按需加载；文件作导入源/降级读路径
+- **sync 在只读挂载下仍导入**：git 失败降级为 warning，随后照样把本地 `.xskill` 导入
+  数据库
+- **单条端点补 If-None-Match → 304**：7 KB 的技能每次任务都重下不值
+- **CLI 迁移入口**：`xylem toolkit convert <dir> [--write] [--prune]`，默认干跑
+
+### 变更
+- sha256 语义统一为「服务内容（正文）」的哈希，不是容器文件的哈希（只有这个值在
+  数据库路径和文件路径下都能复现）
+- `POST /api/toolkit/sync` 在 git 失败时仍导入（只读挂载是正常部署形态）
+- toolkit 子命令加 `DisableFlagParsing`，否则 cobra 在 `RunToolkit` 之前就把 `--write`
+  当未知 flag 拒掉
+
 ## [v2.5.0.0] - 2026-12-09
 
 ### 新增

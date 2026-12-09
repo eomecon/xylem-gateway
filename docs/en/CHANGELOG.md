@@ -10,6 +10,32 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [v2.5.1.0] - 2026-12-10
+
+### Added
+- **Toolkit format migrated to .xskill**: designed xylem-skill v1 (JSON header + fenced
+  sections, each with its own hash). `toolkit/` fully migrated: 8 skills converted from
+  `catalog.json` + `<name>/SKILL.md` to `<name>.xskill`. Spec: `docs/design/toolkit-format.md`,
+  implementation: `internal/skillfile`
+- **Cross-repository include**: syntax `[source!]skill#section`, one level only (no recursion),
+  content fetched via `Resolver` interface (format layer has no network code)
+- **Device code login**: device code flow, tokens stored as SHA-256 in `auth_token` table,
+  90-day expiry
+- **Database authoritative for toolkit bodies**: `toolkit_skill` table stores body, loaded on
+  demand; files are import source / fallback read path
+- **sync imports even when git fails**: read-only mount is a normal deployment; git failures
+  become warnings, local `.xskill` files still imported
+- **Single-skill endpoint supports If-None-Match → 304**: 7 KB skills re-downloaded every task
+  was not worth it
+- **CLI migration entry**: `xylem toolkit convert <dir> [--write] [--prune]`, dry run by default
+
+### Changed
+- sha256 semantics unified to "served content (body)" hash, not container file hash (only this
+  value is reproducible under both database and file paths)
+- `POST /api/toolkit/sync` imports even when git fails (read-only mount is a normal deployment)
+- toolkit subcommand sets `DisableFlagParsing`; otherwise cobra rejects `--write` as an unknown
+  flag before `RunToolkit` sees it
+
 ## [v2.5.0.0] - 2026-12-09
 
 ### Added
