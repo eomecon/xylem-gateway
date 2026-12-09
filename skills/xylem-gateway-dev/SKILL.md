@@ -331,3 +331,19 @@ mode/dir permissions and in which headers got flushed.
   source/client, `openai-gpt`/`gpt-4o`) to the real `~/.xylem/stats.jsonl` — 49 junk rows accumulated
   in one day before anyone noticed. When adding handler-level tests in a new package, copy
   `testmain_test.go`; after a full run, `wc -l` the real ledger twice to prove it did not grow.
+
+## Never re-send a failing command unchanged
+
+When the harness reports `repeated_exact_failure_warning` / `3rd consecutive identical call`, you
+are looping — read the warning, do not send the same command again. Three recurring shapes:
+
+- **Background start rejected**: `&` inside a foreground `terminal` call is refused; re-sending does
+  not help. Use `terminal(command=..., background=true, notify_on_complete=false)`.
+- **Re-confirming read-only commands**: `git status` / `ps aux | grep` / `cat <file>` — take the
+  result and move on. Re-running to "double check" changes nothing.
+- **Reading back a write**: `write_file` / `patch` already return `verified: true`; do not `cat` the
+  file back. If a value must be asserted, do it once (`jq '.routing'`), not repeatedly.
+
+Rule of thumb: if neither the arguments, the context, nor the expected result changed, do not send
+it. A failed command gets new arguments, a different tool, a different path, or a question to the
+user — "try once more" is not an option.
