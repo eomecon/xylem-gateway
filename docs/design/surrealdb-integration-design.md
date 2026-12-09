@@ -325,8 +325,8 @@ DB 是按时间保留（14 天）。两者会在负载差异大时错开 —— 
 ```yaml
 services:
   surrealdb:
-    image: surrealdb/surrealdb:4.0.1
-    command: start --user ${SURREAL_USER} --pass ${SURREAL_PASS} --bind 0.0.0.0:20202 rocksdb:/data/xylem.db
+    image: surrealdb/surrealdb:v4.0.1
+    command: start --user ${SURREAL_USER} --pass ${SURREAL_PASS} --bind 0.0.0.0:20202 surrealkv:/data/xylem.db
     volumes:
       - surreal-data:/data
     environment:
@@ -335,12 +335,8 @@ services:
     ports:
       # 宿主机工具（surreal sql / 控制台）走这个口；容器间通信不用它
       - "127.0.0.1:20202:20202"
-    healthcheck:
-      # 用 HTTP /health 而不是 ws，健康检查不该依赖 WebSocket 握手
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:20202/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
+    # 注意：surrealdb 镜像里没有 curl，不能做 container healthcheck；
+    # 就绪检查放在网关侧（启动脚本等 /ready，60s 超时降级启动）
 
   gateway:
     build: .
@@ -363,7 +359,7 @@ services:
 ```bash
 # 0. 没有现成实例时，起一个（20202 避开知识库占用的 8000）
 surreal start --user "$SURREAL_USER" --pass "$SURREAL_PASS" \
-  --bind 127.0.0.1:20202 rocksdb:~/.xylem/surreal.db
+  --bind 127.0.0.1:20202 surrealkv:~/.xylem/surreal.db
 
 # 1. 确认库在跑（本机已有实例时跳过上一步）
 curl -fsS http://127.0.0.1:20202/health

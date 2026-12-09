@@ -4,8 +4,8 @@ services:
     # SDK (surrealdb.go/v2) 要求服务端 >= 3.3.0；4.x 是设计文档锁定的目标版本
     image: surrealdb/surrealdb:v4.0.1
     container_name: xylem-surrealdb
-    # rocksdb 落盘到卷；不写 kv 路径时 SurrealDB 会跑内存库，重启即丢
-    command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20202 rocksdb:/data/xylem.db
+    # 4.0 移除了 rocksdb 引擎，落盘用 surrealkv；不写 kv 路径时会跑内存库，重启即丢
+    command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20202 surrealkv:/data/xylem.db
     volumes:
       - surrealdb-data:/data
     environment:
@@ -25,13 +25,13 @@ services:
     container_name: xylem-gateway
     depends_on:
       - surrealdb
-    # SurrealDB 镜像里没有 curl，没法做 container healthcheck；改为在网关侧等端口，
+    # SurrealDB 镜像里没有 curl，没法做 container healthcheck；改为在网关侧等 /ready，
     # 最多等 60 秒，超时也启动（store 层连不上会降级回文件账本，网关照跑）。
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         i=0
-        until curl -sf http://surrealdb:20202/health >/dev/null 2>&1; do
+        until curl -sf http://surrealdb:20202/ready >/dev/null 2>&1; do
           i=$$((i+1))
           if [ "$$i" -ge 30 ]; then
             echo "surrealdb not ready after 60s, starting anyway (degraded mode)" >&2

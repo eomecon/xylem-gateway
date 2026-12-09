@@ -93,7 +93,7 @@ xylem tui
 export SURREAL_USER=root
 export SURREAL_PASS=换成你自己的强密码
 surreal start --user "$SURREAL_USER" --pass "$SURREAL_PASS" \
-  --bind 127.0.0.1:20202 rocksdb:~/.xylem/surreal.db
+  --bind 127.0.0.1:20202 surrealkv:~/.xylem/surreal.db
 
 curl -fsS http://127.0.0.1:20202/health   # 验证
 ```
