@@ -10,9 +10,19 @@
 第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
 [`docs/dev/release.md`](docs/dev/release.md)。
 
-## [未发布]
+## [v2.5.0.0] - 2026-12-09
 
 ### 新增
+- **TUI 支持远程网关**：`xylem tui --gateway http://host:10178` 显式指定远程网关；默认连
+  `127.0.0.1:10178` 连不上时弹输入框让用户填地址（不退出）。`ConnectError` 类型区分连接
+  失败（dial/timeout）与 HTTP 错误（401/500），前者进输入框，后者走原有路径
+- **SurrealDB 投影骨架**：`internal/store` 包，Sink 接口（Ping/UpsertBatch/Close）+
+  SurrealDB 实现 + Fake 测试替身。`storage.surrealdb` 配置段（enable/endpoint/namespace/
+  database/retention_days 等），凭据只从 `XYLEM_SURREAL_USER/PASS` 环境变量读，配置文件
+  永远没有密码字段。`store.Open()` 三种返回：`(nil, nil)` = 关着或 DB 不可达（降级）；
+  `(nil, err)` = 认证失败（配置错误不会自己修好，必须启动就炸）。recordID 用内容哈希，
+  重推幂等。设计文档：`docs/design/surrealdb-integration.md`，启动指南：
+  `docs/guide/surrealdb.md`
 - **`/api/route` 确定性打分排序**：不再对任何输入都返回全量 catalog。按 trigger(3.0) /
   name(2.0) / domain(1.5) / action(1.5) / tag(1.0) / description 长词(0.5) 打分，命中项按分降序返回，
   全不命中时返回全量兜底；每个候选带 `score` 与 `reason`（如 `trigger:调试`）可复核；

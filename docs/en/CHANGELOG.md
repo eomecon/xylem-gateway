@@ -10,9 +10,21 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
-## [Unreleased]
+## [v2.5.0.0] - 2026-12-09
 
 ### Added
+- **TUI supports remote gateway**: `xylem tui --gateway http://host:10178` explicitly targets
+  a remote gateway; when the default `127.0.0.1:10178` is unreachable, the TUI prompts for an
+  address instead of exiting. `ConnectError` distinguishes transport failures (dial/timeout)
+  from HTTP errors (401/500): the former enters the prompt, the latter follows the existing path
+- **SurrealDB projection skeleton**: `internal/store` package with Sink interface
+  (Ping/UpsertBatch/Close) + SurrealDB implementation + Fake test double. `storage.surrealdb`
+  config section (enable/endpoint/namespace/database/retention_days etc.); credentials read
+  only from `XYLEM_SURREAL_USER/PASS` env vars, never in the config file. `store.Open()` has
+  three return shapes: `(nil, nil)` = disabled or DB unreachable (degraded); `(nil, err)` =
+  auth failure (config mistake that won't self-heal, fatal at startup). recordID uses content
+  hash for idempotent re-push. Design doc: `docs/design/surrealdb-integration.md`, startup
+  guide: `docs/guide/surrealdb.md`
 - **Deterministic scoring for `/api/route`**: no more full-catalog response for every input.
   Skills are scored by trigger(3.0) / name(2.0) / domain(1.5) / action(1.5) / tag(1.0) /
   long description words(0.5); hits return score-descending, a total miss falls back to the
