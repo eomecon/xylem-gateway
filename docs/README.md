@@ -9,6 +9,7 @@
 - [配置](guide/configuration.md) — `~/.xylem/config.json` 字段、权限、迁移
 - [CLI](guide/cli.md) — 子命令、参数优先级、写入位置
 - [排错](guide/troubleshooting.md) — 常见问题与已知坑
+- [SurrealDB 集成](guide/surrealdb.md) — Docker Compose / 本地两种启动、配置字段、认证与排错
 
 ## 设计
 

@@ -67,6 +67,12 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 写入目标：Claude Code → `~/.claude/settings.json`；Codex CLI → `~/.codex/config.toml`；
 写入前自动备份为 `*.bak-<时间戳>`。从源码构建见 [开发文档](docs/dev/development.md)。
 
+**（可选）SurrealDB 集成**
+
+请求日志的结构化查询、实时订阅、14 天历史保留需要 SurrealDB，**默认关闭**，
+不开时行为与旧版完全一致。部署有 docker-compose 全栈与本地两种方式，步骤、配置字段、
+认证与排错见 [SurrealDB 集成：启动指南](docs/guide/surrealdb.md)。
+
 ## 文档
 
 按用途分三类，全部索引见 [docs/](docs/README.md)。
@@ -76,6 +82,7 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 | 使用 | [配置](docs/guide/configuration.md) | `~/.xylem/config.json` 字段、权限、迁移 |
 | 使用 | [CLI](docs/guide/cli.md) | 子命令、参数优先级、写入位置 |
 | 使用 | [排错](docs/guide/troubleshooting.md) | 常见问题与已知坑 |
+| 使用 | [SurrealDB](docs/guide/surrealdb.md) | Docker Compose / 本地两种启动、配置字段、认证与排错 |
 | 设计 | [架构](docs/design/architecture.md) | 数据流、分层职责、目录约定、生成物 |
 | 设计 | [协议入口](docs/design/protocols.md) | 三套入口、请求转换、SSE、鉴权现状 |
 | 设计 | [路由](docs/design/routing.md) | 寻址方式、优先级、兜底、停用开关 |
