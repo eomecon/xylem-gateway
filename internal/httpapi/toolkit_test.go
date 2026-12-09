@@ -153,7 +153,7 @@ func TestToolkitRoute_ReturnsCandidates(t *testing.T) {
 	if out.Input != "review this PR" {
 		t.Fatalf("input echo = %q", out.Input)
 	}
-	if out.Router != "router" {
+	if out.Router != "rank" {
 		t.Fatalf("router = %q", out.Router)
 	}
 	if len(out.Candidates) != 1 || out.Candidates[0].Name != "test-skill" {
