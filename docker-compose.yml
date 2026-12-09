@@ -1,9 +1,11 @@
 services:
   # SurrealDB - queryable projection of request ledger
   surrealdb:
-    image: surrealdb/surrealdb:v1.4.2
+    # SDK (surrealdb.go/v2) 要求服务端 >= 3.3.0；4.x 是设计文档锁定的目标版本
+    image: surrealdb/surrealdb:v4.0.1
     container_name: xylem-surrealdb
-    command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20202
+    # rocksdb 落盘到卷；不写 kv 路径时 SurrealDB 会跑内存库，重启即丢
+    command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20202 rocksdb:/data/xylem.db
     volumes:
       - surrealdb-data:/data
     environment:
