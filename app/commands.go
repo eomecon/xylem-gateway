@@ -62,13 +62,16 @@ func newRootCmd() *cobra.Command {
 	serve.Flags().StringVar(&addr, "addr", ":10178", i18n.T("cmd.serve.addr"))
 	root.AddCommand(serve)
 
-	root.AddCommand(&cobra.Command{
+	tuiCmd := &cobra.Command{
 		Use:   "tui",
 		Short: i18n.T("cmd.tui.short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return cli.RunTUI()
+			gw, _ := cmd.Flags().GetString("gateway")
+			return cli.RunTUI(gw)
 		},
-	})
+	}
+	tuiCmd.Flags().String("gateway", cli.DefaultGatewayURL(), i18n.T("setup.flag_gateway"))
+	root.AddCommand(tuiCmd)
 
 	setup := &cobra.Command{
 		Use:                "setup",

@@ -4,7 +4,7 @@
 
 ```
 xylem serve [--addr :10178]              启动网关（默认 :10178）
-xylem tui                                交互式：选 Agent → 选模型 → 预览并写入
+xylem tui [--gateway URL]                交互式：选 Agent → 选模型 → 预览并写入
 xylem status                             网关状态、可用模型、各 Agent 当前配置
 xylem agents                             支持的 Agent 与安装检测结果
 xylem setup --agent claude,codex \
@@ -14,6 +14,15 @@ xylem lang [zh|en]                       查看 / 设置界面语言
 xylem version [--check|--no-check]       打印版本；终端下检测到新版本会提示按 Enter 更新
 xylem upgrade                            直接更新到最新版本（不提示）
 ```
+
+## tui
+
+| 参数 | 说明 |
+|---|---|
+| `--gateway` | 网关地址，默认 `http://127.0.0.1:10178` |
+
+默认连本地网关。如果本地没启动（连接失败），TUI 会弹输入框让你填远程地址，
+例如 `http://192.168.1.10:10178`。也可以直接 `xylem tui --gateway http://host:10178`。
 
 ## setup
 

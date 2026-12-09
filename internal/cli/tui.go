@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ type stage int
 const (
 	stLoading stage = iota
 	stNeedKey
+	stGateway
 	stAgent
 	stModel
 	stConfirm
@@ -65,6 +67,7 @@ type tui struct {
 	key     string
 	keyFrom string
 	keyBuf  string
+	gwBuf   string
 
 	agents   []Agent
 	statuses []AgentStatus
@@ -160,6 +163,12 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadedMsg:
 		if msg.err != nil {
 			m.err = msg.err
+			// 连接失败（网关不在 127）→ 让用户填地址；其他错误（认证/HTTP）→ 走原有路径
+			var ce *ConnectError
+			if errors.As(msg.err, &ce) && m.key == "" {
+				m.st = stGateway
+				return m, nil
+			}
 			if m.key == "" {
 				m.st = stNeedKey
 			} else {
@@ -203,11 +212,14 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "q":
-			if m.st != stNeedKey {
+			if m.st != stNeedKey && m.st != stGateway {
 				return m, tea.Quit
 			}
 		case "esc":
 			switch m.st {
+			case stGateway:
+				m.st = stFailed
+				return m, nil
 			case stModel:
 				m.st = stAgent
 			case stConfirm:
@@ -234,6 +246,25 @@ func (m *tui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			default:
 				if msg.Text != "" {
 					m.keyBuf += msg.Text
+				}
+			}
+			return m, nil
+
+		case stGateway:
+			switch msg.String() {
+			case "enter":
+				url := NormalizeGatewayURL(m.gwBuf)
+				m.gw.BaseURL = url
+				m.err = nil
+				m.st = stLoading
+				return m, loadCmd(m.gw)
+			case "backspace":
+				if len(m.gwBuf) > 0 {
+					m.gwBuf = m.gwBuf[:len(m.gwBuf)-1]
+				}
+			default:
+				if msg.Text != "" {
+					m.gwBuf += msg.Text
 				}
 			}
 			return m, nil
@@ -314,7 +345,7 @@ func (m *tui) header() string {
 	status := stDim.Render(m.gw.BaseURL + "  ")
 	if m.st == stLoading {
 		status += stWarn.Render(i18n.T("tui.connecting"))
-	} else if m.st == stFailed && m.err != nil {
+	} else if (m.st == stFailed || m.st == stGateway) && m.err != nil {
 		status += stBad.Render(i18n.T("tui.unavailable"))
 	} else {
 		status += stOK.Render(i18n.T("tui.online"))
@@ -345,6 +376,14 @@ func (m *tui) View() tea.View {
 		shown := strings.Repeat("•", len(m.keyBuf))
 		b.WriteString(stText.Render("key: ") + shown + stSel.Render("▌") + "\n\n")
 		b.WriteString(stDim.Render(i18n.T("tui.key_hint")))
+
+	case stGateway:
+		b.WriteString(stWarn.Render(i18n.T("tui.gateway_prompt")) + "\n\n")
+		if m.err != nil {
+			b.WriteString(stBad.Render(m.err.Error()) + "\n\n")
+		}
+		b.WriteString(stText.Render("gateway: ") + m.gwBuf + stSel.Render("▌") + "\n\n")
+		b.WriteString(stDim.Render(i18n.T("tui.gateway_hint")))
 
 	case stAgent:
 		b.WriteString(stSel.Render(i18n.T("tui.step_agent")) + "\n\n")
@@ -451,9 +490,9 @@ func (m *tui) View() tea.View {
 	return view
 }
 
-func RunTUI() error {
+func RunTUI(gatewayURL string) error {
 	key, keyFrom := ResolveAPIKey()
-	gw := NewGateway(DefaultGatewayURL(), key)
+	gw := NewGateway(NormalizeGatewayURL(gatewayURL), key)
 	p := tea.NewProgram(newTUI(gw, key, keyFrom))
 	_, err := p.Run()
 	return err
