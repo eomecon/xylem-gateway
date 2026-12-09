@@ -6,6 +6,9 @@ WORKDIR /build
 # Install git for version stamping
 RUN apk add --no-cache git
 
+# Configure Go proxy for China mainland
+ENV GOPROXY=https://goproxy.cn,direct
+
 # Copy dependency files first for better caching
 COPY go.mod go.sum ./
 RUN go mod download
