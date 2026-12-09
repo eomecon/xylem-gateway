@@ -64,6 +64,19 @@ xylem status                           # gateway status / models / current agent
 Write targets: Claude Code → `~/.claude/settings.json`; Codex CLI → `~/.codex/config.toml`.
 Both are backed up to `*.bak-<timestamp>` first. Building from source: [docs/dev/development.md](../dev/development.md) (Chinese).
 
+**(Optional) Docker one-command startup**
+
+Clone the repo and run `make docker` to build and start gateway + SurrealDB:
+
+```bash
+git clone https://github.com/eomecon/xylem-gateway.git
+cd xylem-gateway
+make docker
+```
+
+`make docker` auto-creates `.env` and `config/config.json`, builds the image and starts containers.
+Gateway listens on `:10178`, SurrealDB on `:20202`. See [SurrealDB startup guide](../guide/surrealdb.md) (Chinese).
+
 ## Documentation
 
 Docs are currently written in Chinese.

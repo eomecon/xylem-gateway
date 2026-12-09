@@ -16,62 +16,59 @@
 端口固定 **20202**，因为 `127.0.0.1:8000` 已被这台机器上知识库用的 SurrealDB
 （`NS=ops DB=kb`）占用 —— 两个实例各占一个端口，互不干扰。
 
-## A. docker-compose 启动
+## A. docker-compose 启动（推荐）
 
-**1. 准备环境变量**
+**一键启动**：
 
-在项目根目录创建 `.env`（已加入 `.gitignore`，密码不会进版本库）：
+```bash
+git clone https://github.com/eomecon/xylem-gateway.git
+cd xylem-gateway
+make docker
+```
+
+`make docker` 会自动：
+- 从 `.env.example` 创建 `.env`（如果不存在）
+- 创建 `config/` 目录和 `config.json`（启用 SurrealDB）
+- 构建并启动 gateway + surrealdb 容器
+
+**手动配置**（可选）：
+
+编辑 `.env` 设置 SurrealDB 凭据：
 
 ```bash
 SURREAL_USER=root
 SURREAL_PASS=换成你自己的强密码
 ```
 
-**2. compose 文件**
+编辑 `config/config.json` 调整配置（默认已启用 SurrealDB）：
 
-目标形态如下（随 SurrealDB 集成的部署 PR 落地）：
-
-```yaml
-services:
-  surrealdb:
-    image: surrealdb/surrealdb:4.0.1
-    command: start --user ${SURREAL_USER} --pass ${SURREAL_PASS} --bind 0.0.0.0:20202 rocksdb:/data/xylem.db
-    volumes:
-      - surreal-data:/data
-    environment:
-      SURREAL_USER: ${SURREAL_USER}
-      SURREAL_PASS: ${SURREAL_PASS}
-    ports:
-      - "127.0.0.1:20202:20202"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:20202/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
-  gateway:
-    build: .
-    depends_on:
-      surrealdb:
-        condition: service_healthy
-    environment:
-      XYLEM_SURREAL_ENDPOINT: ws://surrealdb:20202
-      XYLEM_SURREAL_USER: ${SURREAL_USER}
-      XYLEM_SURREAL_PASS: ${SURREAL_PASS}
-    ports:
-      - "127.0.0.1:10178:10178"
-
-volumes:
-  surreal-data:
+```json
+{
+  "storage": {
+    "surrealdb": {
+      "enable": true,
+      "endpoint": "ws://surrealdb:20202",
+      "namespace": "xylem",
+      "database": "gateway"
+    }
+  }
+}
 ```
 
-**3. 启动并验证**
+**验证**：
 
 ```bash
-docker compose up -d
-docker compose ps                     # surrealdb 应为 healthy
+docker compose ps                     # 两个服务都应为 healthy
 curl -fsS http://127.0.0.1:20202/health
 curl -fsS http://127.0.0.1:10178/health
+```
+
+**常用命令**：
+
+```bash
+make docker-logs    # 查看日志
+make docker-stop    # 停止服务
+docker compose down -v   # 停止并删除数据卷
 ```
 
 **4. TUI 连远程网关**
