@@ -73,6 +73,19 @@ func newRootCmd() *cobra.Command {
 	tuiCmd.Flags().String("gateway", cli.DefaultGatewayURL(), i18n.T("setup.flag_gateway"))
 	root.AddCommand(tuiCmd)
 
+	loginCmd := &cobra.Command{
+		Use:                "login",
+		Short:              "设备码登录网关，token 存入 ~/.xylem/credentials.json",
+		DisableFlagParsing: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code := cli.RunLogin(args); code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		},
+	}
+	root.AddCommand(loginCmd)
+
 	setup := &cobra.Command{
 		Use:                "setup",
 		Short:              i18n.T("cmd.setup.short"),
@@ -167,8 +180,12 @@ func newRootCmd() *cobra.Command {
 	})
 
 	root.AddCommand(&cobra.Command{
-		Use:   "toolkit [list|sync|import|show]",
+		Use:   "toolkit [list|sync|import|show|convert]",
 		Short: "Manage AI agent toolkit skills",
+		// toolkit parses its own arguments: `convert <dir> --write --prune` would
+		// otherwise be rejected as an unknown flag by cobra before it ever
+		// reaches RunToolkit.
+		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := cli.RunToolkit(args); code != 0 {
 				os.Exit(code)

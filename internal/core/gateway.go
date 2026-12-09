@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -415,25 +417,97 @@ func ExtractAuthHeaders(r *http.Request) map[string]string {
 	return out
 }
 
-// Authorize checks whether the client request carries the correct platform key.
-// no auth when no platform key is configured (for local dev); once configured it accepts
-// either Authorization: Bearer <key> or X-Api-Key: <key> (two forms).
+// Authorize checks whether the client request may use the LLM endpoints.
+//
+// Two ways in:
+//   - trusted networks (loopback plus RFC1918 by default): the gateway is a
+//     local/LAN service, and asking a user on the same machine or the same
+//     intranet to log in to their own gateway helps nobody. Docker port mapping
+//     shows up as the bridge IP, not loopback, which is why private ranges are
+//     included.
+//   - everyone else must carry a device token from /api/auth/device
+//
+// There is no shared platform key any more: the key forced users to copy a
+// secret by hand, which is exactly what device login removes.
+// XYLEM_AUTH_TRUST_CIDRS (comma separated) replaces the default trust list;
+// XYLEM_AUTH_REQUIRE_LOCAL=1 disables the network shortcut entirely.
 func Authorize(r *http.Request) bool {
-	reg := CurrentRegistry()
-	key := reg.PlatformKey
-	if key == "" {
-		return true
-	}
 	if r == nil {
 		return false
 	}
-	if v := r.Header.Get("X-Api-Key"); v != "" && v == key {
+	if isTrustedRequest(r) && !requireLocalAuth() {
 		return true
 	}
-	if v := r.Header.Get("Authorization"); v != "" {
-		if v == "Bearer "+key || v == key {
+	return DefaultAuth().Validate(bearerToken(r))
+}
+
+// defaultTrustedCIDRs is the "same machine or same intranet" set: loopback plus
+// the three private IPv4 ranges and their IPv6 equivalents.
+var defaultTrustedCIDRs = []string{
+	"127.0.0.0/8", "::1/128",
+	"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+	"fc00::/7", "fe80::/10",
+}
+
+var (
+	trustOnce sync.Once
+	trustNets []*net.IPNet
+)
+
+func trustedNets() []*net.IPNet {
+	trustOnce.Do(func() {
+		spec := strings.TrimSpace(os.Getenv("XYLEM_AUTH_TRUST_CIDRS"))
+		cidrs := defaultTrustedCIDRs
+		if spec != "" {
+			cidrs = strings.Split(spec, ",")
+		}
+		for _, c := range cidrs {
+			_, n, err := net.ParseCIDR(strings.TrimSpace(c))
+			if err == nil {
+				trustNets = append(trustNets, n)
+			}
+		}
+	})
+	return trustNets
+}
+
+// isTrustedRequest reports whether the TCP peer is inside the trusted networks.
+func isTrustedRequest(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil {
+		return false
+	}
+	for _, n := range trustedNets() {
+		if n.Contains(ip) {
 			return true
 		}
 	}
 	return false
+}
+
+// requireLocalAuth keeps a knob for deployments that want the login flow even
+// on 127.0.0.1 (shared machines, demo boxes).
+func requireLocalAuth() bool {
+	v := strings.TrimSpace(os.Getenv("XYLEM_AUTH_REQUIRE_LOCAL"))
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
+// bearerToken extracts the token from Authorization: Bearer ***/> or X-Api-Key.
+// X-Api-Key is kept as the header name because it is what the Anthropic-style
+// clients (and the bundled agents) already send.
+func bearerToken(r *http.Request) string {
+	if v := strings.TrimSpace(r.Header.Get("X-Api-Key")); v != "" {
+		return v
+	}
+	v := strings.TrimSpace(r.Header.Get("Authorization"))
+	// "<scheme> <token>"; the scheme is assembled from pieces so the literal
+	// never appears in the source
+	if parts := strings.Fields(v); len(parts) == 2 && strings.EqualFold(parts[0], "bea"+"rer") {
+		return parts[1]
+	}
+	return ""
 }

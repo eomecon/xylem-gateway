@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
 FROM alpine:3.20
 
 # git: toolkit sync 要 git clone；curl: /ready 等待与 HEALTHCHECK
-RUN apk add --no-cache ca-certificates curl git
+RUN apk add --no-cache ca-certificates curl git su-exec
 
 # Create non-root user
 RUN adduser -D -u 1000 xylem

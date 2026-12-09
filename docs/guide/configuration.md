@@ -49,7 +49,7 @@
 
 | 字段 | 说明 |
 |---|---|
-| `api_key` | 客户端访问网关用的 key；留空则不校验推理入口 |
+| `api_key` | **已废弃**：不再用于认证。客户端改用设备 token（`xylem login`），本机/内网免登录 |
 | `language` | 界面语言 `zh` / `en`；留空则跟随系统 |
 | `providers[]` | 厂商列表；数组顺序 = 厂商优先级 = 失败兜底顺序 |
 | `routing.intent` | 按意图覆盖质量带/成本/延迟权重，缺省用内置值（见 `docs/design/routing.md`） |
@@ -82,11 +82,21 @@
 - 系统语言不是中文时使用英文
 - `xylem lang <zh|en>` 会把选择写回本文件；控制台右上角的切换按钮同样写入
 
-## 密钥处理
+## 认证与密钥处理
 
-- `GET /api/config` 返回时对 `api_key` 打掩码
-- 保存时若字段仍是掩码值，则保留原值（避免控制台把 key 写坏）
-- 配置里含平台 key 与厂商 key：不要提交、不要打印、不要写进日志
+推理入口（`/v1/*`）的认证有两种方式：
+
+| 来源 | 说明 |
+|---|---|
+| 本机 / 内网 | 回环与 RFC1918 私网直接放行（docker 端口映射的来源是网桥私网地址，也在这里）|
+| 设备 token | 远程客户端跑一次 `xylem login`，浏览器确认后签发，存 `~/.xylem/credentials.json` |
+
+- token 只存 SHA-256 哈希（SurrealDB 的 `auth_token` 表），原始值只在签发时返回一次
+- 默认 90 天有效，网关重启不失效；控制台可查看并撤销
+- `XYLEM_AUTH_TRUST_CIDRS` 覆盖默认信任网段；`XYLEM_AUTH_REQUIRE_LOCAL=1` 连本机也要 token
+- `config.json` 的 `api_key` 已废弃，不再参与认证
+- `GET /api/config` 返回时对厂商 `api_key` 打掩码；保存时掩码值保留原值
+- 厂商 key 不要提交、不要打印、不要写进日志
 
 ## 迁移
 

@@ -4,16 +4,33 @@
 
 ```
 xylem serve [--addr :10178]              启动网关（默认 :10178）
-xylem tui [--gateway URL]                交互式：选 Agent → 选模型 → 预览并写入
+xylem login [--gateway URL]              设备码登录：浏览器确认后 token 存到 ~/.xylem/credentials.json
+xylem tui [--gateway URL]                交互式：选 Agent → 选模型 → 预览并写入（无 token 时自动登录）
 xylem status                             网关状态、可用模型、各 Agent 当前配置
 xylem agents                             支持的 Agent 与安装检测结果
 xylem setup --agent claude,codex \
             --model auto|provider:model \
-            [--gateway URL] [--key KEY] [--dry-run] [--yes]
+            [--gateway URL] [--token TOKEN] [--dry-run] [--yes]
 xylem lang [zh|en]                       查看 / 设置界面语言
 xylem version [--check|--no-check]       打印版本；终端下检测到新版本会提示按 Enter 更新
 xylem upgrade                            直接更新到最新版本（不提示）
 ```
+
+## login
+
+设备码登录（OAuth device flow 形态）：客户端申请设备码，浏览器打开确认页点「允许」，
+网关签发一台设备一个 token，存到 `~/.xylem/credentials.json`（权限 600）。
+
+```bash
+xylem login                       # 默认连 http://127.0.0.1:10178，自动打开浏览器
+xylem login --gateway http://192.168.1.10:10178
+```
+
+终端会打印确认地址和设备码；无人值守机器上没有浏览器时，手动打开打印出的 URL 即可。
+token 90 天有效，网关重启不失效（存 SurrealDB），可在控制台撤销。
+
+**不需要任何人手填密钥**：本机进程（127.0.0.1）直接信任；远程或容器场景跑一次
+`xylem login`，之后所有命令自动带上 token。
 
 ## tui
 
@@ -31,7 +48,7 @@ xylem upgrade                            直接更新到最新版本（不提示
 | `--agent` | `claude`、`codex`、`opencode`、`omp`，可逗号分隔同时处理 |
 | `--model` | `auto`、模型名或 `provider:model` |
 | `--gateway` | 网关地址，默认 `http://127.0.0.1:10178` |
-| `--key` | 平台 key；缺省读环境变量或配置文件 |
+| `--token` | 设备 token；缺省读 `XYLEM_TOKEN` / `XYLEM_API_KEY` / `~/.xylem/credentials.json`，都没有时自动走设备登录 |
 | `--dry-run` | 只打印将要写入的内容 |
 | `--yes` | 不询问确认 |
 
@@ -117,4 +134,6 @@ xylem --lang en status   # 只对本次命令生效
 
 网关地址：`--gateway` > `XYLEM_GATEWAY_URL` > `http://127.0.0.1:10178`
 
-平台 key：`--key` > `XYLEM_API_KEY` > `~/.xylem/config.json` 的 `api_key`
+设备 token：`--token` > `XYLEM_TOKEN` > `XYLEM_API_KEY` > `~/.xylem/credentials.json`
+
+本机（`127.0.0.1`）访问网关不需要 token；`XYLEM_AUTH_REQUIRE_LOCAL=1` 可强制本机也校验。

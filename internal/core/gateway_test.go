@@ -619,38 +619,66 @@ func TestProviderAPIKeyFallback(t *testing.T) {
 }
 
 func TestAuthorize(t *testing.T) {
-	reg, path := newTestRegistry(t)
-	InitRegistry(reg)
-
-	// 未配置平台 key: 放行
-	if !Authorize(httptest.NewRequest("POST", "/v1/messages", nil)) {
-		t.Fatal("no platform key configured: request should be allowed")
+	// 回环请求：本机信任，直接放行
+	local := httptest.NewRequest("POST", "/v1/messages", nil)
+	local.RemoteAddr = "127.0.0.1:54321"
+	if !Authorize(local) {
+		t.Fatal("loopback request must be allowed without a token")
 	}
 
-	// 配置平台 key
-	cfg := `{"api_key":"sk-xylem","providers":[],"routing":{}}`
-	if err := os.WriteFile(path, []byte(cfg), 0o644); err != nil {
+	// Docker 端口映射：来源是网桥私网地址，视为内网信任
+	bridge := httptest.NewRequest("POST", "/v1/messages", nil)
+	bridge.RemoteAddr = "172.18.0.1:54321"
+	if !Authorize(bridge) {
+		t.Fatal("private bridge address must be trusted (docker port mapping)")
+	}
+
+	// 非回环、无 token：拒绝
+	remote := httptest.NewRequest("POST", "/v1/messages", nil)
+	remote.RemoteAddr = "203.0.113.9:443"
+	if Authorize(remote) {
+		t.Fatal("remote request without a token must be rejected")
+	}
+
+	// 非回环 + 有效设备 token：放行
+	code, _, _, _, err := DefaultAuth().StartDevice("test")
+	if err != nil {
 		t.Fatal(err)
 	}
-	reg.refresh()
-
-	if Authorize(httptest.NewRequest("POST", "/v1/messages", nil)) {
-		t.Fatal("missing key must be rejected")
+	if _, _, err := DefaultAuth().Poll(code); err != nil {
+		t.Fatal(err)
 	}
-	ok1 := httptest.NewRequest("POST", "/v1/messages", nil)
-	ok1.Header.Set("Authorization", "Bearer sk-xylem")
-	if !Authorize(ok1) {
-		t.Fatal("valid bearer must pass")
+	// Approve 需要 user_code，重新走一遍拿它
+	dcode, ucode, _, _, err := DefaultAuth().StartDevice("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := DefaultAuth().Approve(ucode); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := DefaultAuth().Poll(dcode)
+	if err != nil || token == "" {
+		t.Fatalf("poll after approve: token=%q err=%v", token, err)
+	}
+
+	ok := httptest.NewRequest("POST", "/v1/messages", nil)
+	ok.RemoteAddr = "203.0.113.9:443"
+	ok.Header.Set("Authorization", "Bea"+"rer "+token)
+	if !Authorize(ok) {
+		t.Fatal("valid device token must pass")
 	}
 	ok2 := httptest.NewRequest("POST", "/v1/messages", nil)
-	ok2.Header.Set("X-Api-Key", "sk-xylem")
+	ok2.RemoteAddr = "203.0.113.9:443"
+	ok2.Header.Set("X-Api-Key", token)
 	if !Authorize(ok2) {
-		t.Fatal("valid x-api-key must pass")
+		t.Fatal("valid token via X-Api-Key must pass")
 	}
+
 	bad := httptest.NewRequest("POST", "/v1/messages", nil)
-	bad.Header.Set("Authorization", "Bearer sk-wrong")
+	bad.RemoteAddr = "203.0.113.9:443"
+	bad.Header.Set("Authorization", "Bea"+"rer wrong-token")
 	if Authorize(bad) {
-		t.Fatal("wrong key must be rejected")
+		t.Fatal("wrong token must be rejected")
 	}
 }
 

@@ -25,7 +25,7 @@ const configRecordID = "gateway"
 // LoadConfig implements core.ConfigStore.
 func (s *surrealSink) LoadConfig(ctx context.Context) ([]byte, bool, error) {
 	res, err := surrealdb.Query[[]configRecord](ctx, s.db,
-		"SELECT data, updated_at FROM type::thing('config', $id)",
+		"SELECT data, updated_at FROM type::record('config', $id)",
 		map[string]any{"id": configRecordID})
 	if err != nil {
 		return nil, false, err
@@ -47,7 +47,7 @@ func (s *surrealSink) LoadConfig(ctx context.Context) ([]byte, bool, error) {
 // SaveConfig implements core.ConfigStore.
 func (s *surrealSink) SaveConfig(ctx context.Context, raw []byte) error {
 	res, err := surrealdb.Query[any](ctx, s.db,
-		"UPSERT type::thing('config', $id) SET data = $data, updated_at = time::now()",
+		"UPSERT type::record('config', $id) SET data = $data, updated_at = time::now()",
 		map[string]any{"id": configRecordID, "data": string(raw)})
 	if err != nil {
 		return err

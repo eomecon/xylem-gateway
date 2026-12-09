@@ -108,7 +108,8 @@ func RunSetup(args []string) int {
 	agent := fs.String("agent", "", "claude | codex | opencode | omp")
 	modelName := fs.String("model", "auto", i18n.T("setup.flag_model"))
 	gatewayURL := fs.String("gateway", DefaultGatewayURL(), i18n.T("setup.flag_gateway"))
-	key := fs.String("key", "", i18n.T("setup.flag_key"))
+	key := fs.String("token", "", i18n.T("setup.flag_token"))
+	fs.StringVar(key, "key", "", "deprecated alias of --token")
 	dry := fs.Bool("dry-run", false, i18n.T("setup.flag_dry"))
 	yes := fs.Bool("yes", false, i18n.T("setup.flag_yes"))
 	_ = fs.Parse(args)
@@ -124,7 +125,7 @@ func RunSetup(args []string) int {
 	resolvedKey := *key
 	keyFrom := "--key"
 	if resolvedKey == "" {
-		resolvedKey, keyFrom = ResolveAPIKey()
+		resolvedKey, keyFrom = ResolveToken()
 	}
 
 	gw := NewGateway(*gatewayURL, resolvedKey)

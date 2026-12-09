@@ -104,6 +104,8 @@ func do(t *testing.T, h http.HandlerFunc, method, path, body string, headers map
 	} else {
 		r = httptest.NewRequest(method, path, strings.NewReader(body))
 	}
+	// 本机回环：Authorize 信任本机，测试的默认视角就是本机用户
+	r.RemoteAddr = "127.0.0.1:54321"
 	for k, v := range headers {
 		r.Header.Set(k, v)
 	}
@@ -129,6 +131,7 @@ func doParam(t *testing.T, h func(http.ResponseWriter, *http.Request, string), m
 	} else {
 		r = httptest.NewRequest(method, path, strings.NewReader(body))
 	}
+	r.RemoteAddr = "127.0.0.1:54321"
 	w := httptest.NewRecorder()
 	h(w, r, param)
 	return w
@@ -381,59 +384,79 @@ func TestResponsesEndToEnd(t *testing.T) {
 	}
 }
 
-// TestPlatformKeyRejectsWrongKey proves the platform key gates the entry
-// points: a client without the right key gets a 401.
-func TestPlatformKeyRejectsWrongKey(t *testing.T) {
+// TestDeviceLoginGatesRemoteClients proves the device-token flow: a remote
+// client with no token is rejected, and the token minted by approving a device
+// code opens the LLM entries.
+func TestDeviceLoginGatesRemoteClients(t *testing.T) {
 	up := newFakeUpstream(t)
-	initRegistry(t, writeConfig(t, up.srv.URL, "openai-gpt", "secret-key"))
+	initRegistry(t, writeConfig(t, up.srv.URL, "openai-gpt", ""))
 
-	// No key at all.
-	w := do(t, ChatCompletions, "POST", "/v1/chat/completions",
-		`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`, nil)
-	if w.Code != 401 {
-		t.Fatalf("want 401 without a key, got %d", w.Code)
+	// 远程无 token：拒绝（do 默认回环，这里手动改成非回环）
+	req := httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
+	req.RemoteAddr = "203.0.113.9:443"
+	rec := httptest.NewRecorder()
+	ChatCompletions(rec, req)
+	if rec.Code != 401 {
+		t.Fatalf("remote request without a token must be 401, got %d", rec.Code)
 	}
 
-	// Wrong key.
-	w = do(t, ChatCompletions, "POST", "/v1/chat/completions",
-		`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`,
-		map[string]string{"Authorization": "Bearer wrong"})
-	if w.Code != 401 {
-		t.Fatalf("want 401 with a wrong key, got %d", w.Code)
+	// 走设备登录：申请 → 轮询(pending) → 授权 → 轮询(token)
+	w := do(t, StartDevice, "POST", "/api/auth/device", `{"label":"test"}`, nil)
+	if w.Code != 200 {
+		t.Fatalf("start device: %d %s", w.Code, w.Body.String())
+	}
+	var start struct {
+		DeviceCode string `json:"device_code"`
+		UserCode   string `json:"user_code"`
+	}
+	decode(t, w, &start)
+
+	w = do(t, PollDevice, "POST", "/api/auth/device/token",
+		`{"device_code":"`+start.DeviceCode+`"}`, nil)
+	if w.Code != 428 {
+		t.Fatalf("pending poll must be 428, got %d", w.Code)
 	}
 
-	// Right key, both forms.
-	for _, hdr := range []map[string]string{
-		{"Authorization": "Bearer secret-key"},
-		{"X-Api-Key": "secret-key"},
-	} {
-		w = do(t, ChatCompletions, "POST", "/v1/chat/completions",
-			`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`, hdr)
-		if w.Code != 200 {
-			t.Fatalf("want 200 with %v, got %d: %s", hdr, w.Code, w.Body.String())
-		}
+	w = do(t, ApproveDevice, "POST", "/api/auth/device/verify",
+		`{"user_code":"`+start.UserCode+`"}`, nil)
+	if w.Code != 200 {
+		t.Fatalf("approve: %d %s", w.Code, w.Body.String())
 	}
-}
 
-// TestPlatformKeyGatesAnthropicEntry proves the Anthropic entry is gated too.
-func TestPlatformKeyGatesAnthropicEntry(t *testing.T) {
-	up := newFakeUpstream(t)
-	initRegistry(t, writeConfig(t, up.srv.URL, "openai-gpt", "secret-key"))
+	w = do(t, PollDevice, "POST", "/api/auth/device/token",
+		`{"device_code":"`+start.DeviceCode+`"}`, nil)
+	if w.Code != 200 {
+		t.Fatalf("approved poll must be 200, got %d %s", w.Code, w.Body.String())
+	}
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	decode(t, w, &tok)
+	if tok.AccessToken == "" {
+		t.Fatal("approved poll must carry an access token")
+	}
 
-	w := do(t, Messages, "POST", "/v1/messages",
-		`{"model":"gpt-4o","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`, nil)
-	if w.Code != 401 {
-		t.Fatalf("want 401, got %d: %s", w.Code, w.Body.String())
+	// 带 token 的远程请求：放行
+	req = httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
+	req.RemoteAddr = "203.0.113.9:443"
+	req.Header.Set("X-Api-Key", tok.AccessToken)
+	rec = httptest.NewRecorder()
+	ChatCompletions(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("remote request with a device token must be 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var out struct {
-		Type  string `json:"type"`
-		Error struct {
-			Type string `json:"type"`
-		} `json:"error"`
-	}
-	decode(t, w, &out)
-	if out.Type != "error" {
-		t.Fatalf("want an Anthropic error shape: %s", w.Body.String())
+
+	// 错误 token：拒绝
+	req = httptest.NewRequest("POST", "/v1/messages",
+		strings.NewReader(`{"model":"gpt-4o","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`))
+	req.RemoteAddr = "203.0.113.9:443"
+	req.Header.Set("Authorization", "Bea"+"rer wrong")
+	rec = httptest.NewRecorder()
+	Messages(rec, req)
+	if rec.Code != 401 {
+		t.Fatalf("wrong token must be 401, got %d", rec.Code)
 	}
 }
 

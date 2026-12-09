@@ -491,7 +491,14 @@ func (m *tui) View() tea.View {
 }
 
 func RunTUI(gatewayURL string) error {
-	key, keyFrom := ResolveAPIKey()
+	key, keyFrom := ResolveToken()
+	// 没有 token 时自动走设备登录：用户不必知道密钥存在，浏览器点一下即可。
+	// 网关不可达时 login 失败，回退到 TUI 内原有的填地址/手输流程。
+	if key == "" {
+		if RunLogin([]string{"--gateway", gatewayURL}) == 0 {
+			key, keyFrom = ResolveToken()
+		}
+	}
 	gw := NewGateway(NormalizeGatewayURL(gatewayURL), key)
 	p := tea.NewProgram(newTUI(gw, key, keyFrom))
 	_, err := p.Run()

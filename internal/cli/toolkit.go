@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/eomecon/xylem-gateway/internal/skillfile"
 )
 
 // RunToolkit implements `xylem toolkit [list|sync|import]`.
@@ -38,11 +40,68 @@ func RunToolkit(args []string) int {
 			return 2
 		}
 		return toolkitShow(subargs[0])
+	case "convert", "migrate":
+		return toolkitConvert(subargs)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command: %s\n", subcmd)
-		fmt.Fprintln(os.Stderr, "Available: list, sync, import, show")
+		fmt.Fprintln(os.Stderr, "Available: list, sync, import, show, convert")
 		return 2
 	}
+}
+
+// toolkitConvert migrates a toolkit directory from catalog.json + <name>/SKILL.md
+// to one <name>.xskill per skill. It works on the local filesystem, not through
+// the gateway, because the target is the checkout the gateway reads from.
+//
+// Usage: xylem toolkit convert <dir> [--write] [--prune]
+func toolkitConvert(args []string) int {
+	var dir string
+	var write, prune bool
+	for _, a := range args {
+		switch a {
+		case "--write", "-w":
+			write = true
+		case "--prune", "-p":
+			prune = true
+		default:
+			if strings.HasPrefix(a, "-") {
+				fmt.Fprintf(os.Stderr, "Unknown flag: %s\n", a)
+				return 2
+			}
+			dir = a
+		}
+	}
+	if dir == "" {
+		fmt.Fprintln(os.Stderr, "Usage: xylem toolkit convert <dir> [--write] [--prune]")
+		fmt.Fprintln(os.Stderr, "  dry run by default; --write converts, --prune also removes the old shape")
+		return 2
+	}
+	if prune && !write {
+		fmt.Fprintln(os.Stderr, "--prune requires --write")
+		return 2
+	}
+
+	rep, err := skillfile.MigrateDir(dir, skillfile.MigrateOptions{Write: write, Prune: prune})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "convert failed: %v\n", err)
+		return 1
+	}
+	for _, name := range rep.Converted {
+		fmt.Printf("  %-24s -> %s%s\n", name, name, skillfile.Ext)
+	}
+	for _, name := range rep.Unchanged {
+		fmt.Printf("  %-24s unchanged\n", name)
+	}
+	for _, p := range rep.Pruned {
+		fmt.Printf("  pruned %s\n", p)
+	}
+	fmt.Printf("%d converted, %d unchanged, %d B -> %d B (%+.0f%%)\n",
+		len(rep.Converted), len(rep.Unchanged), rep.BytesBefore, rep.BytesAfter,
+		100*(float64(rep.BytesAfter)-float64(rep.BytesBefore))/float64(max(rep.BytesBefore, 1)))
+	if !write {
+		fmt.Println("dry run — re-run with --write to apply")
+	}
+	return 0
 }
 
 func toolkitList() int {

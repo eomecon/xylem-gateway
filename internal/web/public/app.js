@@ -227,10 +227,33 @@ const EN = {
   "失败": "failed",
   "拒绝": "rejected",
 
+  // toolkit
+  "工具包": "Toolkit",
+  "管理 AI Agent 可用的技能包": "Skill packs available to AI agents",
+  "工具包管理": "Toolkit management",
+  "管理 AI Agent 可用的技能包。支持离线导入，无需联网。": "Manage the skill packs AI agents can use. Supports offline import — no network required.",
+  "已加载技能": "Loaded skills",
+  "从 GitHub 同步": "Sync from GitHub",
+  "离线导入": "Offline import",
+  "从本地文件导入工具包。支持两种格式：": "Import a toolkit from a local file. Two formats are supported:",
+  "选择文件": "Choose file",
+  "工具包目录": "Toolkit directory",
+  "当前工具包源目录：": "Current toolkit source directory:",
+  "未配置": "not configured",
+  "暂无技能，请导入工具包": "No skills yet — import a toolkit",
+  "加载失败: ": "load failed: ",
+  "导入中...": "importing…",
+  "✓ 导入成功: ": "✓ imported: ",
+  "✗ 导入失败: ": "✗ import failed: ",
+  "正在从 GitHub 同步...": "syncing from GitHub…",
+  "✗ 同步失败: ": "✗ sync failed: ",
+
   // HTML paragraphs (data-i18n-html)
   "sched.note": "Order is priority: providers are tried top to bottom and a failure falls through to the next one. Models are scored per intent (quality band + cost/latency weights); the list order only breaks ties. Drag a card or use ↑ ↓ to reorder.",
   "claude.note": "The installer writes the <span class=\"mono\">~/.claude/settings.json</span> env block (ANTHROPIC_BASE_URL points at the gateway; the API key is forwarded upstream). Or set the variables manually:",
-  "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand."
+  "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand.",
+  "toolkit.formats": "<li><strong>catalog.json</strong> — a skill catalog (skill list plus metadata)</li><li><strong>SKILL.md</strong> — a single skill file (the directory layout is created for you)</li>",
+  "toolkit.path_note": "Set a custom path with the <span class=\"mono\">XYLEM_TOOLKIT_DIR</span> environment variable."
 };
 
 // Default to Chinese; only an explicit toggle or config.language changes it.
@@ -1178,10 +1201,10 @@ async function loadToolkit() {
     const toolkitPath = document.getElementById('toolkitPath');
     
     skillCount.textContent = data.skills.length;
-    toolkitPath.textContent = data.path || '未配置';
+    toolkitPath.textContent = data.path || tr('未配置');
     
     if (data.skills.length === 0) {
-      skillList.innerHTML = '<div class="empty-state">暂无技能，请导入工具包</div>';
+      skillList.innerHTML = '<div class="empty-state">' + escapeHtml(tr('暂无技能，请导入工具包')) + '</div>';
       return;
     }
     
@@ -1204,7 +1227,7 @@ async function loadToolkit() {
     `).join('');
   } catch (err) {
     document.getElementById('skillList').innerHTML = 
-      `<div class="empty-state">加载失败: ${escapeHtml(err.message)}</div>`;
+      `<div class="empty-state">${escapeHtml(tr('加载失败: ') + err.message)}</div>`;
   }
 }
 
@@ -1224,7 +1247,7 @@ function initToolkitView() {
     const file = e.target.files[0];
     if (!file) return;
     
-    importStatus.textContent = '导入中...';
+    importStatus.textContent = tr('导入中...');
     importStatus.style.color = 'var(--text-2)';
     
     try {
@@ -1242,13 +1265,13 @@ function initToolkitView() {
       }
       
       const result = await res.json();
-      importStatus.textContent = `✓ 导入成功: ${result.message}`;
+      importStatus.textContent = tr('✓ 导入成功: ') + result.message;
       importStatus.style.color = 'var(--green)';
       
       // 刷新技能列表
       loadToolkit();
     } catch (err) {
-      importStatus.textContent = `✗ 导入失败: ${err.message}`;
+      importStatus.textContent = tr('✗ 导入失败: ') + err.message;
       importStatus.style.color = 'var(--danger)';
     }
     
@@ -1270,7 +1293,7 @@ if (document.getElementById('viewToolkit')) {
 // 从 GitHub 同步工具包
 async function syncToolkitFromGitHub() {
   const statusEl = document.getElementById('importStatus');
-  statusEl.textContent = '正在从 GitHub 同步...';
+  statusEl.textContent = tr('正在从 GitHub 同步...');
   statusEl.style.color = 'var(--text-2)';
   
   try {
@@ -1285,7 +1308,7 @@ async function syncToolkitFromGitHub() {
     // 刷新技能列表
     setTimeout(() => loadToolkit(), 1000);
   } catch (err) {
-    statusEl.textContent = '✗ 同步失败: ' + err.message;
+    statusEl.textContent = tr('✗ 同步失败: ') + err.message;
     statusEl.style.color = 'var(--danger)';
   }
 }

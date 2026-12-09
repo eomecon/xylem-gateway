@@ -128,18 +128,21 @@ install-deps:
 	@go version
 
 ## docker: build and start gateway + surrealdb (one-command startup)
+# 透传宿主 uid/gid：容器先把 ~/.xylem 属主归位，再降权到同一 uid 运行
+export HOST_UID ?= $(shell id -u)
+export HOST_GID ?= $(shell id -g)
+
 docker:
 	@if [ ! -f .env ]; then \
 		echo "Creating .env from .env.example..."; \
 		cp .env.example .env; \
 		echo "Please edit .env to set SURREAL_USER and SURREAL_PASS"; \
 	fi
-	@if [ ! -d config ]; then \
-		echo "Creating config/ directory with sample config.json..."; \
-		mkdir -p config; \
-		echo '{"storage":{"surrealdb":{"enable":true,"endpoint":"ws://surrealdb:20202","namespace":"xylem","database":"gateway"}}}' > config/config.json; \
+	@mkdir -p $(HOME)/.xylem
+	@if [ ! -f $(HOME)/.xylem/config.json ]; then \
+		echo "Creating $(HOME)/.xylem/config.json with sample config..."; \
+		echo '{"storage":{"surrealdb":{"enable":true,"endpoint":"ws://surrealdb:20202","namespace":"xylem","database":"gateway"}}}' > $(HOME)/.xylem/config.json; \
 	fi
-	@mkdir -p toolkit
 	docker compose up --build -d
 	@echo ""
 	@echo "Gateway started at http://localhost:10178"

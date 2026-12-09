@@ -23,6 +23,15 @@ func serveApp(addr string) error {
 	return http.ListenAndServe(addr, mux)
 }
 
+// authTokenStore is the durable side of device tokens (implemented by the
+// surrealdb sink). Kept as a local interface so the gateway still starts when
+// the database is absent.
+type authTokenStore interface {
+	LoadAuthTokens(ctx context.Context) ([]core.AuthToken, error)
+	SaveAuthToken(ctx context.Context, tok core.AuthToken) error
+	DeleteAuthToken(ctx context.Context, id string) error
+}
+
 // attachRemoteConfig wires the database-backed config store, if one is
 // configured and reachable.
 //
@@ -61,6 +70,24 @@ func attachRemoteConfig() error {
 	if !ok {
 		warnf("surrealdb sink does not implement config storage, keeping the local file")
 		return nil
+	}
+
+	// Device tokens live in the same database: a restart must not log every
+	// device out, and the console needs a durable list to revoke from.
+	if ts, ok := sink.(authTokenStore); ok {
+		if err := core.DefaultAuth().AttachPersistence(
+			func() ([]core.AuthToken, error) { return ts.LoadAuthTokens(ctx) },
+			func(t core.AuthToken) error { return ts.SaveAuthToken(ctx, t) },
+			func(id string) error { return ts.DeleteAuthToken(ctx, id) },
+		); err != nil {
+			warnf("device tokens will not survive a restart: %v", err)
+		}
+	}
+
+	// The toolkit is content, not config: keep it in the database so a redeploy
+	// or a wiped checkout does not lose the skills, and serve bodies on demand.
+	if ks, ok := sink.(core.ToolkitStore); ok {
+		core.AttachToolkitStore(ks)
 	}
 
 	adopted, err := reg.AttachRemoteConfig(ctx, cs)

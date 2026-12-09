@@ -48,12 +48,20 @@ type table struct {
 	Models  []Spec `json:"models"`
 }
 
-// LocalPath is the synced copy.
+// LocalPath is the synced copy. It mirrors core.ConfigDir's resolution so the
+// model table and the config land in the same place; modelspec cannot import
+// core (core imports it), hence the duplicated few lines.
 func LocalPath() string {
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if d := strings.TrimSpace(os.Getenv("XYLEM_CONFIG_DIR")); d != "" {
+		return filepath.Join(d, "models.json")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" {
 		return filepath.Join(home, ".xylem", "models.json")
 	}
-	return "models.json"
+	if d := strings.TrimSpace(os.Getenv("XYLEM_HOME")); d != "" {
+		return filepath.Join(d, "models.json")
+	}
+	return ".xylem/models.json"
 }
 
 var (

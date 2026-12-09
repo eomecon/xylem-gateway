@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -32,9 +33,20 @@ func connect(ctx context.Context, cfg Config, creds credentials) (*surrealSink, 
 			return nil, err
 		}
 	}
+	// SurrealDB refuses to switch into a namespace/database that does not exist
+	// yet, which makes a first boot look like a dead endpoint and silently
+	// degrades to file-only mode. Create them up front (idempotent); a non-root
+	// user cannot DEFINE, so a failure here is not fatal — Use reports the real
+	// error right below.
+	ensureNamespace(ctx, db, cfg.Namespace, cfg.Database)
 	if err := db.Use(ctx, cfg.Namespace, cfg.Database); err != nil {
 		return nil, err
 	}
+	// SurrealDB 4.x is strict about undefined tables: a plain SELECT on a table
+	// that was never defined fails with "The table 'x' does not exist", which
+	// would make the first boot look like a broken database. Define them
+	// schemaless — the gateway owns the record shape, not the server.
+	ensureTables(ctx, db)
 	if err := db.Health(ctx); err != nil {
 		return nil, err
 	}
@@ -43,6 +55,39 @@ func connect(ctx context.Context, cfg Config, creds credentials) (*surrealSink, 
 
 func (s *surrealSink) Ping(ctx context.Context) error {
 	return s.db.Health(ctx)
+}
+
+// ensureNamespace creates the namespace and database when they are missing.
+// SurrealDB has no "create on use": switching into an undefined namespace fails
+// with "The namespace 'x' does not exist", which on a first boot looks exactly
+// like an unreachable endpoint. Idempotent, best effort.
+func ensureNamespace(ctx context.Context, db *surrealdb.DB, ns, database string) {
+	if !validIdent(ns) || !validIdent(database) {
+		return
+	}
+	stmt := fmt.Sprintf("DEFINE NAMESPACE IF NOT EXISTS `%s`; DEFINE DATABASE IF NOT EXISTS `%s`;", ns, database)
+	_, _ = surrealdb.Query[any](ctx, db, stmt, nil)
+}
+
+// ensureTables defines the gateway's few tables as schemaless. Best effort: a
+// non-root user cannot DEFINE, and the queries below still work if the tables
+// already exist.
+func ensureTables(ctx context.Context, db *surrealdb.DB) {
+	stmt := "DEFINE TABLE IF NOT EXISTS config SCHEMALESS; DEFINE TABLE IF NOT EXISTS auth_token SCHEMALESS; DEFINE TABLE IF NOT EXISTS toolkit_skill SCHEMALESS;"
+	_, _ = surrealdb.Query[any](ctx, db, stmt, nil)
+}
+
+// validIdent keeps the DEFINE statement's identifiers away from quoting tricks.
+func validIdent(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')) {
+			return false
+		}
+	}
+	return true
 }
 
 // UpsertBatch writes each record with a content-derived id (see recordID), so

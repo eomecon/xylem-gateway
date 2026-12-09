@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -270,12 +271,27 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 	return reg, nil
 }
 
-// ConfigDir returns the config directory (default ~/.xylem, holds platform/provider keys, mode 0700).
+// ConfigDir returns the directory holding runtime state (config.json,
+// stats.jsonl, cooldown.json, credentials). Mode 0700.
+//
+// Resolution order matters for containers: su-exec / setuid drops into a uid
+// that has no passwd entry, which makes HOME "/" and would send config writes
+// to the filesystem root (that is how a copy once landed in the repo's cwd).
+// An explicit XYLEM_CONFIG_DIR wins, so the compose stack pins the mount path
+// and never depends on HOME semantics.
 func ConfigDir() string {
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if d := strings.TrimSpace(os.Getenv("XYLEM_CONFIG_DIR")); d != "" {
+		return d
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" {
 		return filepath.Join(home, ".xylem")
 	}
-	return "."
+	// XYLEM_HOME is the same directory the compose volume mounts, so honouring
+	// it keeps the host and the container pointed at one place.
+	if d := strings.TrimSpace(os.Getenv("XYLEM_HOME")); d != "" {
+		return d
+	}
+	return ".xylem"
 }
 
 // DefaultRegistryPath precedence: AI_GATEWAY_CONFIG > ~/.xylem/config.json.

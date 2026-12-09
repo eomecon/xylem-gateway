@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,22 +13,32 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/skillfile"
 )
 
-// toolkitDir is the on-disk root of the toolkit repository. It is resolved once at
-// startup so a missing directory is a single clear error rather than a per-request one.
-//
-// Order: $XYLEM_TOOLKIT_DIR, then ~/.xylem/toolkit-src, then ./toolkit (repo checkout).
+// toolkitDir resolves where the toolkit is read from. Order: $XYLEM_TOOLKIT_DIR,
+// the writable copy under the config dir, the repo checkout, then the image's
+// bundled template (/opt/xylem-toolkit) so a fresh container has skills without
+// cloning anything. When none exist yet it returns the writable landing spot, so
+// import and sync always have somewhere to write.
 func toolkitDir() string {
 	if d := strings.TrimSpace(os.Getenv("XYLEM_TOOLKIT_DIR")); d != "" {
 		return d
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		if d := filepath.Join(home, ".xylem", "toolkit-src"); dirExists(d) {
-			return d
-		}
+	writable := filepath.Join(core.ConfigDir(), "toolkit-src")
+	if dirExists(writable) {
+		return writable
 	}
-	return "toolkit"
+	if dirExists("toolkit") {
+		return "toolkit"
+	}
+	if dirExists("/opt/xylem-toolkit") {
+		return "/opt/xylem-toolkit"
+	}
+	return writable
 }
 
 func dirExists(p string) bool {
@@ -38,6 +49,9 @@ func dirExists(p string) bool {
 type toolkitCatalog struct {
 	Version string              `json:"version"`
 	Skills  []toolkitCatalogRow `json:"skills"`
+	// Path is the directory the catalog was read from. The console shows it so an
+	// operator can tell "no skills" from "looking in the wrong place".
+	Path string `json:"path,omitempty"`
 }
 
 type toolkitCatalogRow struct {
@@ -60,29 +74,180 @@ var (
 	catalogETag  string
 )
 
-// loadCatalog reads and caches catalog.json. The ETag is the sha256 of the raw bytes,
-// so any change to the file (including a skill's hash bump) invalidates the cache.
+// loadCatalog returns the skill index.
+//
+// The database is authoritative once it holds rows: files are the import source
+// and a mirror, not the serving layer. A first boot (or a fresh database) seeds
+// itself from the checkout so an existing install keeps its skills, and a
+// database outage falls back to reading files exactly as before.
 func loadCatalog() (*toolkitCatalog, string, error) {
+	if ts := core.ToolkitPersistence(); ts != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if skills, err := ts.LoadToolkitSkills(ctx, false); err == nil {
+			if len(skills) > 0 {
+				cat := catalogFromSkills(skills, "surrealdb")
+				return cat, etagForCatalog(cat), nil
+			}
+			if cat, err := seedCatalog(ctx, ts); err == nil && cat != nil {
+				return cat, etagForCatalog(cat), nil
+			}
+		}
+	}
+	return loadCatalogFromFiles()
+}
+
+// loadCatalogFromFiles is the pre-database path, kept for deployments without a
+// database and as the fallback when the database call fails.
+func loadCatalogFromFiles() (*toolkitCatalog, string, error) {
 	root := toolkitDir()
-	raw, err := os.ReadFile(filepath.Join(root, "catalog.json"))
+	cat, _, err := readToolkitDir(root)
 	if err != nil {
 		return nil, "", err
 	}
-	sum := sha256.Sum256(raw)
-	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
 
+	etag := etagForCatalog(cat)
 	catalogMu.Lock()
 	defer catalogMu.Unlock()
 	if catalogCache != nil && catalogETag == etag {
 		return catalogCache, etag, nil
 	}
+	catalogCache = cat
+	catalogETag = etag
+	return cat, etag, nil
+}
+
+// readToolkitDir loads a toolkit directory in either layout: one *.xskill per
+// skill (current), or catalog.json plus <name>/SKILL.md (an older checkout, or a
+// repository that has not migrated yet). It returns the catalog and the rows
+// together so seeding does not have to re-read the directory.
+func readToolkitDir(root string) (*toolkitCatalog, []core.ToolkitSkill, error) {
+	if skills, err := skillfile.LoadDir(root); err == nil && len(skills) > 0 {
+		cat := &toolkitCatalog{Version: "xylem-skill/1", Path: root}
+		rows := make([]core.ToolkitSkill, 0, len(skills))
+		for _, s := range skills {
+			body, err := s.Select() // whole skill, as clean markdown
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", s.Meta.Name, err)
+			}
+			path := s.Meta.Name + skillfile.Ext
+			// The hash covers what an agent is served (the body), not the
+			// container: that is the only value both the database path and the
+			// file path can reproduce, so catalog, ETag and verification all
+			// agree no matter which one answered.
+			sum := sha256.Sum256([]byte(body))
+			sha := hex.EncodeToString(sum[:])
+			cat.Skills = append(cat.Skills, toolkitCatalogRow{
+				Name:        s.Meta.Name,
+				Path:        path,
+				Description: s.Meta.Summary,
+				Triggers:    s.Meta.Triggers,
+				Tier:        s.Meta.Tier,
+				Domain:      s.Meta.Domain,
+				Actions:     s.Meta.Actions,
+				Scope:       s.Meta.Scope,
+				Tags:        s.Meta.Tags,
+				SHA256:      sha,
+				Status:      s.Meta.Status,
+			})
+			rows = append(rows, core.ToolkitSkill{
+				Name:        s.Meta.Name,
+				Path:        path,
+				Description: s.Meta.Summary,
+				Triggers:    s.Meta.Triggers,
+				Tier:        s.Meta.Tier,
+				Domain:      s.Meta.Domain,
+				Actions:     s.Meta.Actions,
+				Scope:       s.Meta.Scope,
+				Tags:        s.Meta.Tags,
+				SHA256:      sha,
+				Status:      s.Meta.Status,
+				Body:        body,
+			})
+		}
+		return cat, rows, nil
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, "catalog.json"))
+	if err != nil {
+		return nil, nil, err
+	}
 	var cat toolkitCatalog
 	if err := json.Unmarshal(raw, &cat); err != nil {
-		return nil, "", fmt.Errorf("catalog.json is not valid JSON: %w", err)
+		return nil, nil, fmt.Errorf("catalog.json is not valid JSON: %w", err)
 	}
-	catalogCache = &cat
-	catalogETag = etag
-	return &cat, etag, nil
+	cat.Path = root
+	rows := make([]core.ToolkitSkill, 0, len(cat.Skills))
+	for _, s := range cat.Skills {
+		body, err := os.ReadFile(filepath.Join(root, s.Path))
+		if err != nil {
+			// A catalog entry without its file must not abort the whole load.
+			continue
+		}
+		rows = append(rows, core.ToolkitSkill{
+			Name:        s.Name,
+			Path:        s.Path,
+			Description: s.Description,
+			Triggers:    s.Triggers,
+			Tier:        s.Tier,
+			Domain:      s.Domain,
+			Actions:     s.Actions,
+			Scope:       s.Scope,
+			Tags:        s.Tags,
+			SHA256:      s.SHA256,
+			Status:      s.Status,
+			Body:        string(body),
+		})
+	}
+	return &cat, rows, nil
+}
+
+// catalogFromSkills projects database rows onto the API shape. Bodies are never
+// carried in the catalog — that is what keeps listing cheap.
+func catalogFromSkills(skills []core.ToolkitSkill, source string) *toolkitCatalog {
+	cat := &toolkitCatalog{Version: "db", Path: source, Skills: make([]toolkitCatalogRow, 0, len(skills))}
+	for _, s := range skills {
+		cat.Skills = append(cat.Skills, toolkitCatalogRow{
+			Name:        s.Name,
+			Path:        s.Path,
+			Description: s.Description,
+			Triggers:    s.Triggers,
+			Tier:        s.Tier,
+			Domain:      s.Domain,
+			Actions:     s.Actions,
+			Scope:       s.Scope,
+			Tags:        s.Tags,
+			SHA256:      s.SHA256,
+			Status:      s.Status,
+		})
+	}
+	return cat
+}
+
+// etagForCatalog derives a stable ETag from the rows themselves (name + hash),
+// so any content change invalidates a client's cached catalog.
+func etagForCatalog(cat *toolkitCatalog) string {
+	h := sha256.New()
+	for _, s := range cat.Skills {
+		fmt.Fprintf(h, "%s\x00%s\x00", s.Name, s.SHA256)
+	}
+	return `"` + hex.EncodeToString(h.Sum(nil)[:16]) + `"`
+}
+
+// seedCatalog imports the checkout into the database once. It returns nil when
+// there is no local toolkit, which leaves the caller on the file path.
+func seedCatalog(ctx context.Context, ts core.ToolkitStore) (*toolkitCatalog, error) {
+	cat, rows, err := readToolkitDir(toolkitDir())
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return cat, nil
+	}
+	if err := ts.SaveToolkitSkills(ctx, rows); err != nil {
+		return nil, err
+	}
+	return cat, nil
 }
 
 // ToolkitCatalog GET /api/toolkit
@@ -92,6 +257,16 @@ func loadCatalog() (*toolkitCatalog, string, error) {
 func ToolkitCatalog(w http.ResponseWriter, r *http.Request) {
 	cat, etag, err := loadCatalog()
 	if err != nil {
+		// "No catalog anywhere" is an empty toolkit, not a server error: the
+		// console should offer an import and an agent should get an empty list.
+		if os.IsNotExist(err) {
+			writeJSON(w, 200, map[string]any{
+				"version": "",
+				"skills":  []toolkitCatalogRow{},
+				"path":    toolkitDir(),
+			})
+			return
+		}
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
@@ -106,10 +281,22 @@ func ToolkitCatalog(w http.ResponseWriter, r *http.Request) {
 
 // ToolkitSkill GET /api/toolkit/{name}
 //
-// Serves one skill's SKILL.md as text/markdown. The handler verifies the file's sha256
-// against the catalog entry so a half-written or tampered file never reaches an agent.
+// Serves one skill's SKILL.md as text/markdown. This is the on-demand read: the
+// catalog carries metadata only, so the body is fetched (from the database when
+// available) exactly when an agent asks for that one skill. The handler verifies
+// the content's sha256 against the catalog entry so a half-written or tampered
+// document never reaches an agent.
 func ToolkitSkill(w http.ResponseWriter, r *http.Request, name string) {
-	cat, _, err := loadCatalog()
+	if ts := core.ToolkitPersistence(); ts != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if skill, ok, err := ts.LoadToolkitSkill(ctx, name); err == nil && ok {
+			serveSkillBody(w, r, name, skill.Status, skill.SHA256, []byte(skill.Body))
+			return
+		}
+	}
+
+	cat, _, err := loadCatalogFromFiles()
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
@@ -125,30 +312,69 @@ func ToolkitSkill(w http.ResponseWriter, r *http.Request, name string) {
 		writeJSON(w, 404, map[string]string{"error": "unknown skill: " + name})
 		return
 	}
-	if row.Status == "deprecated" {
-		w.Header().Set("Warning", `299 - "skill is deprecated and no longer routed"`)
-	}
-
 	raw, err := os.ReadFile(filepath.Join(toolkitDir(), row.Path))
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	sum := sha256.Sum256(raw)
-	if got := hex.EncodeToString(sum[:]); row.SHA256 != "" && got != row.SHA256 {
+	// A .xskill file is a container; what an agent needs is the markdown inside
+	// it, with the section fences rendered back as headings. The catalog hash
+	// still covers the file itself, so verification stays meaningful.
+	content := raw
+	if strings.HasSuffix(row.Path, skillfile.Ext) {
+		parsed, err := skillfile.Parse(raw)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		body, err := parsed.Select()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		content = []byte(body)
+	}
+	serveSkillBody(w, r, name, row.Status, row.SHA256, content)
+}
+
+// serveSkillBody is the one place a skill leaves the gateway: deprecation
+// warning, hash verification, ETag and content type all live here so the
+// database path and the file path cannot drift apart.
+//
+// The hash always covers content — the markdown an agent receives — never the
+// container it was read from. That is the only value both paths can reproduce.
+func serveSkillBody(w http.ResponseWriter, r *http.Request, name, status, wantSHA string, content []byte) {
+	if status == "deprecated" {
+		w.Header().Set("Warning", `299 - "skill is deprecated and no longer routed"`)
+	}
+	sum := sha256.Sum256(content)
+	got := hex.EncodeToString(sum[:])
+	if wantSHA != "" && got != wantSHA {
 		writeJSON(w, 500, map[string]string{
-			"error": "skill content does not match catalog hash",
+			"error": "served skill content does not match its recorded hash",
 			"skill": name,
-			"want":  row.SHA256,
+			"want":  wantSHA,
 			"got":   got,
-			"fix":   "run scripts/update-catalog-hashes.py in the toolkit repo",
+			"fix":   "re-import the toolkit (POST /api/toolkit/sync) so the hash and the body are written together",
 		})
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Header().Set("ETag", `"`+row.SHA256[:16]+`"`)
+	etag := ""
+	if len(wantSHA) >= 16 {
+		etag = `"` + wantSHA[:16] + `"`
+		w.Header().Set("ETag", etag)
+	}
+	// The body can be several kilobytes and an agent reloads the same skill on
+	// every task; answering 304 costs nothing and the ETag is already exact.
+	if etag != "" && r != nil {
+		if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	w.WriteHeader(200)
-	_, _ = w.Write(raw)
+	_, _ = w.Write(content)
 }
 
 // ToolkitRoute POST /api/route
@@ -262,158 +488,85 @@ func ToolkitImport(w http.ResponseWriter, r *http.Request) {
 
 	var message string
 
-	if filename == "catalog.json" {
-		// 导入 catalog.json
+	switch {
+	case filename == "catalog.json":
+		// Legacy import: kept so an old toolkit repository can still be dropped
+		// in, but nothing writes this file any more.
 		destPath := filepath.Join(toolkitDir, "catalog.json")
-		if err := os.WriteFile(destPath, content, 0644); err != nil {
+		if err := os.WriteFile(destPath, content, 0o644); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to write catalog: " + err.Error()})
 			return
 		}
 		message = "catalog.json imported"
 
-	} else if strings.HasSuffix(filename, ".md") {
-		// 导入 SKILL.md
-		// 从 frontmatter 提取 name
-		name := extractSkillName(content)
-		if name == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Cannot extract skill name from frontmatter"})
+	case strings.HasSuffix(filename, skillfile.Ext):
+		parsed, err := skillfile.Parse(content)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-
-		// 创建技能目录
-		skillDir := filepath.Join(toolkitDir, name)
-		if err := os.MkdirAll(skillDir, 0755); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create skill dir: " + err.Error()})
+		if err := skillfile.Validate(parsed); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-
-		// 写入 SKILL.md
-		destPath := filepath.Join(skillDir, "SKILL.md")
-		if err := os.WriteFile(destPath, content, 0644); err != nil {
+		raw, err := skillfile.Render(parsed)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		destPath := filepath.Join(toolkitDir, parsed.Meta.Name+skillfile.Ext)
+		if err := os.WriteFile(destPath, raw, 0o644); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to write skill: " + err.Error()})
 			return
 		}
+		message = fmt.Sprintf("Skill '%s' imported", parsed.Meta.Name)
 
-		// 更新 catalog.json
-		if err := updateCatalog(name, filepath.Join(name, "SKILL.md")); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to update catalog: " + err.Error()})
+	case strings.HasSuffix(filename, ".md"):
+		// SKILL.md is still accepted because that is what every skill in the
+		// wild is written as. Convert on the way in so the directory stays one
+		// format and nothing has to remember which shape a skill arrived in.
+		converted, err := skillfile.ConvertLegacy(content, skillfile.Meta{Tier: "work"})
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		if strings.TrimSpace(converted.Meta.Name) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Cannot extract skill name from frontmatter"})
+			return
+		}
+		if err := skillfile.Validate(converted); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		raw, err := skillfile.Render(converted)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		destPath := filepath.Join(toolkitDir, converted.Meta.Name+skillfile.Ext)
+		if err := os.WriteFile(destPath, raw, 0o644); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to write skill: " + err.Error()})
+			return
+		}
+		message = fmt.Sprintf("Skill '%s' imported (converted from SKILL.md)", converted.Meta.Name)
 
-		message = fmt.Sprintf("Skill '%s' imported", name)
-
-	} else {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Unsupported file type. Expected catalog.json or *.md"})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "Unsupported file type. Expected *.xskill, *.md, or catalog.json",
+		})
 		return
 	}
+
+	// Files are the import source; the database is what gets served. Re-import so
+	// the new skill shows up without a restart. Best effort: an import must
+	// succeed even when the database is down, because the files stay a working
+	// (if slower) serving source.
+	_, _ = importToolkitDir()
 
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":  "ok",
 		"message": message,
 	})
-}
-
-// 从 SKILL.md 的 frontmatter 提取 name
-func extractSkillName(content []byte) string {
-	lines := strings.Split(string(content), "\n")
-	inFrontmatter := false
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "---" {
-			if inFrontmatter {
-				break
-			}
-			inFrontmatter = true
-			continue
-		}
-		if inFrontmatter && strings.HasPrefix(line, "name:") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "name:"))
-		}
-	}
-	return ""
-}
-
-// 更新 catalog.json，添加新技能
-func updateCatalog(name, path string) error {
-	catalogPath := filepath.Join(toolkitDir(), "catalog.json")
-
-	// 读取现有 catalog
-	var catalog struct {
-		Version string `json:"version"`
-		Skills  []struct {
-			Name        string   `json:"name"`
-			Path        string   `json:"path"`
-			Description string   `json:"description"`
-			Triggers    []string `json:"triggers"`
-			Tier        string   `json:"tier"`
-			Domain      string   `json:"domain"`
-			Actions     []string `json:"actions"`
-			Scope       string   `json:"scope"`
-			SHA256      string   `json:"sha256"`
-		} `json:"skills"`
-	}
-
-	data, err := os.ReadFile(catalogPath)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			return err
-		}
-		// catalog 不存在，创建新的
-		catalog.Version = "1.0.0"
-	} else {
-		if err := json.Unmarshal(data, &catalog); err != nil {
-			return err
-		}
-	}
-
-	// 计算 SHA256
-	skillPath := filepath.Join(toolkitDir(), path)
-	content, err := os.ReadFile(skillPath)
-	if err != nil {
-		return err
-	}
-	hash := fmt.Sprintf("%x", sha256.Sum256(content))
-
-	// 检查是否已存在
-	for i, skill := range catalog.Skills {
-		if skill.Name == name {
-			// 更新现有技能
-			catalog.Skills[i].Path = path
-			catalog.Skills[i].SHA256 = hash
-			goto write
-		}
-	}
-
-	// 添加新技能
-	catalog.Skills = append(catalog.Skills, struct {
-		Name        string   `json:"name"`
-		Path        string   `json:"path"`
-		Description string   `json:"description"`
-		Triggers    []string `json:"triggers"`
-		Tier        string   `json:"tier"`
-		Domain      string   `json:"domain"`
-		Actions     []string `json:"actions"`
-		Scope       string   `json:"scope"`
-		SHA256      string   `json:"sha256"`
-	}{
-		Name:        name,
-		Path:        path,
-		Description: "Imported skill",
-		Triggers:    []string{},
-		Tier:        "work",
-		Domain:      "general",
-		Actions:     []string{"analyze"},
-		Scope:       "task",
-		SHA256:      hash,
-	})
-
-write:
-	// 写回 catalog
-	data, err = json.MarshalIndent(catalog, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(catalogPath, data, 0644)
 }
 
 // POST /api/toolkit/sync
@@ -424,39 +577,83 @@ func ToolkitSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	toolkitDir := toolkitDir()
+	dir := toolkitDir()
 	repoURL := "https://github.com/eomecon/xylem-toolkit.git"
+	var warnings []string
 
-	// 检查是否已存在 git 仓库
-	gitDir := filepath.Join(toolkitDir, ".git")
-	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
-		// 目录不存在或不是 git 仓库，执行 clone
-		if err := os.MkdirAll(toolkitDir, 0755); err != nil {
+	// A failed git run is recorded, not fatal: a read-only mount is a normal
+	// deployment, where the checkout is refreshed outside the container and sync
+	// only has to import what is already there.
+	if _, err := os.Stat(filepath.Join(dir, ".git")); os.IsNotExist(err) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create dir: " + err.Error()})
 			return
 		}
-
-		cmd := exec.Command("git", "clone", repoURL, toolkitDir)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Clone failed: " + string(output)})
-			return
+		cmd := exec.Command("git", "clone", repoURL, dir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			warnings = append(warnings, "git clone: "+firstLine(string(out)))
 		}
-
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":  "ok",
-			"message": "Toolkit cloned from GitHub",
-		})
 	} else {
-		// 已存在，执行 pull
-		cmd := exec.Command("git", "-C", toolkitDir, "pull", "origin", "main")
-		if output, err := cmd.CombinedOutput(); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Pull failed: " + string(output)})
-			return
+		cmd := exec.Command("git", "-C", dir, "pull", "origin", "main")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			warnings = append(warnings, "git pull: "+firstLine(string(out)))
 		}
-
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":  "ok",
-			"message": "Toolkit updated from GitHub",
-		})
 	}
+
+	n, err := importToolkitDir()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "Import failed: " + err.Error(), "warnings": strings.Join(warnings, "; "),
+		})
+		return
+	}
+	if n == 0 {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error":    "No skills found in the toolkit directory",
+			"warnings": strings.Join(warnings, "; "),
+		})
+		return
+	}
+
+	resp := map[string]any{
+		"status":  "ok",
+		"message": fmt.Sprintf("Toolkit synced, %d skills imported", n),
+		"skills":  n,
+	}
+	if len(warnings) > 0 {
+		resp["warnings"] = warnings
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// importToolkitDir reads the directory and writes it to the database. It is the
+// one path from disk to database: first boot, sync, and import all use it, so
+// they cannot disagree about what the toolkit contains.
+func importToolkitDir() (int, error) {
+	ts := core.ToolkitPersistence()
+	if ts == nil {
+		return 0, nil
+	}
+	_, rows, err := readToolkitDir(toolkitDir())
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := ts.SaveToolkitSkills(ctx, rows); err != nil {
+		return 0, err
+	}
+	return len(rows), nil
+}
+
+// firstLine keeps a git error message to one readable line for a JSON response.
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
 }

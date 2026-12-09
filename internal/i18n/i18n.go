@@ -124,7 +124,7 @@ var zhMessages = map[string]string{
 	"setup.key_no_auth":    "未配置（网关未开启鉴权）",
 	"setup.flag_model":     "auto 或具体模型名",
 	"setup.flag_gateway":   "网关地址",
-	"setup.flag_key":       "平台 key",
+	"setup.flag_token":     "设备 token（--key 为兼容别名）",
 	"setup.flag_dry":       "只预览",
 	"setup.flag_yes":       "跳过确认",
 
@@ -311,7 +311,7 @@ var enMessages = map[string]string{
 	"setup.key_no_auth":    "not set (gateway auth disabled)",
 	"setup.flag_model":     "auto or a concrete model name",
 	"setup.flag_gateway":   "gateway URL",
-	"setup.flag_key":       "platform key",
+	"setup.flag_token":     "device token (--key is a deprecated alias)",
 	"setup.flag_dry":       "preview only",
 	"setup.flag_yes":       "skip confirmation",
 
