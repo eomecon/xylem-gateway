@@ -83,6 +83,7 @@ func (r *ModelRegistry) fileSave(cf configFile) error {
 		return err
 	}
 	r.refresh()
+	r.pushRemote(data)
 	return nil
 }
 
@@ -194,6 +195,7 @@ func SaveConfig(body []byte) error {
 		return err
 	}
 	reg.refresh()
+	reg.pushRemote(data)
 	return nil
 }
 

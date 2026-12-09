@@ -155,6 +155,7 @@ type ModelRegistry struct {
 	Clients     map[string]ProviderClient
 	Routing     RoutingConfig
 	Storage     StorageConfig // storage.surrealdb 段；凭据不在其中，只从环境变量读
+	remote      ConfigStore   // nil = file-only；DB 可用时 config 以它为准
 	configPath  string
 
 	// providerOrder is the priority order (and failover order) of providers, mirrored from the

@@ -139,6 +139,7 @@ docker:
 		mkdir -p config; \
 		echo '{"storage":{"surrealdb":{"enable":true,"endpoint":"ws://surrealdb:20202","namespace":"xylem","database":"gateway"}}}' > config/config.json; \
 	fi
+	@mkdir -p toolkit
 	docker compose up --build -d
 	@echo ""
 	@echo "Gateway started at http://localhost:10178"
