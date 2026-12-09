@@ -41,8 +41,8 @@ services:
         done
         exec xylem serve --addr :10178
     volumes:
-      # Mount config directory (create ./config/ with config.json)
-      - ./config:/home/xylem/.xylem:ro
+      # 配置目录必须可写：stats.jsonl 账本、配置备份 .bak 都落在这里
+      - ./config:/home/xylem/.xylem
     environment:
       # SurrealDB connection (internal network)
       XYLEM_SURREAL_ENDPOINT: ws://surrealdb:20202
