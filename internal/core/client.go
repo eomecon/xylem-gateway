@@ -48,6 +48,10 @@ func decodeUpstreamLimit(r io.Reader, v any, limit int64) error {
 type UpstreamError struct {
 	StatusCode int
 	Message    string
+	// Header carries the upstream response headers, so a 429's Retry-After survives
+	// the hop from the HTTP client to the cooldown bookkeeping. Clone it: the
+	// response body is closed before the error reaches the caller.
+	Header http.Header
 }
 
 func (e *UpstreamError) Error() string {
@@ -695,7 +699,7 @@ func upstreamError(resp *http.Response) error {
 	if msg == "" {
 		msg = http.StatusText(resp.StatusCode)
 	}
-	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg}
+	return &UpstreamError{StatusCode: resp.StatusCode, Message: msg, Header: resp.Header.Clone()}
 }
 
 // applyHeaders applies caller pass-through headers to the outbound request (whitelisted in ExtractAuthHeaders).

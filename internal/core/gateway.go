@@ -9,36 +9,70 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"sync"
 	"time"
 )
 
-var registry *ModelRegistry
+// registryMu guards the package-level registry pointer. Reads happen on every
+// request (CurrentRegistry) while InitRegistry swaps it during tests and setup,
+// so an unguarded pointer is a data race on the pointer itself — not just on
+// the registry's own locks.
+var (
+	registryMu sync.RWMutex
+	registry   *ModelRegistry
+)
 
 func InitRegistry(reg *ModelRegistry) {
+	registryMu.Lock()
 	registry = reg
+	registryMu.Unlock()
+}
+
+// loadRegistry returns the installed registry without triggering the lazy load.
+// Stats snapshots use it to stay cheap: a snapshot must not fault a config file
+// in from disk just to report that no model has been healthy yet.
+func loadRegistry() *ModelRegistry {
+	registryMu.RLock()
+	defer registryMu.RUnlock()
+	return registry
 }
 
 func CurrentRegistry() *ModelRegistry {
-	if registry == nil {
-		reg, err := LoadRegistry(DefaultRegistryPath())
-		if err != nil {
-			// A fresh install has no config file yet: serve an empty, writable
-			// catalog and let setup fill it. Only a broken config deserves a warning —
-			// and it must be preserved first, or the next save silently drops the
-			// providers we could not parse.
-			if !errors.Is(err, os.ErrNotExist) {
-				fmt.Fprintf(os.Stderr, "[xylem] config not readable, starting with an empty model catalog: %v\n", err)
-				if bak, berr := preserveUnreadable(DefaultRegistryPath()); berr != nil {
-					fmt.Fprintf(os.Stderr, "[xylem] cannot preserve unreadable config, writes would overwrite it: %v\n", berr)
-				} else if bak != "" {
-					fmt.Fprintf(os.Stderr, "[xylem] unreadable config copied to %s\n", bak)
-				}
+	registryMu.RLock()
+	if registry != nil {
+		defer registryMu.RUnlock()
+		return registry
+	}
+	registryMu.RUnlock()
+
+	// The lazy load runs outside the lock: it touches the filesystem, and holding
+	// the write lock across that would serialize every reader behind one disk read.
+	reg, err := LoadRegistry(DefaultRegistryPath())
+	if err != nil {
+		// A fresh install has no config file yet: serve an empty, writable
+		// catalog and let setup fill it. Only a broken config deserves a warning —
+		// and it must be preserved first, or the next save silently drops the
+		// providers we could not parse.
+		if !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "[xylem] config not readable, starting with an empty model catalog: %v\n", err)
+			if bak, berr := preserveUnreadable(DefaultRegistryPath()); berr != nil {
+				fmt.Fprintf(os.Stderr, "[xylem] cannot preserve unreadable config, writes would overwrite it: %v\n", berr)
+			} else if bak != "" {
+				fmt.Fprintf(os.Stderr, "[xylem] unreadable config copied to %s\n", bak)
 			}
-			reg = NewEmptyRegistry(DefaultRegistryPath())
 		}
+		reg = NewEmptyRegistry(DefaultRegistryPath())
+	}
+
+	registryMu.Lock()
+	// Another goroutine may have installed a registry while this one was loading;
+	// whoever installed first wins, so a racing lazy load never clobbers InitRegistry.
+	if registry == nil {
 		registry = reg
 	}
-	return registry
+	installed := registry
+	registryMu.Unlock()
+	return installed
 }
 
 func Health() map[string]string {

@@ -31,6 +31,19 @@ their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release
 - **CLI `xylem toolkit`**: `list` / `sync` / `import <file>` / `show <name>` via the gateway API
 
 ### Fixed
+- **`Retry-After` never took effect**: `extractRetryAfter` was a TODO-only stub returning 0,
+  so a 429 fell back to the cooldown ladder instead of the upstream's own recovery time. It could
+  not have worked anyway: `upstreamError()` built `UpstreamError` from status and body alone,
+  dropping `resp.Header`. `UpstreamError` now carries `Header`, and `extractRetryAfter` reads the
+  HTTP header first (both delta-seconds and HTTP-date wire forms), then falls back to the error
+  body's `retry_after` / `resets_in` / `reset_after` / `reset_at` fields. The value is clamped to
+  1 hour so a broken upstream answering `Retry-After: 86400` cannot park a model for a day
+- **Data race on the global `registry` pointer**: `InitRegistry` / `CurrentRegistry` read and wrote
+  the package-level pointer unlocked, and `stats.go` read it directly. A `sync.RWMutex` now guards
+  it; the lazy load runs outside the lock (it touches the filesystem, and holding the write lock
+  would serialize every reader behind one disk read) and installs first-come-first-served so a
+  racing lazy load cannot clobber `InitRegistry`. Stats snapshots use the new `loadRegistry()`,
+  which preserves the old "skip if not installed" semantics without faulting the config in
 - **Accidental embedded repo**: `xylem toolkit sync` clones xylem-toolkit into `./toolkit`,
   which was once committed as a gitlink; removed from the index and added to `.gitignore`
 

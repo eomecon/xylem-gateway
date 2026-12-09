@@ -28,6 +28,16 @@
 - **CLI `xylem toolkit`**：`list` / `sync` / `import <file>` / `show <name>`，经网关 API 操作
 
 ### 修复
+- **`Retry-After` 从未生效**：`extractRetryAfter` 是个只有 TODO 的空壳，恒返回 0，
+  429 只能走冷却阶梯而不能用上游给的恢复时间。同时 `upstreamError()` 构造 `UpstreamError` 时
+  只保留 status 与 body、丢掉了 `resp.Header`，即使实现该函数也拿不到数据。
+  现 `UpstreamError` 携带 `Header`，`extractRetryAfter` 先读 HTTP 头（delta-seconds 与
+  HTTP-date 两种 wire 形式），再回退错误体里的 `retry_after` / `resets_in` / `reset_after` /
+  `reset_at` 字段；取值上限钳到 1 小时，避免故障上游的 `Retry-After: 86400` 把模型停一整天
+- **全局 `registry` 指针存在数据竞争**：`InitRegistry` / `CurrentRegistry` 无锁读写包级指针，
+  `stats.go` 另有一处直接读取该变量。现加 `sync.RWMutex` 保护，懒加载移出锁外（它要读磁盘，
+  持写锁会让所有读者排队等一次磁盘 IO），装回时先到先得以免竞态懒加载覆盖 `InitRegistry`；
+  统计快照改用不触发懒加载的 `loadRegistry()`，保持原语义
 - **误提交的嵌入式仓库**：`xylem toolkit sync` 会把 xylem-toolkit 克隆到 `./toolkit`，
   曾作为 gitlink 被误提交；已从索引移除并加入 `.gitignore`
 

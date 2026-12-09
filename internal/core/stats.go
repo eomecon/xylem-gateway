@@ -470,7 +470,7 @@ func GetStats() StatsSnapshot {
 	recent := make([]RequestLog, len(statsRecent))
 	copy(recent, statsRecent)
 	var health map[string]HealthView
-	if reg := registry; reg != nil {
+	if reg := loadRegistry(); reg != nil {
 		raw := reg.getHealthStats()
 		health = make(map[string]HealthView, len(raw))
 		for k, v := range raw {

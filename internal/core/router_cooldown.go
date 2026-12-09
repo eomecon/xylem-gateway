@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/eomecon/xylem-gateway/internal/fsx"
@@ -79,11 +82,83 @@ func classifyUpstreamError(err error) (errorKind, time.Duration) {
 	}
 }
 
+// maxRetryAfter caps an upstream-supplied Retry-After. The value bypasses the
+// cooldown ladder entirely, so an unbounded one (a hostile or broken upstream
+// answering 86400) would park a model for a day.
+const maxRetryAfter = 1 * time.Hour
+
 // extractRetryAfter 从上游错误里提取恢复时间。优先看 HTTP 头 Retry-After，
 // 其次看错误体里的 retry_after / resets_in / reset_at 字段。
 func extractRetryAfter(ue *UpstreamError) time.Duration {
-	// TODO: 实现从 HTTP 头和错误体里提取 Retry-After
-	// 现在先返回 0，后续补上
+	if ue == nil {
+		return 0
+	}
+	if d := retryAfterFromHeader(ue.Header); d > 0 {
+		return d
+	}
+	return retryAfterFromBody(ue.Message)
+}
+
+// retryAfterFromHeader reads the Retry-After header in either wire form:
+// delta-seconds ("120") or an HTTP date ("Wed, 21 Oct 2015 07:28:00 GMT").
+func retryAfterFromHeader(h http.Header) time.Duration {
+	if h == nil {
+		return 0
+	}
+	v := strings.TrimSpace(h.Get("Retry-After"))
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		if d := time.Until(at); d > 0 {
+			return d
+		}
+	}
+	return 0
+}
+
+// retryAfterFromBody reads the vendor fields an upstream may put in the error
+// body instead of the header: OpenAI's retry_after, and the resets_in /
+// reset_at pair some rate limiters use.
+func retryAfterFromBody(body string) time.Duration {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return 0
+	}
+	var fields map[string]any
+	if json.Unmarshal([]byte(body), &fields) != nil {
+		return 0
+	}
+	num := func(key string) (time.Duration, bool) {
+		raw, ok := fields[key]
+		if !ok {
+			return 0, false
+		}
+		f, ok := raw.(float64)
+		if !ok || f <= 0 {
+			return 0, false
+		}
+		return time.Duration(f * float64(time.Second)), true
+	}
+	for _, key := range []string{"retry_after", "resets_in", "reset_after"} {
+		if d, ok := num(key); ok {
+			return d
+		}
+	}
+	// reset_at is an absolute epoch second, not a delta.
+	if raw, ok := fields["reset_at"]; ok {
+		if f, ok := raw.(float64); ok && f > 0 {
+			if d := time.Until(time.Unix(int64(f), 0)); d > 0 {
+				return d
+			}
+		}
+	}
 	return 0
 }
 
@@ -141,6 +216,9 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 
 	// 429 带 Retry-After：直接用上游给的时间，不走阶梯。
 	if retryAfter > 0 {
+		if retryAfter > maxRetryAfter {
+			retryAfter = maxRetryAfter
+		}
 		c.Until = time.Now().Add(retryAfter)
 		c.HardReason = kind.String()
 		r.stateMu.Unlock()
