@@ -11,11 +11,6 @@ services:
       SURREAL_PASS: ${SURREAL_PASS:-change-me}
     ports:
       - "127.0.0.1:20202:20202"  # Local access only (avoids conflict with knowledge base on 8000)
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:20202/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
     restart: unless-stopped
 
   # Xylem Gateway
@@ -27,8 +22,7 @@ services:
         VERSION: ${VERSION:-dev}
     container_name: xylem-gateway
     depends_on:
-      surrealdb:
-        condition: service_healthy
+      - surrealdb
     volumes:
       # Mount config directory (create ./config/ with config.json)
       - ./config:/home/xylem/.xylem:ro
