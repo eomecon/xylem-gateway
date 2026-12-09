@@ -16,6 +16,28 @@ type configFile struct {
 	Language  string           `json:"language,omitempty"` // UI / CLI language: zh | en (empty = follow system)
 	Providers []ProviderConfig `json:"providers"`
 	Routing   RoutingConfig    `json:"routing"`
+	Storage   StorageConfig    `json:"storage,omitempty"`
+}
+
+// StorageConfig 是 config.json 的 storage 段：运行时状态的可查询投影。
+// 凭据不在这里 —— 配置文件会被备份、会被 GET /api/config 返回、会被贴进 issue，
+// 敏感值只从环境变量（XYLEM_SURREAL_USER / XYLEM_SURREAL_PASS）读。
+type StorageConfig struct {
+	SurrealDB SurrealDBConfig `json:"surrealdb,omitempty"`
+}
+
+// SurrealDBConfig 是 SurrealDB 投影的连接与行为参数。Enable 默认 false：
+// 升级到这个版本的机器行为完全不变，要开的人自己开。
+type SurrealDBConfig struct {
+	Enable          bool   `json:"enable"`
+	Endpoint        string `json:"endpoint,omitempty"`
+	Namespace       string `json:"namespace,omitempty"`
+	Database        string `json:"database,omitempty"`
+	AllowRawSQL     bool   `json:"allow_raw_sql,omitempty"`
+	BatchSize       int    `json:"batch_size,omitempty"`
+	FlushIntervalMs int    `json:"flush_interval_ms,omitempty"`
+	RetentionDays   int    `json:"retention_days,omitempty"`
+	SweepIntervalMs int    `json:"sweep_interval_ms,omitempty"`
 }
 
 type ProviderView struct {
@@ -64,6 +86,13 @@ func (r *ModelRegistry) fileSave(cf configFile) error {
 	return nil
 }
 
+// StorageConfig 返回 storage 段的快照。锁内拷贝，调用方拿到的不会随保存变化。
+func (r *ModelRegistry) StorageConfig() StorageConfig {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.Storage
+}
+
 func (r *ModelRegistry) refresh() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -90,6 +119,7 @@ func (r *ModelRegistry) refresh() {
 	r.PlatformKey = c.APIKey
 	r.Language = c.Language
 	r.Routing = c.Routing
+	r.Storage = c.Storage
 	if r.rr == nil {
 		r.rr = map[string]*uint64{}
 	}
@@ -178,7 +208,7 @@ func maskKey(k string) string {
 }
 
 func configToFile(reg *ModelRegistry) configFile {
-	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing}
+	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing, Storage: reg.Storage}
 	cf.APIKey = maskKey(reg.PlatformKey)
 	// Provider priority IS the array order, so write providerOrder first; anything missing from it
 	// (e.g. a provider added behind our back) is appended in name order instead of being dropped.

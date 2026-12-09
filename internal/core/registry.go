@@ -154,6 +154,7 @@ type ModelRegistry struct {
 	Providers   map[string]*ProviderConfig
 	Clients     map[string]ProviderClient
 	Routing     RoutingConfig
+	Storage     StorageConfig // storage.surrealdb 段；凭据不在其中，只从环境变量读
 	configPath  string
 
 	// providerOrder is the priority order (and failover order) of providers, mirrored from the
@@ -250,6 +251,7 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 		Providers:      make(map[string]*ProviderConfig, len(cfg.Providers)),
 		Clients:        make(map[string]ProviderClient),
 		Routing:        cfg.Routing,
+		Storage:        cfg.Storage,
 		configPath:     path,
 		providerOrder:  mergeProviderOrder(cfg.Providers, legacy.Routing.PreferenceOrder),
 		rr:             map[string]*uint64{},
