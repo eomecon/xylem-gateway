@@ -2,6 +2,8 @@
 
 本文是流程的**规范来源**。`AGENTS.md` 和 skill 里引用它，不重复写细节。
 
+一页速查（你只需要出现三次）：[for-owner.md](./for-owner.md)
+
 ## 为什么要用 Issue 和 PR 管理
 
 在 `main` 上直接提交的问题：
