@@ -78,6 +78,7 @@ Docs are currently written in Chinese.
 | [Development](../dev/development.md) | Toolchain, build, adding routes, code conventions |
 | [Release](../dev/release.md) | Versioning, tag flow, release notes |
 | [Troubleshooting](../guide/troubleshooting.md) | Common issues and known pitfalls |
+| [SurrealDB](../guide/surrealdb.md) | Docker Compose / local startup, config fields, auth, troubleshooting |
 
 ## Security boundary
 
