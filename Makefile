@@ -17,7 +17,7 @@ LDFLAGS := -X $(LDVERSION)=$(VERSION)
 .PHONY: help build run serve tui status gen fmt vet test vuln e2e check dev \
         snapshot clean install-deps docker-build \
         logs shell restart docker-logs \
-        verify-up verify-down logs-verify shell-verify
+        verify verify-up verify-down logs-verify shell-verify
 
 ## help: list targets
 help:
@@ -188,6 +188,32 @@ restart:
 # -p xylem-verify 是隔离的核心：没有它两个实例会用同一个项目名（目录名）互相覆盖容器和网络。
 # 端口（10179/20203）、数据目录（~/.xylem-verify）、卷名（surrealdb-data-verify）全部与正式错开。
 COMPOSE_VERIFY := docker compose -p xylem-verify -f docker-compose.yml -f docker-compose.verify.yml
+
+## verify: build → start verify stack → wait healthy → smoke → tear down
+verify: docker-build
+	@set -e; \
+	tag="$(VERSION)"; \
+	cleanup() { $(COMPOSE_VERIFY) down >/dev/null 2>&1 || true; }; \
+	trap cleanup EXIT; \
+	echo "==> starting verify stack (image=xylem-gateway:$$tag)"; \
+	XYLEM_IMAGE=xylem-gateway:$$tag XYLEM_HOME=$(HOME)/.xylem-verify XYLEM_PORT=10179 XYLEM_SURREAL_PORT=20203 $(COMPOSE_VERIFY) up -d; \
+	echo "==> waiting for verify gateway (up to 60s, 10 attempts)"; \
+	ok=0; \
+	for i in $$(seq 1 10); do \
+	  if curl -sf http://127.0.0.1:10179/health >/dev/null 2>&1; then ok=1; break; fi; \
+	  echo "  attempt $$i/10 — not ready yet"; \
+	  sleep 6; \
+	done; \
+	if [ $$ok -ne 1 ]; then \
+	  echo "==> health check failed — last 30 lines of gateway log:"; \
+	  $(COMPOSE_VERIFY) logs --tail=30 gateway || true; \
+	  exit 1; \
+	fi; \
+	echo "==> smoke test"; \
+	curl -sf http://127.0.0.1:10179/health >/dev/null || { echo "health not ok"; exit 1; }; \
+	code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10179/v1/models); \
+	case "$$code" in 200|401) ;; *) echo "/v1/models returned $$code"; exit 1;; esac; \
+	echo "verify ok: image=xylem-gateway:$$tag gateway=10179"
 
 ## verify-up: start verify instances (ports 10179/20203, isolated data)
 verify-up:

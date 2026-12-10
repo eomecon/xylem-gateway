@@ -25,6 +25,14 @@ their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release
   `XYLEM_SURREAL_PORT`, `XYLEM_HOME`, each with a one-line note on production vs verification values
 
 ### Added
+- **`make verify` runs the full acceptance pipeline in one command**: build → start verify stack
+  (ports 10179/20203, isolated project name `xylem-verify`) → wait healthy (up to 60s, 10 curl
+  attempts) → smoke test (`/health` + `/v1/models`) → tear down (`down` without `-v`). Any step
+  failing exits 1 and a `trap` guarantees the verify stack is brought down; a health-check failure
+  prints the last 30 lines of the gateway log for debugging
+- **`docs/dev/environments.md`**: practical guide to the three environments (dev / verify / prod) —
+  commands, ports, data directories, where the image tag comes from, when to use each, and how a
+  verified image is promoted to production
 - **`xylem agent init`**: the first slice of superagent P0. After the device-code flow
   (`POST /api/auth/device` → approve in the browser → poll `POST /api/auth/device/token`) it writes
   the gateway address and the gateway-issued device token to `~/.xylem/agent.yaml` (0600, atomic).
