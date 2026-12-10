@@ -24,6 +24,18 @@ their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release
 - **`.env.example` documents the environment variables**: `VERSION`, `XYLEM_IMAGE`, `XYLEM_PORT`,
   `XYLEM_SURREAL_PORT`, `XYLEM_HOME`, each with a one-line note on production vs verification values
 
+### Added
+- **`xylem agent init`**: the first slice of superagent P0. After the device-code flow
+  (`POST /api/auth/device` → approve in the browser → poll `POST /api/auth/device/token`) it writes
+  the gateway address and the gateway-issued device token to `~/.xylem/agent.yaml` (0600, atomic).
+  An existing file is never overwritten without `--force`, and the refusal happens before a device
+  code is requested; polling is bounded (5m by default, never beyond the device code lifetime)
+- **Vendor credentials are rejected at load time**: an `agent.yaml` that carries a field named
+  `api_key` / `secret` or a value with the `sk-` prefix (nested maps and lists included) fails to
+  load — an agent holds only a gateway token
+- `xylem agent` (singular, the superagent itself) and `xylem agents` (plural, detection and install
+  of third-party coding agents) are two commands; the latter is unchanged
+
 ## [v2.5.1.0] - 2026-12-10
 
 ### Added
