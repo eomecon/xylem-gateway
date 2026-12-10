@@ -1,0 +1,10 @@
+# 验证实例覆盖层：只能叠加在 docker-compose.yml 之上使用
+#   docker compose -p xylem-verify -f docker-compose.yml -f docker-compose.verify.yml up -d
+# 端口/数据目录/卷名与正式实例错开；容器内端口不动，避免复制基础文件的启动脚本。
+services:
+  surrealdb:
+    volumes:
+      - surrealdb-data-verify:/data
+
+volumes:
+  surrealdb-data-verify:
