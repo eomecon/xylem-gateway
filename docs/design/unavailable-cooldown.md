@@ -105,23 +105,24 @@ if retryAfter := extractRetryAfter(err); retryAfter > 0 {
 
 ### 选型时怎么用它
 
-冷却检查接在 `preferHealthy` 末尾（它已经在做健康重排，冷却排序是同一件事的下一层）：
+冷却检查接在 `preferHealthy` 里（它已经在做健康重排，冷却排序是同一件事的下一层）。
+同厂商内按**四路**拆分，冷却优先于健康度：冷却 = 确定此刻不可用，degraded 还能答：
+
+```text
+healthyReady → degradedReady → healthyCooling → degradedCooling
+```
 
 ```go
-func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
-    // ...现有的重排...
+for _, name := range seenProviders {
+    group := byProvider[name]
+    healthy, degraded := splitByHealth(group)      // 现有逻辑
+    readyH, coolingH := splitByCooldown(healthy)   // 新增
+    readyD, coolingD := splitByCooldown(degraded)  // 新增
 
-    // 再按冷却分三档：可用的排前，冷却中的排后但**不剔除**。
-    // 全灭时让错误穿透，不报「没有可用模型」。
-    var ready, cooling []RouteDecision
-    for _, c := range out {
-        if r.isCoolingDown(c.Provider, c.Model) {
-            cooling = append(cooling, c)
-        } else {
-            ready = append(ready, c)
-        }
-    }
-    return append(ready, cooling...)
+    out = append(out, readyH...)
+    out = append(out, readyD...)
+    out = append(out, coolingH...)
+    out = append(out, coolingD...)
 }
 ```
 
@@ -130,6 +131,28 @@ func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
 **冷却中的模型留在候选里**，只是排到最后。理由跟 `isHealthy` 一样：当**所有**候选
 都在冷却时，得让错误穿透成真实上游错误，不能报「没有可用模型」。这跟全灭兜底是
 同一条原则。
+
+### 厂商级冷却排序
+
+上面的四路拆分只在**同一厂商内部**有效：跨厂商时，候选顺序仍按 provider 优先级，
+而 failover 循环（`HandleWithFallback` / `StreamWithFallback`）逐厂商尝试——它以前
+从不查冷却，于是「整个厂商都在冷却」也照样每个请求先打一次，429 又把 `until` 刷成
+`now+7200s`，冷却永远不会到期。
+
+`router_cooldown.go` 的 `cooldownAwareProviderOrder(order []string) []string` 补上这一层：
+
+- **全模型冷却的厂商后移**：一个 provider 的所有**已启用**模型都在冷却时，它移到
+  就绪厂商之后；两组内部都保持配置的优先级顺序（稳定，不重排互相之间的相对次序）。
+- **绝不剔除、绝不空表**：所有厂商都在冷却时**返回原顺序**，请求仍按优先级尝试
+  第一个厂商，把它真实的上游错误交回客户端——不是 `no available models`。
+- **没有模型的厂商保持原位**：取不到模型是「没什么可冷却」，不能当成「全在冷却」
+  去重排顺序。
+- **显式 `providerFilter`（`provider:model` 或 provider ref）不重排**：用户点名了
+  厂商，就按点名的试，跨厂商兜底本来也不发生。
+- **锁**：两个调用方已持有 `r.mu.RLock()`；本函数只取 `stateMu.RLock()` 读冷却状态，
+  顺序恒为 `mu → stateMu`，不会在持有 `stateMu` 时回头拿 `r.mu`。
+
+冷却到期后 `isCoolingDown` 自然返回 false，厂商顺序恢复原样，不需要额外清理。
 
 ### 统计留痕
 
@@ -270,10 +293,10 @@ func classifyUpstreamError(err error) (kind errorKind, retryAfter time.Duration)
 
 ```
 internal/core/
-├── router_cooldown.go       # 新增：冷却状态机（升档、降档、Retry-After、持久化）
+├── router_cooldown.go       # 新增：冷却状态机（升档、降档、Retry-After、持久化、厂商级排序）
 ├── router_cooldown_test.go  # 新增：状态机单测（不碰网络）
 ├── stats.go                 # RequestLog 加 Attempts 字段
-├── router.go                # preferHealthy 末尾加冷却排序
+├── router.go                # preferHealthy 四路拆分（冷却优先于健康度）
 ├── registry.go              # RoutingConfig 加 Cooldown 字段；LoadRegistry 恢复冷却状态
 └── gateway.go               # HandleWithFallback 记 Attempts
 internal/httpapi/
@@ -435,14 +458,16 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 `classifyUpstreamError` 已经在「错误信号怎么取」那节定好了签名，实现就是
 `errors.As(err, &UpstreamError)` + switch status code。
 
-### 选型：preferHealthy 末尾加一档
+### 选型：preferHealthy 里加冷却档
 
-`preferHealthy` 现在的结尾是「健康的在前、不健康的在后」。冷却排序接在它后面，
-同一层语义（都是「这个模型现在最好别试」）：
+`preferHealthy` 现在的结尾是「健康的在前、不健康的在后」。冷却排序接在它里面，
+同一层语义（都是「这个模型现在最好别试」），但排位在健康度之前——冷却 = 确定此刻
+不可用，degraded 还能答：
 
 ```go
 // preferHealthy 的 for 循环里，分完 healthy/degraded 之后，
-// 各自再按冷却分成 ready/cooling：
+// 各自再按冷却分成 ready/cooling：四路顺序是
+// healthyReady → degradedReady → healthyCooling → degradedCooling
 for _, name := range seenProviders {
     group := byProvider[name]
     healthy, degraded := splitByHealth(group)      // 现有逻辑
@@ -457,7 +482,7 @@ for _, name := range seenProviders {
 }
 ```
 
-**冷却中的模型不剔除**，排在「能用但不健康」之后 —— 全灭时错误穿透，不报
+**冷却中的模型不剔除**，排在所有「就绪」候选之后 —— 全灭时错误穿透，不报
 「没有可用模型」。这跟 `isHealthy` 的 "REORDERS, never drops" 是同一条原则。
 
 ### 留痕：Attempts 字段
@@ -578,7 +603,8 @@ reg.loadCooldowns()
 
 1. `router_cooldown.go` + 类型 + 状态机 + 单测（纯逻辑，先过）
 2. `RoutingConfig.Cooldown` + `registry.go` 的字段和 `loadCooldowns`（配置层）
-3. `preferHealthy` 加冷却排序（选型的最小改动）
+3. `preferHealthy` 加冷却排序（选型的最小改动）；`cooldownAwareProviderOrder` 接进
+   `HandleWithFallback` / `StreamWithFallback` 的厂商尝试顺序（全冷却时保持原顺序）
 4. `gateway.go` / `stream_registry.go` 记 Attempts（留痕）
 5. `stats.go` 的 `HealthView` + `StatsSummary.Cooldown`（控制台数据）
 6. 控制台前端加三列（`internal/web/public/index.html`）

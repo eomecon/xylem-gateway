@@ -44,6 +44,16 @@ their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release
 - `xylem agent` (singular, the superagent itself) and `xylem agents` (plural, detection and install
   of third-party coding agents) are two commands; the latter is unchanged
 
+### Fixed
+- **A cooling model is no longer tried first on every request**: when every enabled model of a
+  provider is cooling down, that provider now moves behind the ready ones (the `preferHealthy`
+  order is healthy+ready → degraded+ready → healthy+cooling → degraded+cooling) and the provider
+  attempt order in `HandleWithFallback` / `StreamWithFallback` follows the same rule. Before this,
+  cooldown only reordered models within one provider, so a provider cooling from 429s was still hit
+  first on every request and each hit pushed its cooldown back to two hours — it never expired. When
+  every provider is cooling the configured order is kept, so the first provider is still attempted
+  and its real upstream error reaches the client instead of "no available models"
+
 ## [v2.5.1.0] - 2026-12-10
 
 ### Added

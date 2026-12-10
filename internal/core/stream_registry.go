@@ -54,7 +54,8 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 	providerFilter, _ := r.parseModelRef(req)
 	order := []string{providerFilter}
 	if providerFilter == "" {
-		order = r.providerPriority()
+		// Same provider-level cooldown ordering as the one-shot path.
+		order = r.cooldownAwareProviderOrder(r.providerPriority())
 	}
 
 	var lastErr error

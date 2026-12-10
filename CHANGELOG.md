@@ -39,6 +39,14 @@
 - `xylem agent`（单数，superagent 自己）与 `xylem agents`（复数，第三方编码 agent 的检测与安装）
   是两条命令，后者行为不变
 
+### 修复
+- **冷却中的模型不再每个请求都先试一遍**：选型时「整个厂商的模型都在冷却」的候选组移到
+  就绪厂商之后（`preferHealthy` 四路顺序改为 healthy+就绪 → degraded+就绪 → healthy+冷却 →
+  degraded+冷却），`HandleWithFallback` / `StreamWithFallback` 的厂商尝试顺序也按冷却重排；
+  此前冷却只影响同厂商内部排序，跨厂商失效，被 429 冷却的厂商每个请求仍先打一次、又把冷却
+  时间刷回 2 小时，等于冷却永不结束。全部厂商都在冷却时仍按原优先级尝试第一个，把真实上游
+  错误交回客户端，不会变成「no available models」
+
 ## [v2.5.1.0] - 2026-12-10
 
 ### 新增

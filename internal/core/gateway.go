@@ -219,13 +219,15 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 		return nil, err
 	}
 	// Provider attempt order: an explicit provider is used alone; otherwise fail over through every
-	// provider in priority order (the order edited on the console's provider page). Providers without
-	// a matching candidate (e.g. the model was requested by name) still get their best model via
-	// modelFor, so a failure never ends the turn while another provider is configured.
+	// provider in priority order (the order edited on the console's provider page). Providers whose
+	// every model is cooling down move behind the rest — trying them first is a guaranteed failure
+	// that also refreshes their cooldown. Providers without a matching candidate (e.g. the model was
+	// requested by name) still get their best model via modelFor, so a failure never ends the turn
+	// while another provider is configured.
 	providerFilter, _ := r.parseModelRef(req)
 	order := []string{providerFilter}
 	if providerFilter == "" {
-		order = r.providerPriority()
+		order = r.cooldownAwareProviderOrder(r.providerPriority())
 	}
 	var lastErr error
 	for _, name := range order {

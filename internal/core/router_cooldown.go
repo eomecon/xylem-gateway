@@ -277,6 +277,64 @@ func (r *ModelRegistry) isCoolingDown(provider, model string) bool {
 	return time.Now().Before(c.Until)
 }
 
+// providerAllCooling reports whether every enabled model of p is cooling down.
+// A provider with no models (or none enabled) is NOT cooling: there is nothing
+// to avoid, and treating it as cooling would let a misconfiguration reorder
+// providers for no reason. The caller must not hold stateMu.
+func (r *ModelRegistry) providerAllCooling(p *ProviderConfig) bool {
+	if p == nil {
+		return false
+	}
+	r.stateMu.RLock()
+	defer r.stateMu.RUnlock()
+	now := time.Now()
+	enabled := 0
+	for _, m := range p.Models {
+		if !isEnabled(m.Enabled) {
+			continue
+		}
+		enabled++
+		c := r.modelCooldowns[p.Name+"/"+m.Name]
+		if c == nil || !now.Before(c.Until) {
+			return false
+		}
+	}
+	return enabled > 0
+}
+
+// cooldownAwareProviderOrder moves providers whose every enabled model is
+// cooling down behind the rest, preserving the configured priority order
+// inside both groups. It never drops a provider and never returns an empty
+// order: when all providers are cooling the original order comes back, so the
+// request still reaches the first provider and its real upstream error is what
+// the client sees (instead of a misleading "no available models").
+//
+// Providers that are unknown or have no usable model stay in place — "no
+// models" is not "all models cooling".
+//
+// The caller holds r.mu (read) for the duration; this only takes stateMu, in
+// the mu -> stateMu order used everywhere else, and never goes back to r.mu.
+func (r *ModelRegistry) cooldownAwareProviderOrder(order []string) []string {
+	if len(order) < 2 {
+		return order
+	}
+	ready := make([]string, 0, len(order))
+	cooling := make([]string, 0, len(order))
+	for _, name := range order {
+		if p, ok := r.Providers[name]; ok && r.providerAllCooling(p) {
+			cooling = append(cooling, name)
+			continue
+		}
+		ready = append(ready, name)
+	}
+	if len(cooling) == 0 || len(ready) == 0 {
+		// Nothing to reorder, or everything is cooling: keep the configured
+		// order so the first provider is still attempted.
+		return order
+	}
+	return append(ready, cooling...)
+}
+
 // getCooldownInfo returns cooldown information for a model, or nil if not cooling down.
 func (r *ModelRegistry) getCooldownInfo(key string) *CooldownInfo {
 	r.stateMu.RLock()

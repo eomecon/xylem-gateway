@@ -136,6 +136,24 @@ tables. The providers page reorders by drag or `↑`/`↓` (`commitOrder` → `p
 `↑`/`↓` is therefore meaningful. `estimateContextLength` returns tokens (`chars/4`); comparing raw
 characters made 128k models reject ~30k-token prompts.
 
+### Model cooldown ordering
+
+`preferHealthy` (`router.go`) reorders one provider's candidates in four groups. Cooldown outranks
+health: a cooling model is known-unusable right now, while a degraded one can still answer.
+
+```text
+healthyReady → degradedReady → healthyCooling → degradedCooling
+```
+
+Across providers, `cooldownAwareProviderOrder` (`router_cooldown.go`) is applied to the failover order
+in both `HandleWithFallback` and `StreamWithFallback`: a provider whose **every enabled model** is
+cooling down moves behind the ready ones (the configured order is kept inside each group), and when
+**every provider is cooling** the original order is returned unchanged, so the request still attempts
+the first provider and its real upstream error reaches the client instead of `no available models`.
+An explicit `providerFilter` (`provider:model` / a provider ref) is never reordered, and a provider
+with no enabled models is not treated as cooling. Cooldown only ever reorders — it never drops a
+candidate.
+
 Scores are auditable on purpose. `scoreBreakdown` returns a `ScoreBreakdown` (band_base, cost_term,
 latency_term, health_penalty, inputs) that rides on `RouteDecision.Score`, then onto
 `RequestLog.Score` and each ledger line. `GetStats` adds `intent_stats` (per intent requests, errors,
