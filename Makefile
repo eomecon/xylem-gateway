@@ -16,7 +16,8 @@ LDFLAGS := -X $(LDVERSION)=$(VERSION)
 .DEFAULT_GOAL := build
 .PHONY: help build run serve tui status gen fmt vet test vuln e2e check dev \
         snapshot clean install-deps docker-build \
-        verify-up verify-down logs-verify
+        logs shell restart docker-logs \
+        verify-up verify-down logs-verify shell-verify
 
 ## help: list targets
 help:
@@ -132,6 +133,8 @@ install-deps:
 # 透传宿主 uid/gid：容器先把 ~/.xylem 属主归位，再降权到同一 uid 运行
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
+# 正式 compose：只认 image:，不 build（构建走 docker-compose.build.yml 覆盖层）
+COMPOSE := docker compose -f docker-compose.yml
 # 本地开发用：正式 compose 只认 image:、不 build；build 覆盖层只多一个 build:，产物打成 image: 的本地 tag
 COMPOSE_BUILD := docker compose -f docker-compose.yml -f docker-compose.build.yml
 
@@ -165,9 +168,21 @@ docker-build:
 docker-stop:
 	docker compose down
 
-## docker-logs: follow docker logs
-docker-logs:
-	docker compose logs -f
+## logs: follow production gateway logs
+logs:
+	$(COMPOSE) logs -f gateway
+
+## docker-logs: alias of logs
+docker-logs: logs
+
+## shell: exec into the running production gateway container
+shell:
+	$(COMPOSE) exec gateway sh
+
+## restart: restart the gateway process without rebuilding the image
+# 只重启进程、不重建镜像；要换镜像版本请先 make docker（build + up）
+restart:
+	$(COMPOSE) restart gateway
 
 # ── 验证实例 ──────────────────────────────────────────────────────────
 # -p xylem-verify 是隔离的核心：没有它两个实例会用同一个项目名（目录名）互相覆盖容器和网络。
@@ -189,3 +204,7 @@ verify-down:
 ## logs-verify: follow verify gateway logs
 logs-verify:
 	$(COMPOSE_VERIFY) logs -f gateway
+
+## shell-verify: exec into the running verify gateway container
+shell-verify:
+	$(COMPOSE_VERIFY) exec gateway sh
