@@ -156,12 +156,14 @@ func (r *ModelRegistry) preferHealthy(cands []RouteDecision) []RouteDecision {
 				degraded = append(degraded, c)
 			}
 		}
-		// Within each health category, split by cooldown status
+		// Split by health, then by cooldown status. Cooldown outranks health:
+		// a cooling model is known-unusable right now, while a degraded one can
+		// still answer, so ready-but-degraded must be tried before cooling-but-healthy.
 		healthyReady, healthyCooling := r.splitByCooldown(healthy)
 		degradedReady, degradedCooling := r.splitByCooldown(degraded)
 		out = append(out, healthyReady...)
-		out = append(out, healthyCooling...)
 		out = append(out, degradedReady...)
+		out = append(out, healthyCooling...)
 		out = append(out, degradedCooling...)
 	}
 	return out
