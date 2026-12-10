@@ -24,6 +24,12 @@
   `XYLEM_HOME`，各带一行「正式 / 验证」取值说明
 
 ### 新增
+- **`make verify` 一条命令跑完验收**：构建 → 起验证实例（端口 10179/20203，独立项目名
+  `xylem-verify`）→ 等健康（最多 60s，10 次 curl）→ 冒烟（`/health` + `/v1/models`）→
+  清理（`down` 不加 `-v`）。任何一步失败都 `exit 1` 且通过 `trap` 保证验证实例被 down 掉；
+  健康检查失败时打印网关日志尾 30 行方便排查
+- **`docs/dev/environments.md`**：三档环境（开发 / 验证 / 正式）的实战手册——命令、端口、
+  数据目录、镜像 tag 来源、什么时候用，以及验收通过后怎么晋升到正式
 - **`xylem agent init`**：superagent P0 的第一个切片。设备码流程（`POST /api/auth/device` → 浏览器确认
   → 轮询 `POST /api/auth/device/token`）跑完后，把网关地址与网关签发的设备 token 写进
   `~/.xylem/agent.yaml`（0600，原子写）。文件已存在时不覆盖，需 `--force`，且在申请设备码之前就拒绝；
