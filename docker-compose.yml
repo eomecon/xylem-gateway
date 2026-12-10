@@ -3,7 +3,6 @@ services:
   surrealdb:
     # SDK (surrealdb.go/v2) 要求服务端 >= 3.3.0；4.x 是设计文档锁定的目标版本
     image: surrealdb/surrealdb:v4.0.1
-    container_name: xylem-surrealdb
     # 4.0 移除了 rocksdb 引擎，落盘用 surrealkv；不写 kv 路径时会跑内存库，重启即丢
     command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20202 surrealkv:/data/xylem.db
     volumes:
@@ -12,17 +11,14 @@ services:
       SURREAL_USER: ${SURREAL_USER:-root}
       SURREAL_PASS: ${SURREAL_PASS:-change-me}
     ports:
-      - "127.0.0.1:20202:20202"  # Local access only (avoids conflict with knowledge base on 8000)
+      - "127.0.0.1:${XYLEM_SURREAL_PORT:-20202}:20202"  # Local access only (avoids conflict with knowledge base on 8000)
     restart: unless-stopped
 
   # Xylem Gateway
   gateway:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        VERSION: ${VERSION:-dev}
-    container_name: xylem-gateway
+    # 正式环境只跑已有的镜像 tag（本机构建、本机使用，不推 registry），compose 不再 build；
+    # 候选构建通过 XYLEM_IMAGE 指到别的本地 tag，验收通过后才提升为正式 VERSION
+    image: ${XYLEM_IMAGE:-xylem-gateway:${VERSION:-dev}}
     depends_on:
       - surrealdb
     # 以 root 启动只为两件事：等 /ready、把挂载目录 chown 回宿主机用户；
@@ -68,7 +64,7 @@ services:
       HOST_UID: ${HOST_UID:-1000}
       HOST_GID: ${HOST_GID:-1000}
     ports:
-      - "10178:10178"  # Gateway API
+      - "${XYLEM_PORT:-10178}:10178"  # Gateway API
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:10178/health"]
       interval: 30s

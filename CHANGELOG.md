@@ -10,6 +10,19 @@
 第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
 [`docs/dev/release.md`](docs/dev/release.md)。
 
+## [未发布]
+
+### 变更
+- **正式 compose 只认镜像、不再构建**：`docker-compose.yml` 的 gateway 从 `build:` 改为
+  `image: ${XYLEM_IMAGE:-xylem-gateway:${VERSION:-dev}}`，`docker compose up` 不会重建镜像；
+  构建挪到 `docker-compose.build.yml` 覆盖层，`make docker` 仍是本地构建 + 启动，新增
+  `make docker-build` 只构建不启动（#33 第一步）
+- **端口与容器名参数化**：网关端口 `XYLEM_PORT`（默认 10178）、SurrealDB 端口
+  `XYLEM_SURREAL_PORT`（默认 20202），两个服务去掉固定 `container_name`（固定名全局唯一，
+  两个 compose 项目会撞）
+- **`.env.example` 补环境变量**：`VERSION`、`XYLEM_IMAGE`、`XYLEM_PORT`、`XYLEM_SURREAL_PORT`、
+  `XYLEM_HOME`，各带一行「正式 / 验证」取值说明
+
 ## [v2.5.1.0] - 2026-12-10
 
 ### 新增
