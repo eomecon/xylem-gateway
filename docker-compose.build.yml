@@ -1,0 +1,13 @@
+# build 覆盖层：只在本地开发 / 出镜像时与 docker-compose.yml 叠加使用——
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml build
+# 正式部署只加载 docker-compose.yml（只认 image:，不 build）。
+# 这里的 image: 是给构建产物打的本地 tag（本机构建、本机使用，不推 registry），
+# 取值必须与 docker-compose.yml 里保持一致，两边渲染出同一个 tag。
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+    image: ${XYLEM_IMAGE:-xylem-gateway:${VERSION:-dev}}

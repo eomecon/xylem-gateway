@@ -15,7 +15,7 @@ LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
 .DEFAULT_GOAL := build
 .PHONY: help build run serve tui status gen fmt vet test vuln e2e check dev \
-        snapshot clean install-deps
+        snapshot clean install-deps docker-build
 
 ## help: list targets
 help:
@@ -131,6 +131,8 @@ install-deps:
 # 透传宿主 uid/gid：容器先把 ~/.xylem 属主归位，再降权到同一 uid 运行
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
+# 本地开发用：正式 compose 只认 image:、不 build；build 覆盖层只多一个 build:，产物打成 image: 的本地 tag
+COMPOSE_BUILD := docker compose -f docker-compose.yml -f docker-compose.build.yml
 
 docker:
 	@if [ ! -f .env ]; then \
@@ -143,7 +145,8 @@ docker:
 		echo "Creating $(HOME)/.xylem/config.json with sample config..."; \
 		echo '{"storage":{"surrealdb":{"enable":true,"endpoint":"ws://surrealdb:20202","namespace":"xylem","database":"gateway"}}}' > $(HOME)/.xylem/config.json; \
 	fi
-	docker compose up --build -d
+	$(COMPOSE_BUILD) build
+	$(COMPOSE_BUILD) up -d
 	@echo ""
 	@echo "Gateway started at http://localhost:10178"
 	@echo "SurrealDB started at ws://localhost:20202"
@@ -152,6 +155,10 @@ docker:
 	@echo "  docker compose logs -f    # follow logs"
 	@echo "  docker compose ps         # check status"
 	@echo "  docker compose down       # stop"
+
+## docker-build: build the gateway image (local tag), do not start anything
+docker-build:
+	$(COMPOSE_BUILD) build
 
 ## docker-stop: stop docker containers
 docker-stop:
