@@ -10,6 +10,20 @@ Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follo
 [SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
 their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
 
+## [Unreleased]
+
+### Changed
+- **Production compose uses the image only, no longer builds**: the gateway service in
+  `docker-compose.yml` switches from `build:` to `image: ${XYLEM_IMAGE:-xylem-gateway:${VERSION:-dev}}`,
+  so `docker compose up` never rebuilds; building moves to the `docker-compose.build.yml` overlay.
+  `make docker` still builds locally and starts; new `make docker-build` builds without starting
+  (first step of #33)
+- **Ports and container names parameterised**: gateway port `XYLEM_PORT` (default 10178), SurrealDB
+  port `XYLEM_SURREAL_PORT` (default 20202); fixed `container_name` removed from both services
+  (container names are global, two compose projects would collide)
+- **`.env.example` documents the environment variables**: `VERSION`, `XYLEM_IMAGE`, `XYLEM_PORT`,
+  `XYLEM_SURREAL_PORT`, `XYLEM_HOME`, each with a one-line note on production vs verification values
+
 ## [v2.5.1.0] - 2026-12-10
 
 ### Added
