@@ -5,6 +5,8 @@
 ```
 xylem serve [--addr :10178]              启动网关（默认 :10178）
 xylem login [--gateway URL]              设备码登录：浏览器确认后 token 存到 ~/.xylem/credentials.json
+xylem agent init [--gateway URL] [--model M] [--force] [--timeout 5m] [--no-browser]
+                                         superagent 装机：设备码登录后写 ~/.xylem/agent.yaml（只含网关地址 + 令牌）
 xylem tui [--gateway URL]                交互式：选 Agent → 选模型 → 预览并写入（无 token 时自动登录）
 xylem status                             网关状态、可用模型、各 Agent 当前配置
 xylem agents                             支持的 Agent 与安装检测结果
@@ -31,6 +33,38 @@ token 90 天有效，网关重启不失效（存 SurrealDB），可在控制台�
 
 **不需要任何人手填密钥**：本机进程（127.0.0.1）直接信任；远程或容器场景跑一次
 `xylem login`，之后所有命令自动带上 token。
+
+## agent init
+
+superagent 的装机命令（`xylem agent`，单数；复数 `xylem agents` 管的是第三方编码 agent
+的检测与安装，两者不是一回事）。
+
+```bash
+xylem agent init                                  # 默认连 http://127.0.0.1:10178
+xylem agent init --gateway http://192.168.1.10:10178 --model xylem-auto-1.1
+```
+
+流程：申请设备码 → 打印验证 URL 与用户码 → 轮询取 token → 写 `~/.xylem/agent.yaml`（权限 0600）。
+
+| 参数 | 说明 |
+|---|---|
+| `--gateway` | 网关地址，默认 `http://127.0.0.1:10178` |
+| `--model` | 默认模型；留空则交给网关智能选型 |
+| `--force` | 覆盖已存在的 `agent.yaml`（默认拒绝覆盖，且在申请设备码之前就拒绝） |
+| `--timeout` | 等待授权的最长时间，默认 `5m`，且不超过设备码有效期（10 分钟） |
+| `--no-browser` | 不自动打开浏览器 |
+
+写出的文件只有四个字段：
+
+```yaml
+gateway: http://127.0.0.1:10178
+token: <网关签发的设备 token>
+model: xylem-auto-1.1
+created_at: 2026-12-10T00:10:30Z
+```
+
+**硬约束**：`agent.yaml` 里出现厂商密钥字段（`api_key` / `secret` / `sk-` 前缀的值，含嵌套与列表）
+时，加载直接报错退出——agent 只持 gateway token，不持厂商密钥。
 
 ## tui
 

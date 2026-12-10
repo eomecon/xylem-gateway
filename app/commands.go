@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/eomecon/xylem-gateway/internal/cli"
 	"github.com/eomecon/xylem-gateway/internal/core"
@@ -85,6 +86,45 @@ func newRootCmd() *cobra.Command {
 		},
 	}
 	root.AddCommand(loginCmd)
+
+	// `agent` (singular) is the superagent itself: it holds a gateway token and
+	// nothing else. `agents` (plural, above) manages third-party coding agents
+	// and is a different thing.
+	agentCmd := &cobra.Command{
+		Use:   "agent",
+		Short: i18n.T("cmd.agent.short"),
+	}
+	{
+		var model string
+		var force, noBrowser bool
+		var timeout time.Duration
+		agentInit := &cobra.Command{
+			Use:   "init",
+			Short: i18n.T("cmd.agent.init.short"),
+			Long:  i18n.T("cmd.agent.init.long"),
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				gw, _ := cmd.Flags().GetString("gateway")
+				if code := cli.RunAgentInit(cli.AgentInitOptions{
+					Gateway:   gw,
+					Model:     model,
+					Force:     force,
+					Timeout:   timeout,
+					NoBrowser: noBrowser,
+				}); code != 0 {
+					os.Exit(code)
+				}
+				return nil
+			},
+		}
+		agentInit.Flags().String("gateway", cli.DefaultGatewayURL(), i18n.T("agent.init.flag_gateway"))
+		agentInit.Flags().StringVar(&model, "model", "", i18n.T("agent.init.flag_model"))
+		agentInit.Flags().BoolVar(&force, "force", false, i18n.T("agent.init.flag_force"))
+		agentInit.Flags().DurationVar(&timeout, "timeout", cli.DefaultAgentInitTimeout, i18n.T("agent.init.flag_timeout"))
+		agentInit.Flags().BoolVar(&noBrowser, "no-browser", false, i18n.T("agent.init.flag_no_browser"))
+		agentCmd.AddCommand(agentInit)
+	}
+	root.AddCommand(agentCmd)
 
 	setup := &cobra.Command{
 		Use:                "setup",
@@ -229,6 +269,7 @@ func refreshCommands(root *cobra.Command) {
 		"setup":   "cmd.setup.short",
 		"status":  "cmd.status.short",
 		"agents":  "cmd.agents.short",
+		"agent":   "cmd.agent.short",
 		"models":  "cmd.models.short",
 		"lang":    "cmd.lang.short",
 		"version": "cmd.version.short",

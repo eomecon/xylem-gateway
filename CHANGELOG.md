@@ -23,6 +23,16 @@
 - **`.env.example` 补环境变量**：`VERSION`、`XYLEM_IMAGE`、`XYLEM_PORT`、`XYLEM_SURREAL_PORT`、
   `XYLEM_HOME`，各带一行「正式 / 验证」取值说明
 
+### 新增
+- **`xylem agent init`**：superagent P0 的第一个切片。设备码流程（`POST /api/auth/device` → 浏览器确认
+  → 轮询 `POST /api/auth/device/token`）跑完后，把网关地址与网关签发的设备 token 写进
+  `~/.xylem/agent.yaml`（0600，原子写）。文件已存在时不覆盖，需 `--force`，且在申请设备码之前就拒绝；
+  轮询有超时（默认 5m，且不超过设备码有效期），不会无限等待
+- **加载即校验厂商密钥**：`agent.yaml` 里出现 `api_key` / `secret` 这类字段名或 `sk-` 前缀的值
+  （含嵌套 map 与列表）时直接报错退出——agent 只持 gateway token，不持厂商密钥
+- `xylem agent`（单数，superagent 自己）与 `xylem agents`（复数，第三方编码 agent 的检测与安装）
+  是两条命令，后者行为不变
+
 ## [v2.5.1.0] - 2026-12-10
 
 ### 新增
