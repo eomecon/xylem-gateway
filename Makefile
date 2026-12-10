@@ -15,7 +15,8 @@ LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
 .DEFAULT_GOAL := build
 .PHONY: help build run serve tui status gen fmt vet test vuln e2e check dev \
-        snapshot clean install-deps docker-build
+        snapshot clean install-deps docker-build \
+        verify-up verify-down logs-verify
 
 ## help: list targets
 help:
@@ -167,3 +168,24 @@ docker-stop:
 ## docker-logs: follow docker logs
 docker-logs:
 	docker compose logs -f
+
+# ── 验证实例 ──────────────────────────────────────────────────────────
+# -p xylem-verify 是隔离的核心：没有它两个实例会用同一个项目名（目录名）互相覆盖容器和网络。
+# 端口（10179/20203）、数据目录（~/.xylem-verify）、卷名（surrealdb-data-verify）全部与正式错开。
+COMPOSE_VERIFY := docker compose -p xylem-verify -f docker-compose.yml -f docker-compose.verify.yml
+
+## verify-up: start verify instances (ports 10179/20203, isolated data)
+verify-up:
+	XYLEM_IMAGE=xylem-gateway:$(VERSION) XYLEM_PORT=10179 XYLEM_SURREAL_PORT=20203 $(COMPOSE_VERIFY) up -d
+	@echo ""
+	@echo "Verify gateway at http://localhost:10179"
+	@echo "Verify SurrealDB at ws://localhost:20203"
+	@echo ""
+
+## verify-down: stop verify instances (volumes kept)
+verify-down:
+	$(COMPOSE_VERIFY) down
+
+## logs-verify: follow verify gateway logs
+logs-verify:
+	$(COMPOSE_VERIFY) logs -f gateway
