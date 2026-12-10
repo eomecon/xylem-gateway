@@ -176,7 +176,7 @@ COMPOSE_VERIFY := docker compose -p xylem-verify -f docker-compose.yml -f docker
 
 ## verify-up: start verify instances (ports 10179/20203, isolated data)
 verify-up:
-	XYLEM_IMAGE=xylem-gateway:$(VERSION) XYLEM_PORT=10179 XYLEM_SURREAL_PORT=20203 $(COMPOSE_VERIFY) up -d
+	XYLEM_IMAGE=xylem-gateway:$(VERSION) XYLEM_HOME=$(HOME)/.xylem-verify XYLEM_PORT=10179 XYLEM_SURREAL_PORT=20203 $(COMPOSE_VERIFY) up -d
 	@echo ""
 	@echo "Verify gateway at http://localhost:10179"
 	@echo "Verify SurrealDB at ws://localhost:20203"

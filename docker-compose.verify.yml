@@ -1,37 +1,10 @@
-# 验证实例覆盖层：只能叠加在 docker-compose.yml 之上使用——
+# 验证实例覆盖层：只能叠加在 docker-compose.yml 之上使用
 #   docker compose -p xylem-verify -f docker-compose.yml -f docker-compose.verify.yml up -d
-# 单独用会缺服务定义（没有 image / command / entrypoint 等完整配置）。
-# 端口、数据目录、卷名全部与正式实例错开，两个实例可在同一台机器并行运行。
-#
-# 注意：docker compose 会合并（而非替换）多个文件的 ports 数组，所以这里不指定 ports，
-# 而是通过环境变量 XYLEM_PORT / XYLEM_SURREAL_PORT 覆盖基础文件里的端口映射。
+# 端口/数据目录/卷名与正式实例错开；容器内端口不动，避免复制基础文件的启动脚本。
 services:
   surrealdb:
-    # 容器内端口也改成 20203，与正式实例（20202）完全错开
-    command: start --user ${SURREAL_USER:-root} --pass ${SURREAL_PASS:-change-me} --bind 0.0.0.0:20203 surrealkv:/data/xylem.db
     volumes:
       - surrealdb-data-verify:/data
-
-  gateway:
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        i=0
-        until curl -sf http://surrealdb:20203/ready >/dev/null 2>&1; do
-          i=$$((i+1))
-          if [ "$$i" -ge 30 ]; then
-            echo "surrealdb not ready after 60s, starting anyway (degraded mode)" >&2
-            break
-          fi
-          sleep 2
-        done
-        chown -R "$$HOST_UID:$$HOST_GID" /home/xylem/.xylem 2>/dev/null || true
-        exec su-exec "$$HOST_UID:$$HOST_GID" xylem serve --addr :10178
-    volumes:
-      - ${XYLEM_VERIFY_HOME:-${HOME}/.xylem-verify}:/home/xylem/.xylem
-      - ./toolkit:/opt/xylem-toolkit:ro
-    environment:
-      XYLEM_SURREAL_ENDPOINT: ws://surrealdb:20203
 
 volumes:
   surrealdb-data-verify:
