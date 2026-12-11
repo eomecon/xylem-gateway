@@ -326,8 +326,7 @@ func HandleResponses(w http.ResponseWriter, r *http.Request) {
 // the answer is replayed as events, so Codex always gets a well-formed
 // stream.
 func handleResponsesStream(w http.ResponseWriter, chatReq *core.ChatRequest, model string) {
-	stream, ok := NewResponsesStream(w, model)
-	if !ok {
+	if _, ok := w.(http.Flusher); !ok {
 		resp, err := core.HandleChatInner(chatReq)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -343,28 +342,49 @@ func handleResponsesStream(w http.ResponseWriter, chatReq *core.ChatRequest, mod
 	}
 
 	start := time.Now()
+	// The stream is created on the first chunk, not here: SSE headers commit a 200, and a request
+	// that has written nothing yet must still be able to answer with the last upstream's real
+	// status when every candidate failed (see the one-shot entries).
+	var stream *ResponsesStream
+	ensure := func() *ResponsesStream {
+		if stream == nil {
+			stream, _ = NewResponsesStream(w, model)
+		}
+		return stream
+	}
 	res, err := core.StreamChat(chatReq, func(c core.Chunk) error {
-		return stream.Write(c)
+		return ensure().Write(c)
 	})
 	if err != nil {
 		if errors.Is(err, core.ErrNotStreamable) {
 			resp, herr := core.HandleChatInner(chatReq)
 			if herr != nil {
-				stream.Finish("failed", nil)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(core.ErrStatus(herr))
+				b, _ := json.Marshal(core.ErrorBody("gateway_error", herr.Error()))
+				w.Write(b)
 				core.RecordStreamRequest(chatReq, nil, herr, time.Since(start))
 				return
 			}
 			usage := resp.Usage
 			for _, ch := range resp.Choices {
-				if err := stream.Write(core.Chunk{Content: ch.Message.Content}); err != nil {
+				if err := ensure().Write(core.Chunk{Content: ch.Message.Content}); err != nil {
 					return
 				}
 			}
-			stream.Finish(respFinishReason(resp), &usage)
+			ensure().Finish(respFinishReason(resp), &usage)
 			core.RecordStreamRequest(chatReq, &core.StreamResult{
 				Model: resp.Model,
 				Usage: &usage,
 			}, nil, time.Since(start))
+			return
+		}
+		if stream == nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(core.ErrStatus(err))
+			b, _ := json.Marshal(core.ErrorBody("gateway_error", err.Error()))
+			w.Write(b)
+			core.RecordStreamRequest(chatReq, res, err, time.Since(start))
 			return
 		}
 		stream.Finish("failed", nil)
@@ -372,7 +392,7 @@ func handleResponsesStream(w http.ResponseWriter, chatReq *core.ChatRequest, mod
 		return
 	}
 	core.RecordStreamRequest(chatReq, res, nil, time.Since(start))
-	stream.Finish(resFinishReason(res), res.Usage)
+	ensure().Finish(resFinishReason(res), res.Usage)
 }
 
 // resFinishReason reports the finish reason of a streamed answer.

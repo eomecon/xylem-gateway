@@ -22,6 +22,11 @@ type ProviderConfig struct {
 	Enabled   *bool           `json:"enabled,omitempty"` // nil = enabled
 	TimeoutMs int             `json:"timeout_ms"`
 	Models    []ModelConfig   `json:"models"`
+	// DailyTokenLimit / MonthlyTokenLimit are optional, ESTIMATED allowances for the whole
+	// provider (tokens in + out, summed over its models). No vendor exposes a balance API, so
+	// this is counted from the gateway's own ledger, not read from the provider. 0 = no limit.
+	DailyTokenLimit   int64 `json:"daily_token_limit,omitempty"`
+	MonthlyTokenLimit int64 `json:"monthly_token_limit,omitempty"`
 }
 
 // AccountConfig is one account under a provider (one independent key).
@@ -43,6 +48,10 @@ type ModelConfig struct {
 	MaxOutput     int     `json:"max_output,omitempty"`
 	SupportsImage *bool   `json:"supports_image,omitempty"` // nil = unknown, filled from the model table
 	Enabled       *bool   `json:"enabled,omitempty"`        // nil = enabled
+	// DailyTokenLimit / MonthlyTokenLimit are optional, ESTIMATED allowances for this model,
+	// counted from the gateway's ledger (see ProviderConfig). 0 = no limit.
+	DailyTokenLimit   int64 `json:"daily_token_limit,omitempty"`
+	MonthlyTokenLimit int64 `json:"monthly_token_limit,omitempty"`
 }
 
 // isEnabled evaluates an optional enabled flag (nil = enabled).
@@ -120,6 +129,9 @@ type RoutingConfig struct {
 	// Cooldown configures the model-level cooldown behavior.
 	// Zero fields keep their defaults; see CooldownConfig.
 	Cooldown *CooldownConfig `json:"cooldown,omitempty"`
+	// Fallback bounds how often one request may move to another upstream after a retryable
+	// failure. Omitted = 2 (see defaultMaxReroutes).
+	Fallback *FallbackConfig `json:"fallback,omitempty"`
 	// RouterModel is reserved for a future model-based router. /api/route is
 	// deterministic today (see internal/httpapi/toolkit_rank.go) and reads neither
 	// this field nor RouterProvider, so setting them changes nothing yet.

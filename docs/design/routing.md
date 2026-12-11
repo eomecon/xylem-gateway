@@ -88,8 +88,51 @@ intent_stats.chat = { requests, errors, tokens_in, tokens_out, cached_in, score_
 ## 兜底
 
 - 首选厂商失败后，按厂商顺序换下一家；请求指定了模型但该厂商没有时，用该厂商按意图评分最高的模型
-- 同一厂商配置了多账号（`accounts`）时，在厂商内轮转
+- 同一厂商配置了多账号（`accounts`）时，在厂商内轮转（换 key 不算改道，不消耗改道次数）
 - `provider:model` 写法不兜底：目标厂商失败直接返回错误
+
+### 失败感知改道
+
+换下一家不是无条件的：先分类错误（`internal/core/fallback.go` 的 `ClassifyFailure`，单一函数、枚举结果）。
+
+| 类别 | 触发 | 改道 |
+|---|---|---|
+| `rate_limited` | 429 | 是 |
+| `quota_exceeded` | 402，或错误体里有 `insufficient_quota` / 余额不足类文案 | 是 |
+| `capacity` | 503 / 529，或错误体说 `at capacity` / `overloaded` | 是 |
+| `upstream_5xx` | 其它 5xx | 是 |
+| `network` | 连接失败、重置、TLS、等响应头超时 | 是 |
+| `client_error` | 400 / 401 / 403 / 404 / 413 / 422 等 | **否**，原样返回 |
+
+规则：
+
+- **一次请求最多改道 2 次**（`routing.fallback.max_reroutes`，`0` 表示不改道），同一个上游（`provider/model`）在一次请求里只试一次，改道次数用尽就停
+- 全部候选都失败时，返回**最后一个上游的原始状态码与错误体**（`upstream_error`），不吞成通用错误：客户端看到 429 才能自己退避
+- 流式请求只在**还没向客户端写出任何块之前**改道；已经开始推流之后的失败不改道（重放会让客户端重复看到半段答案）。因为 SSE 头一写就把 200 定死了，流对象是**收到第一个块时才创建**的，所以「一个块都没写」时失败仍然能返回上游真实状态码
+- 设计取舍：账户轮转是同一上游换 key，不算改道；冷却重排（`router_cooldown.go`）只改顺序不改选择，两者都不消耗改道次数
+
+留痕：`stats.jsonl` 每条记录新增 `fallback` 字段（老字段不动）：
+
+```json
+"fallback": {
+  "attempts": [{"provider": "openai", "model": "gpt-4o", "reason": "rate_limited", "status": 429}],
+  "served": "anthropic/claude-sonnet",
+  "reroutes": 1
+}
+```
+
+`GET /api/fallback` 汇总同一份数据（按原因、按目标上游计数 + 最近若干条改道记录），控制台「请求统计」页
+的「改道与失败原因」卡片就是它。
+
+### 额度上限（估算）
+
+`providers[].daily_token_limit` / `monthly_token_limit` 与 `models[].daily_token_limit` /
+`monthly_token_limit` 可选。配置后，候选排序把「按账本估算的用量是否已超」作为**第一约束**：超额的
+候选排到未超额之后（只改顺序、不剔除——超额也要能答，只是不再优先）。
+
+这些数字**是估算**：各家厂商都没有查询余额的接口，网关只能把 `stats.jsonl` 里的 tokens 按日/月累加。
+别的机器、别的进程用同一个账号，或厂商在月中重置额度，估算都会和真实余量不一致，所以它只用于排序，
+不做请求拦截。
 
 ## 停用
 

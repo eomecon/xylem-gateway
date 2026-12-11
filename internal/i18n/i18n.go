@@ -307,6 +307,16 @@ var zhMessages = map[string]string{
 	"verify.codex":      `codex exec "只回复两个字：收到"`,
 	"verify.opencode":   `opencode run "只回复两个字：收到"`,
 	"verify.omp":        `omp -p "只回复两个字：收到"`,
+
+	// fallback (failure-aware rerouting)
+	"fallback.reason.rate_limited":    "限流（429）",
+	"fallback.reason.quota_exceeded":  "额度耗尽",
+	"fallback.reason.capacity":        "容量打满（503/529）",
+	"fallback.reason.upstream_5xx":    "上游 5xx",
+	"fallback.reason.network":         "网络错误 / 超时",
+	"fallback.reason.client_error":    "请求自身错误（不改道）",
+	"fallback.reason.budget_exceeded": "预估额度已超（仅影响排序）",
+	"fallback.note":                   "统计来自网关自己的请求账本。额度是按账本里的 token 数估算的，不查询厂商真实余额——各家都没有这个接口，数字只能当参考。",
 }
 
 var enMessages = map[string]string{
@@ -512,4 +522,14 @@ var enMessages = map[string]string{
 	"verify.codex":      `codex exec "reply with exactly: ok"`,
 	"verify.opencode":   `opencode run "reply with exactly: ok"`,
 	"verify.omp":        `omp -p "reply with exactly: ok"`,
+
+	// fallback (failure-aware rerouting)
+	"fallback.reason.rate_limited":    "rate limited (429)",
+	"fallback.reason.quota_exceeded":  "quota exhausted",
+	"fallback.reason.capacity":        "model at capacity (503/529)",
+	"fallback.reason.upstream_5xx":    "upstream 5xx",
+	"fallback.reason.network":         "network error / timeout",
+	"fallback.reason.client_error":    "request error (not rerouted)",
+	"fallback.reason.budget_exceeded": "estimated allowance exceeded (ordering only)",
+	"fallback.note":                   "Counted from this gateway's own request ledger. Allowances are estimated from the tokens the ledger has seen — no vendor exposes a real balance API, so treat the numbers as a reference.",
 }

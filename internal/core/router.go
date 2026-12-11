@@ -87,7 +87,49 @@ func (r *ModelRegistry) Select(req *ChatRequest, ctxLen int) ([]RouteDecision, e
 		}
 		return nil, errors.New("no available models configured")
 	}
-	return candidates, nil
+	// The estimated token allowance is the first constraint: a provider or model that has
+	// already spent its configured pool is only picked when nothing else is left.
+	// (collectCandidates already applied the health/cooldown ordering.)
+	return r.preferWithinBudget(candidates), nil
+}
+
+// preferWithinBudget is applied on top of the health/cooldown ordering: candidates inside their
+// configured (estimated) allowance keep their order, exhausted ones move behind them. It only
+// reorders — never drops — so an exhausted pool still answers, it just stops being preferred.
+func (r *ModelRegistry) preferWithinBudget(cands []RouteDecision) []RouteDecision {
+	if len(cands) < 2 {
+		return cands
+	}
+	within := make([]RouteDecision, 0, len(cands))
+	over := make([]RouteDecision, 0, len(cands))
+	for _, c := range cands {
+		if r.candidateOverBudget(c) {
+			over = append(over, c)
+			continue
+		}
+		within = append(within, c)
+	}
+	if len(over) == 0 {
+		return cands
+	}
+	return append(within, over...)
+}
+
+// candidateOverBudget resolves the candidate's model config and asks the estimator. The caller
+// holds the read lock (Select).
+func (r *ModelRegistry) candidateOverBudget(c RouteDecision) bool {
+	p, ok := r.Providers[c.Provider]
+	if !ok {
+		return false
+	}
+	var m *ModelConfig
+	for i := range p.Models {
+		if p.Models[i].Name == c.Model {
+			m = &p.Models[i]
+			break
+		}
+	}
+	return r.overBudget(p, m)
 }
 
 // collectCandidates gathers route candidates in provider priority order; inside each provider the

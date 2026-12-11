@@ -136,6 +136,36 @@ tables. The providers page reorders by drag or `↑`/`↓` (`commitOrder` → `p
 `↑`/`↓` is therefore meaningful. `estimateContextLength` returns tokens (`chars/4`); comparing raw
 characters made 128k models reject ~30k-token prompts.
 
+### Failure-aware rerouting (`internal/core/fallback.go`)
+
+`HandleWithFallback` and `StreamWithFallback` share one per-request `fallbackPolicy`:
+`ClassifyFailure` maps an error onto `FallbackReason` (`rate_limited`, `quota_exceeded`,
+`capacity`, `upstream_5xx`, `network` retryable; `client_error` not), the policy bounds reroutes
+(`routing.fallback.max_reroutes`, default 2, pointer so an explicit 0 works), dedupes on
+`provider/model`, and accumulates `ChatRequest.Fallback`, which lands in the ledger.
+
+- A `client_error` (400/401/403/404/413/422, or `context.Canceled`) must return **immediately** —
+  it used to walk every provider and burn quota on an answer that can never differ.
+- When every candidate fails, return the **last upstream error verbatim**; `ErrStatus` now passes an
+  `*UpstreamError` status through (429 stays 429), and `ErrorResponse` labels it `upstream_error`.
+  Do not re-wrap it into a generic 500 — the client's retry depends on the status.
+- Streaming: `streamVia` returns `delivered`; once a chunk reached the client the loop returns the
+  error instead of trying the next provider (otherwise the client renders the answer twice). The
+  entry points create the SSE writer **on the first chunk**, not before: `sse.New` commits 200, so
+  an eager writer makes "return the upstream's 429" impossible for streamed requests.
+- Account rotation inside one provider is a key-level retry, not a reroute: it does not consume
+  the reroute budget. Cooldown ordering likewise only reorders.
+- Token allowances (`daily_token_limit` / `monthly_token_limit`) are **estimates** counted from
+  `stats.jsonl` (`budget.go`); nothing queries a vendor balance because no vendor exposes one.
+  `preferWithinBudget` only reorders candidates — merging it into a drop would turn "over
+  estimate" into "no available models".
+
+**Cooldown state leaks between tests unless isolated.** `cooldownPath()` falls back to the real
+`~/.xylem/cooldown.json`, so a test that 429s provider "primary" cools it for the *next* test (or
+the user's gateway), which reads as "the 400 was answered by another provider". `core`'s
+`TestMain` now sets `XYLEM_COOLDOWN`; any helper that loads a registry should `t.Setenv` its own
+path. Same rule as `XYLEM_STATS`.
+
 ### Model cooldown ordering
 
 `preferHealthy` (`router.go`) reorders one provider's candidates in four groups. Cooldown outranks

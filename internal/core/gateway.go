@@ -229,22 +229,32 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 	if providerFilter == "" {
 		order = r.cooldownAwareProviderOrder(r.providerPriority())
 	}
-	var lastErr error
+	// The reroute budget is per request: it bounds how many upstreams one turn may burn, refuses to
+	// retry an error another upstream would reproduce (a 400 stays a 400 everywhere), and keeps the
+	// trace that ends up in the ledger.
+	policy := r.newFallbackPolicy(req)
+	var lastErr, lastUpstreamErr error
 	for _, name := range order {
 		p, ok := r.Providers[name]
 		if !ok {
-			if lastErr == nil {
-				lastErr = errors.New("provider not found: " + name)
-			}
 			continue
 		}
 		cand, cerr := r.modelFor(req, name, candidates)
 		if cerr != nil {
-			lastErr = cerr
+			if lastErr == nil {
+				lastErr = cerr
+			}
 			continue
 		}
+		if policy.attempted(cand.Provider, cand.Model) {
+			continue
+		}
+		policy.noteTried(cand.Provider, cand.Model)
 		client := r.Clients[name]
 		accounts := r.accountOrder(p)
+		// An account switch is a key-level retry of the SAME upstream (different quota), so it does
+		// not consume the reroute budget; the dedupe above is what stops an upstream being reached
+		// twice through the provider order.
 		if len(accounts) == 0 {
 			// no accounts configured: do not pass the platform key, keep only inbound session headers (local mocks etc.)
 			attemptStart := time.Now()
@@ -253,9 +263,13 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
 				attachRoute(resp, cand)
+				policy.trace.serve(cand.Provider, cand.Model)
 				return resp, nil
 			}
-			lastErr = err
+			lastErr, lastUpstreamErr = err, err
+			if !policy.reroute(cand.Provider, cand.Model, err) {
+				return nil, lastUpstreamErr
+			}
 			continue
 		}
 		// account-level failover: switch to the next account when one fails
@@ -267,11 +281,20 @@ func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, err
 			if err == nil {
 				r.markAccountSuccess(name, acc)
 				attachRoute(resp, cand)
+				policy.trace.serve(cand.Provider, cand.Model)
 				return resp, nil
 			}
 			r.markAccountFailure(name, acc)
-			lastErr = err
+			lastErr, lastUpstreamErr = err, err
+			if !policy.reroute(cand.Provider, cand.Model, err) {
+				return nil, lastUpstreamErr
+			}
 		}
+	}
+	if lastUpstreamErr != nil {
+		// Every candidate failed: hand back the LAST upstream answer verbatim (status + body), so
+		// the client can tell a 429 from a 500 instead of reading a generic gateway error.
+		return nil, lastUpstreamErr
 	}
 	if lastErr == nil {
 		lastErr = errors.New("all providers failed")
@@ -344,9 +367,18 @@ func ErrorResponse(err error) map[string]any {
 	if errors.As(err, &br) {
 		code = "bad_request"
 	}
+	// The last upstream's own answer: its body becomes the message verbatim, so a client sees
+	// "insufficient_quota" / "model is overloaded" instead of a generic gateway error.
+	var ue *UpstreamError
+	if errors.As(err, &ue) {
+		code = "upstream_error"
+	}
 	return map[string]any{"error": GatewayError{Code: code, Message: err.Error()}}
 }
 
+// ErrStatus maps an error onto the HTTP status the client receives. An upstream error keeps the
+// upstream's own status (429 stays 429, 402 stays 402): turning every upstream failure into a 500
+// is what made "at capacity" indistinguishable from "the gateway is broken" for the agents.
 func ErrStatus(err error) int {
 	var nf *NotFoundError
 	if errors.As(err, &nf) {
@@ -355,6 +387,12 @@ func ErrStatus(err error) int {
 	var br *BadRequestError
 	if errors.As(err, &br) {
 		return http.StatusBadRequest
+	}
+	var ue *UpstreamError
+	if errors.As(err, &ue) {
+		if ue.StatusCode >= 400 && ue.StatusCode <= 599 {
+			return ue.StatusCode
+		}
 	}
 	return http.StatusInternalServerError
 }

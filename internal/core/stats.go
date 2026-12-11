@@ -35,6 +35,10 @@ type RequestLog struct {
 	// Score is the intent-weighted breakdown of the served model (nil for requests that never got
 	// as far as a route pick, and for lines written before this was tracked).
 	Score *ScoreBreakdown `json:"score,omitempty"`
+	// Fallback explains a rerouted request: which upstreams were tried, why each was abandoned and
+	// which one finally served it. Absent on the first attempt's success and on older lines, so
+	// readers that do not know the field keep working.
+	Fallback *FallbackTrace `json:"fallback,omitempty"`
 }
 
 // IntentStat aggregates one intent's traffic. Every ratio the console shows has its numerator here
@@ -130,7 +134,41 @@ var (
 	statsIntent = map[string]int64{}
 	intentStats = map[string]*IntentStat{}
 	statsRecent []RequestLog
+	// fallbacks accumulates the reroute counters (see FallbackReport).
+	fallbacks = newFallbackAgg()
 )
+
+// fallbackAgg tallies the reroute outcomes of every recorded request.
+type fallbackAgg struct {
+	requests int64
+	served   int64
+	failed   int64
+	reroutes int64
+	byReason map[string]int64
+	byTarget map[string]int64
+}
+
+func newFallbackAgg() *fallbackAgg {
+	return &fallbackAgg{byReason: map[string]int64{}, byTarget: map[string]int64{}}
+}
+
+// add folds one request's trace into the counters.
+func (a *fallbackAgg) add(t *FallbackTrace) {
+	if t == nil || len(t.Attempts) == 0 {
+		return
+	}
+	a.requests++
+	if t.Served != "" {
+		a.served++
+	} else {
+		a.failed++
+	}
+	a.reroutes += int64(t.Reroutes)
+	for _, att := range t.Attempts {
+		a.byReason[string(att.Reason)]++
+		a.byTarget[att.Provider+"/"+att.Model]++
+	}
+}
 
 func recordStat(l RequestLog) {
 	ensureStats()
@@ -189,6 +227,8 @@ func applyStatLocked(l RequestLog) {
 	if len(statsRecent) > maxRecentLogs {
 		statsRecent = statsRecent[:maxRecentLogs]
 	}
+	fallbacks.add(l.Fallback)
+	budgetAdd(l)
 }
 
 // ensureStats loads stats.jsonl once and opens it for appending.
@@ -362,6 +402,9 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 		l.Status = "error"
 		l.Error = err.Error()
 	}
+	if req != nil && req.Fallback != nil && !req.Fallback.empty() {
+		l.Fallback = req.Fallback
+	}
 	recordStat(l)
 }
 
@@ -380,7 +423,68 @@ func RecordRejected(source, client, requested, reason string) {
 	})
 }
 
-// clientRule maps User-Agent fragments to a display name. The first matching
+// FallbackReasonView pairs a reason code with its localized label, so a CLI or a script that
+// calls /api/fallback does not have to carry its own translation table.
+type FallbackReasonView struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+	Count int64  `json:"count"`
+}
+
+// FallbackReport is the /api/fallback payload: how often requests had to change upstream, why,
+// and which upstreams absorbed them. Everything here is counted from the ledger, so it survives a
+// restart exactly as far as stats.jsonl does.
+type FallbackReport struct {
+	Requests    int64            `json:"requests"`
+	Served      int64            `json:"served"`
+	Failed      int64            `json:"failed"`
+	Reroutes    int64            `json:"reroutes"`
+	MaxReroutes int              `json:"max_reroutes"`
+	ByReason    map[string]int64 `json:"by_reason"`
+	ByTarget    map[string]int64 `json:"by_target"`
+	Recent      []RequestLog     `json:"recent"`
+	Budget      []BudgetView     `json:"budget"`
+}
+
+// GetFallbackReport snapshots the reroute counters and the last few requests that needed a
+// reroute. maxRecent caps how many per-request traces are returned; the aggregate is complete.
+func GetFallbackReport(maxRecent int) FallbackReport {
+	ensureStats()
+	statsMu.Lock()
+	report := FallbackReport{
+		Requests: fallbacks.requests,
+		Served:   fallbacks.served,
+		Failed:   fallbacks.failed,
+		Reroutes: fallbacks.reroutes,
+		ByReason: make(map[string]int64, len(fallbacks.byReason)),
+		ByTarget: make(map[string]int64, len(fallbacks.byTarget)),
+	}
+	for k, v := range fallbacks.byReason {
+		report.ByReason[k] = v
+	}
+	for k, v := range fallbacks.byTarget {
+		report.ByTarget[k] = v
+	}
+	report.Recent = []RequestLog{}
+	for _, l := range statsRecent {
+		if l.Fallback == nil || len(l.Fallback.Attempts) == 0 {
+			continue
+		}
+		report.Recent = append(report.Recent, l)
+		if maxRecent > 0 && len(report.Recent) >= maxRecent {
+			break
+		}
+	}
+	statsMu.Unlock()
+
+	if reg := loadRegistry(); reg != nil {
+		report.MaxReroutes = reg.maxReroutes()
+		report.Budget = reg.budgetViews()
+	}
+	return report
+}
+
+// clientRule maps User-Agent fragments to a display name. The first match
 // rule wins, so product tokens are listed before the generic SDK/HTTP ones: a
 // UA that carries both "claude-cli" and "openai/" is Claude Code, not an SDK.
 type clientRule struct {

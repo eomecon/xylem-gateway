@@ -226,6 +226,28 @@ const EN = {
   "还没有请求。把 Agent 指向网关后随便发一条消息，这里就会出现记录。": "No requests yet. Point an agent at the gateway and send a message.",
   "失败": "failed",
   "拒绝": "rejected",
+  // fallback (failure-aware rerouting)
+  "改道请求": "rerouted",
+  "首个上游失败后换了上游": "first upstream failed, another was tried",
+  "改道后成功": "served after reroute",
+  "最终由另一家答完": "another upstream finished the answer",
+  "全部失败": "all failed",
+  "返回最后一个上游的原始错误": "the last upstream's own error is returned",
+  "改道上限": "reroute budget",
+  "每次请求最多改道次数": "max reroutes per request",
+  "网关未提供改道统计": "this gateway does not report reroutes",
+  "还没有需要改道的请求": "no request has needed a reroute yet",
+  "失败原因": "failure reason",
+  "次数": "count",
+  "请求模型": "requested model",
+  "尝试过（原因）": "tried (reason)",
+  "最终命中": "served by",
+  "今日估算": "est. today",
+  "本月估算": "est. month",
+  "日上限": "daily cap",
+  "月上限": "monthly cap",
+  "已超（估算）": "exceeded (est.)",
+  "有余量": "within allowance",
 
   // toolkit
   "工具包": "Toolkit",
@@ -1023,8 +1045,15 @@ function renderHealth(h) {
 
 async function loadStats() {
   try {
-    const s = await api("/api/stats");
+    // One page refresh, two endpoints: /api/stats carries the traffic, /api/fallback the reroute
+    // story. A gateway older than the fallback feature answers 404 there, which must not blank
+    // the stats page.
+    const [s, fb] = await Promise.all([
+      api("/api/stats"),
+      api("/api/fallback").catch(() => null),
+    ]);
     renderStats(s);
+    renderFallback(fb);
     $("statsUpdated").textContent = tr("更新于 ") + new Date().toLocaleTimeString();
   } catch (e) {
     $("statRecent").innerHTML = '<div class="empty-state"><div class="icon">◇</div>' + tr("无法读取统计：") + escapeHtml(e.message) + "</div>";
@@ -1129,6 +1158,92 @@ function renderStats(s) {
       }).join("")}</tbody>
     </table>`;
   localizeDom();
+}
+
+/* ---------- fallback (failure-aware rerouting) ---------- */
+// The gateway returns reason codes; the labels live here so the console's own language toggle
+// decides what the reader sees (the API also ships a localized label, used by CLI/scripts).
+const FALLBACK_REASONS = {
+  rate_limited: ["限流", "rate limited"],
+  quota_exceeded: ["额度耗尽", "quota exhausted"],
+  capacity: ["容量打满", "at capacity"],
+  upstream_5xx: ["上游 5xx", "upstream 5xx"],
+  network: ["网络 / 超时", "network / timeout"],
+  client_error: ["请求错误 · 不改道", "request error · not rerouted"],
+  budget_exceeded: ["预估额度已超", "over estimate"],
+};
+
+function reasonLabel(code) {
+  const e = FALLBACK_REASONS[code];
+  if (!e) return code || "–";
+  return LANG === "zh" ? e[0] : e[1];
+}
+
+function renderFallback(fb) {
+  const grid = $("fallbackGrid"), box = $("statFallback");
+  if (!grid || !box) return;
+  if (!fb) {
+    grid.innerHTML = "";
+    box.innerHTML = '<span class="muted">' + escapeHtml(tr("网关未提供改道统计")) + "</span>";
+    return;
+  }
+  const requests = fb.requests || 0;
+  const maxReroutes = fb.max_reroutes === undefined ? "–" : fb.max_reroutes;
+  grid.innerHTML = `
+    <div class="stat-card"><div class="stat-label">${tr("改道请求")}</div><div class="stat-value">${requests}</div><div class="stat-sub">${tr("首个上游失败后换了上游")}</div></div>
+    <div class="stat-card"><div class="stat-label">${tr("改道后成功")}</div><div class="stat-value" style="color:#4ade80;">${fb.served || 0}</div><div class="stat-sub">${tr("最终由另一家答完")}</div></div>
+    <div class="stat-card"><div class="stat-label">${tr("全部失败")}</div><div class="stat-value" style="color:${fb.failed ? "#ff8b8e" : "var(--text-1)"};">${fb.failed || 0}</div><div class="stat-sub">${tr("返回最后一个上游的原始错误")}</div></div>
+    <div class="stat-card"><div class="stat-label">${tr("改道上限")}</div><div class="stat-value">${maxReroutes}</div><div class="stat-sub">${tr("每次请求最多改道次数")}</div></div>`;
+
+  const reasons = fb.reasons && fb.reasons.length ? fb.reasons : [];
+  const recent = fb.recent || [];
+  const budget = fb.budget || [];
+  if (!requests && !budget.length) {
+    box.innerHTML = '<span class="muted">' + escapeHtml(tr("还没有需要改道的请求")) + "</span>";
+    return;
+  }
+
+  let html = "";
+  if (reasons.length) {
+    html += `<table class="stat-table">
+      <thead><tr><th>${tr("失败原因")}</th><th class="num" style="width:90px;">${tr("次数")}</th></tr></thead>
+      <tbody>${reasons.map(r => `<tr>
+        <td>${escapeHtml(reasonLabel(r.code))} <span class="muted mono">${escapeHtml(r.code)}</span></td>
+        <td class="num">${r.count}</td></tr>`).join("")}</tbody></table>`;
+  }
+  if (recent.length) {
+    html += `<table class="stat-table" style="margin-top:10px;">
+      <thead><tr><th style="width:140px;">${tr("时间")}</th><th style="width:14%;">${tr("请求模型")}</th>
+        <th>${tr("尝试过（原因）")}</th><th style="width:20%;">${tr("最终命中")}</th></tr></thead>
+      <tbody>${recent.map(r => {
+        const trace = r.fallback || {};
+        const attempts = (trace.attempts || []).map(a =>
+          `<span class="mono">${escapeHtml(a.provider)}/${escapeHtml(a.model)}</span> <span class="muted">${escapeHtml(reasonLabel(a.reason))}${a.status ? " " + a.status : ""}</span>`).join("<br>");
+        const served = trace.served
+          ? `<span class="mono">${escapeHtml(trace.served)}</span>`
+          : `<span class="badge err">${tr("全部失败")}</span>`;
+        return `<tr>
+          <td class="muted mono">${escapeHtml(r.time)}</td>
+          <td class="mono">${escapeHtml(r.requested || "-")}</td>
+          <td>${attempts || '<span class="muted">–</span>'}</td>
+          <td>${served}</td></tr>`;
+      }).join("")}</tbody></table>`;
+  }
+  if (budget.length) {
+    html += `<table class="stat-table" style="margin-top:10px;">
+      <thead><tr><th>${tr("厂商 / 模型")}</th><th class="num">${tr("今日估算")}</th><th class="num">${tr("本月估算")}</th>
+        <th class="num">${tr("日上限")}</th><th class="num">${tr("月上限")}</th><th style="width:110px;">${tr("状态")}</th></tr></thead>
+      <tbody>${budget.map(b => `<tr>
+        <td class="mono">${escapeHtml(b.provider)}/${escapeHtml(b.model)}</td>
+        <td class="num">${fmtNum(b.used_day)}</td>
+        <td class="num">${fmtNum(b.used_month)}</td>
+        <td class="num muted">${b.day_limit ? fmtNum(b.day_limit) : "–"}</td>
+        <td class="num muted">${b.month_limit ? fmtNum(b.month_limit) : "–"}</td>
+        <td>${b.over_budget
+          ? `<span class="badge err">${tr("已超（估算）")}</span>`
+          : `<span class="badge ok">${tr("有余量")}</span>`}</td></tr>`).join("")}</tbody></table>`;
+  }
+  box.innerHTML = html;
 }
 
 const VIEWS = {

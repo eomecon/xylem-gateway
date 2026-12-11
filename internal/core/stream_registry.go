@@ -57,25 +57,29 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 		// Same provider-level cooldown ordering as the one-shot path.
 		order = r.cooldownAwareProviderOrder(r.providerPriority())
 	}
-
+	// Same reroute budget as the one-shot path. The extra rule here is the delivery boundary:
+	// once a chunk reached the client, no reroute may happen (see streamVia).
+	policy := r.newFallbackPolicy(req)
 	var lastErr error
 	for _, name := range order {
 		p, ok := r.Providers[name]
 		if !ok {
-			if lastErr == nil {
-				lastErr = errors.New("provider not found: " + name)
-			}
 			continue
 		}
 		cand, cerr := r.modelFor(req, name, candidates)
 		if cerr != nil {
-			lastErr = cerr
+			if lastErr == nil {
+				lastErr = cerr
+			}
 			continue
 		}
+		if policy.attempted(cand.Provider, cand.Model) {
+			continue
+		}
+		policy.noteTried(cand.Provider, cand.Model)
 		client := r.Clients[name]
 		if _, ok := client.(StreamClient); !ok {
-			// The provider has no streaming client: the caller falls back to
-			// the one-shot path.
+			// The provider has no streaming client: the caller falls back to the one-shot path.
 			if lastErr == nil {
 				lastErr = ErrNotStreamable
 			}
@@ -83,25 +87,33 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 		}
 		accounts := r.accountOrder(p)
 		if len(accounts) == 0 {
-			res, err := r.streamVia(client, cand, req, "", fn)
+			res, delivered, err := r.streamVia(client, cand, req, "", fn)
 			r.updateHealth(name, cand.Model, 0, err != nil)
 			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
+				policy.trace.serve(cand.Provider, cand.Model)
 				return res, nil
 			}
 			lastErr = err
+			if delivered || !policy.reroute(cand.Provider, cand.Model, err) {
+				return res, lastErr
+			}
 			continue
 		}
 		for _, acc := range accounts {
-			res, err := r.streamVia(client, cand, req, acc.APIKey, fn)
+			res, delivered, err := r.streamVia(client, cand, req, acc.APIKey, fn)
 			r.updateHealth(name, cand.Model, 0, err != nil)
 			r.updateCooldown(name, cand.Model, err)
 			if err == nil {
 				r.markAccountSuccess(name, acc)
+				policy.trace.serve(cand.Provider, cand.Model)
 				return res, nil
 			}
 			r.markAccountFailure(name, acc)
 			lastErr = err
+			if delivered || !policy.reroute(cand.Provider, cand.Model, err) {
+				return res, lastErr
+			}
 		}
 	}
 	if lastErr == nil {
@@ -112,13 +124,13 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 
 // streamVia runs one streaming attempt and reports what it learned.
 //
-// The failover boundary is the first delivered chunk: once the client has
-// seen a chunk, a failure is reported as-is instead of being retried on the
-// next provider (the client would get the text twice).
-func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req *ChatRequest, apiKey string, fn func(Chunk) error) (*StreamResult, error) {
+// The failover boundary is the first delivered chunk: once the client has seen a chunk, a failure
+// is reported as-is (delivered=true) instead of being retried on the next provider — replaying the
+// answer would duplicate the text the client already rendered.
+func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req *ChatRequest, apiKey string, fn func(Chunk) error) (*StreamResult, bool, error) {
 	sc, ok := client.(StreamClient)
 	if !ok {
-		return nil, ErrNotStreamable
+		return nil, false, ErrNotStreamable
 	}
 	// The upstream must be called with the routed model, not the requested
 	// one: "auto" is a gateway-side name the upstream knows nothing about.
@@ -151,13 +163,13 @@ func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req
 			// The client already has part of the answer. Failing over now
 			// would duplicate it, so report the error and let the caller end
 			// the stream.
-			return res, err
+			return res, true, err
 		}
-		return nil, err
+		return nil, false, err
 	}
 	c := cand
 	res.Route = &c
-	return res, nil
+	return res, true, nil
 }
 
 // RecordStreamRequest records a streamed request in the ledger. The one-shot
@@ -197,6 +209,9 @@ func RecordStreamRequest(req *ChatRequest, res *StreamResult, err error, d time.
 	if err != nil {
 		l.Status = "error"
 		l.Error = err.Error()
+	}
+	if req != nil && req.Fallback != nil && !req.Fallback.empty() {
+		l.Fallback = req.Fallback
 	}
 	recordStat(l)
 }

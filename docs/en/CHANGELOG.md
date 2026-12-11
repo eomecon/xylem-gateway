@@ -25,6 +25,24 @@ their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release
   `XYLEM_SURREAL_PORT`, `XYLEM_HOME`, each with a one-line note on production vs verification values
 
 ### Added
+- **Failure-aware rerouting**: when an upstream refuses to serve, the request moves to the next one
+  inside the same turn instead of handing the client a generic error. Classification lives in one
+  function (`internal/core/fallback.go`): 429 rate limits, 402/`insufficient_quota`, 503/529
+  `at capacity`/`overloaded`, other 5xx, connection and timeout failures all reroute; 400/401/403/
+  404/413/422 — the request's own problem — are returned unchanged. At most 2 reroutes per request
+  (`routing.fallback.max_reroutes`), each upstream is tried once, and when everything fails the
+  client gets the **last upstream's own status and body** (no longer flattened into a 500). A
+  streamed request reroutes only before the first chunk reaches the client — after that the error
+  is handed over, never replayed. Every `stats.jsonl` record gains a `fallback` field (attempts,
+  reason enum, final target), `GET /api/fallback` aggregates it, and the console's Requests page
+  has a new "reroutes and failure reasons" card
+- **Token allowances (estimated, optional)**: `providers[]` / `models[]` accept
+  `daily_token_limit` and `monthly_token_limit`. When set, the estimated usage becomes the first
+  ordering constraint (over-allowance candidates move behind, never dropped). The numbers are
+  estimates — no vendor exposes a real balance API, which the code comments, i18n strings and
+  console all say
+- **`GET /api/fallback`**: reroute counts by failure reason and by target upstream, the latest
+  rerouted requests, and the estimated allowances
 - **`make verify` runs the full acceptance pipeline in one command**: build → start verify stack
   (ports 10179/20203, isolated project name `xylem-verify`) → wait healthy (up to 60s, 10 curl
   attempts) → smoke test (`/health` + `/v1/models`) → tear down (`down` without `-v`). Any step

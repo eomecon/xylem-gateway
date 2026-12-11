@@ -28,6 +28,10 @@ func resetStatsForTestWithTruncate(truncate bool) {
 	statsIntent = map[string]int64{}
 	intentStats = map[string]*IntentStat{}
 	statsRecent = nil
+	fallbacks = newFallbackAgg()
+	usageMu.Lock()
+	usageCounts = newUsageBucket()
+	usageMu.Unlock()
 	statsMu.Unlock()
 	statsFileMu.Lock()
 	if statsOut != nil {

@@ -103,6 +103,10 @@ type ChatRequest struct {
 	// Intent is the classified task type (chat/code/reasoning/long). Set once by Select before
 	// routing; recorded in the request ledger and never accepted from the client.
 	Intent string `json:"-"`
+	// Fallback is the reroute trace of this request: which upstreams failed and why. Filled in
+	// by the gateway while the request runs (so it survives into the stats ledger and the
+	// streaming path, which build their records separately) and never accepted from the client.
+	Fallback *FallbackTrace `json:"-"`
 }
 
 type Usage struct {

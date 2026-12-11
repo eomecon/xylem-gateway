@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem-gateway/internal/i18n"
 	"github.com/eomecon/xylem-gateway/internal/install"
 	"github.com/eomecon/xylem-gateway/internal/protocol"
 	"github.com/eomecon/xylem-gateway/internal/web"
@@ -223,6 +224,42 @@ func ProviderModels(w http.ResponseWriter, r *http.Request, name string) {
 // Stats GET /api/stats
 func Stats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, core.GetStats())
+}
+
+// fallbackResponse is the /api/fallback payload: the aggregate counters plus the reason labels
+// (localized here, so a CLI or a script reading the endpoint needs no translation table).
+type fallbackResponse struct {
+	core.FallbackReport
+	Reasons []core.FallbackReasonView `json:"reasons"`
+	Note    string                    `json:"note"`
+}
+
+// Fallback GET /api/fallback
+//
+// Failure-aware rerouting: how many requests had to change upstream, why, and which upstream
+// absorbed them — plus the estimated token allowances behind the budget ordering. The numbers
+// come from the request ledger; the allowances are an estimate of this gateway's own traffic
+// (no vendor exposes a real balance), which the note says in so many words.
+func Fallback(w http.ResponseWriter, r *http.Request) {
+	report := core.GetFallbackReport(50)
+	out := fallbackResponse{FallbackReport: report, Note: i18n.T("fallback.note")}
+	out.Reasons = []core.FallbackReasonView{}
+	for _, reason := range []core.FallbackReason{
+		core.ReasonRateLimited, core.ReasonQuota, core.ReasonCapacity,
+		core.ReasonUpstream, core.ReasonNetwork, core.ReasonClientError,
+		core.ReasonBudget,
+	} {
+		count := report.ByReason[string(reason)]
+		if count == 0 {
+			continue
+		}
+		out.Reasons = append(out.Reasons, core.FallbackReasonView{
+			Code:  string(reason),
+			Label: i18n.T("fallback.reason." + string(reason)),
+			Count: count,
+		})
+	}
+	writeJSON(w, 200, out)
 }
 
 // InstallScript GET /install

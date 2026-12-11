@@ -16,6 +16,13 @@ import (
 // away. The one-shot path is still there as a fallback: an upstream that
 // does not stream (or that answers a stream request with a plain body) is
 // called the old way and the result is replayed as chunks.
+//
+// The stream object is created lazily, on the first chunk, and that is what
+// makes the reroute rule expressible: SSE headers commit a 200 status, so a
+// request that has written nothing yet can still be answered with the last
+// upstream's real status and body instead of an empty 200 stream. Once a
+// chunk has been handed over, no reroute may happen — the client already has
+// part of the answer and replaying it would duplicate text.
 
 // streamFallback replays a completed answer as a stream.
 //
@@ -54,11 +61,9 @@ func respFinishReason(resp *core.ChatResponse) string {
 // frame. When the upstream cannot stream, the answer is fetched in one shot
 // and replayed, so the client always gets a valid stream.
 func StreamChatCompletions(w http.ResponseWriter, req *core.ChatRequest) {
-	// The SSE headers have to be written before the first chunk. If the
-	// writer cannot flush, fall back to a plain JSON answer instead of
-	// writing frames nobody can flush.
-	stream, ok := protocol.NewChatStream(w, req.Model)
-	if !ok {
+	// Without a flusher there is no real stream to write: answer in one
+	// shot instead of composing frames nobody can flush.
+	if _, ok := w.(http.Flusher); !ok {
 		resp, err := core.HandleChat(req)
 		if err != nil {
 			writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
@@ -68,34 +73,50 @@ func StreamChatCompletions(w http.ResponseWriter, req *core.ChatRequest) {
 		return
 	}
 
+	var stream *protocol.ChatStream
+	ensure := func() *protocol.ChatStream {
+		if stream == nil {
+			stream, _ = protocol.NewChatStream(w, req.Model)
+		}
+		return stream
+	}
+
 	start := time.Now()
 	res, err := core.StreamChat(req, func(c core.Chunk) error {
-		return stream.Write(c)
+		return ensure().Write(c)
 	})
 	if err != nil {
 		// The upstream cannot stream: fetch the whole answer and replay it.
 		if errors.Is(err, core.ErrNotStreamable) {
 			resp, herr := core.HandleChat(req)
 			if herr != nil {
-				stream.Finish("stop")
+				writeJSON(w, core.ErrStatus(herr), core.ErrorResponse(herr))
 				core.RecordStreamRequest(req, nil, herr, time.Since(start))
 				return
 			}
-			streamFallback(w, req, resp, stream.Write, func(f string) { stream.Finish(f) })
+			streamFallback(w, req, resp, ensure().Write, func(f string) { ensure().Finish(f) })
 			core.RecordStreamRequest(req, &core.StreamResult{
 				Model: resp.Model,
 				Usage: &resp.Usage,
 			}, nil, time.Since(start))
 			return
 		}
-		// A real failure: end the stream cleanly so the client is not left
-		// waiting, and record the error.
+		if stream == nil {
+			// Nothing reached the client: hand it the last upstream's own
+			// status and body. Every exhausted candidate already produced a
+			// 429/5xx; an empty 200 stream would hide which one it was.
+			writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+			core.RecordStreamRequest(req, res, err, time.Since(start))
+			return
+		}
+		// A real failure mid-answer: end the stream cleanly so the client is
+		// not left waiting, and record the error.
 		stream.Finish("error")
 		core.RecordStreamRequest(req, res, err, time.Since(start))
 		return
 	}
 	core.RecordStreamRequest(req, res, nil, time.Since(start))
-	stream.Finish(streamFinish(res))
+	ensure().Finish(streamFinish(res))
 }
 
 // streamFinish reports the finish reason of a streamed answer.
@@ -112,8 +133,7 @@ func streamFinish(res *core.StreamResult) string {
 // but wastes the whole point of streaming: the client would show nothing
 // until the answer is complete.
 func StreamMessages(w http.ResponseWriter, req *core.ChatRequest, model string) {
-	stream, ok := protocol.NewAnthropicStream(w, model)
-	if !ok {
+	if _, ok := w.(http.Flusher); !ok {
 		resp, err := core.HandleChat(req)
 		if err != nil {
 			writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
@@ -123,23 +143,36 @@ func StreamMessages(w http.ResponseWriter, req *core.ChatRequest, model string) 
 		return
 	}
 
+	var stream *protocol.AnthropicStream
+	ensure := func() *protocol.AnthropicStream {
+		if stream == nil {
+			stream, _ = protocol.NewAnthropicStream(w, model)
+		}
+		return stream
+	}
+
 	start := time.Now()
 	res, err := core.StreamChat(req, func(c core.Chunk) error {
-		return stream.Write(c)
+		return ensure().Write(c)
 	})
 	if err != nil {
 		if errors.Is(err, core.ErrNotStreamable) {
 			resp, herr := core.HandleChat(req)
 			if herr != nil {
-				stream.Finish("error", nil)
+				writeJSON(w, core.ErrStatus(herr), protocol.AnthropicError(herr))
 				core.RecordStreamRequest(req, nil, herr, time.Since(start))
 				return
 			}
-			streamFallback(w, req, resp, stream.Write, func(f string) { stream.Finish(f, &resp.Usage) })
+			streamFallback(w, req, resp, ensure().Write, func(f string) { ensure().Finish(f, &resp.Usage) })
 			core.RecordStreamRequest(req, &core.StreamResult{
 				Model: resp.Model,
 				Usage: &resp.Usage,
 			}, nil, time.Since(start))
+			return
+		}
+		if stream == nil {
+			writeJSON(w, core.ErrStatus(err), protocol.AnthropicError(err))
+			core.RecordStreamRequest(req, res, err, time.Since(start))
 			return
 		}
 		stream.Finish("error", nil)
@@ -147,5 +180,5 @@ func StreamMessages(w http.ResponseWriter, req *core.ChatRequest, model string) 
 		return
 	}
 	core.RecordStreamRequest(req, res, nil, time.Since(start))
-	stream.Finish(protocol.AnthropicStopReason(streamFinish(res)), res.Usage)
+	ensure().Finish(protocol.AnthropicStopReason(streamFinish(res)), res.Usage)
 }

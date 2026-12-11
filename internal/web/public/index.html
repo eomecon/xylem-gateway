@@ -109,6 +109,12 @@
           <div id="statHealth"><span class="muted">暂无数据</span></div>
         </div>
         <div class="card">
+          <div class="card-title">改道与失败原因</div>
+          <div class="card-desc">上游拒绝服务时（限流 429、额度耗尽、容量打满 503/529、5xx、网络错误），网关在同一次请求内换到下一个可用上游；请求自身的问题（400/401/403/404/413/422）原样返回，不改道。额度是按网关自己的请求账本估算的，不查询厂商真实余额——各家都没有该接口。</div>
+          <div class="stat-grid" id="fallbackGrid"></div>
+          <div id="statFallback"><span class="muted">暂无改道</span></div>
+        </div>
+        <div class="card">
           <div class="card-title">最近请求</div>
           <div class="card-desc">每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。</div>
           <div id="statRecent" class="table-scroll"><div class="loading">加载中…</div></div>
