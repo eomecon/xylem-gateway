@@ -6,11 +6,13 @@
 </p>
 
 本文件记录对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
-版本号是四段式 `MAJOR.MINOR.PATCH.BUILD`：前三段遵循 [SemVer](https://semver.org/lang/zh-CN/)，
-第四段是「构建段」，留给不值得单独发版的改动（依赖升级、CI、文档、代码整理）。详见
-[`docs/dev/release.md`](docs/dev/release.md)。
+版本号自 2.6.0 起是三段式 `MAJOR.MINOR.PATCH`，遵循 [SemVer](https://semver.org/lang/zh-CN/)；
+值得单独成版的改动才发版本（依赖升级、CI、文档、代码整理这类攒进下一个版本）。
+详见 [`docs/dev/release.md`](docs/dev/release.md)。
 
 ## [未发布]
+
+## [2.6.0] - 2026-12-11
 
 ### 变更
 - **正式 compose 只认镜像、不再构建**：`docker-compose.yml` 的 gateway 从 `build:` 改为

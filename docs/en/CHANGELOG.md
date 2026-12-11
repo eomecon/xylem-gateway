@@ -6,11 +6,13 @@
 </p>
 
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Versions are four-part `MAJOR.MINOR.PATCH.BUILD`: the first three segments follow
-[SemVer](https://semver.org/), the fourth is a build segment for changes that do not deserve
-their own release (dependency bumps, CI, docs, refactors). See `docs/dev/release.md`.
+Versions are three-part `MAJOR.MINOR.PATCH` since 2.6.0, following
+[SemVer](https://semver.org/); a release is cut only for changes that deserve one (dependency
+bumps, CI, docs and refactors wait for the next version). See `docs/dev/release.md`.
 
 ## [Unreleased]
+
+## [2.6.0] - 2026-12-11
 
 ### Changed
 - **Production compose uses the image only, no longer builds**: the gateway service in
