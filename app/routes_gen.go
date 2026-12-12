@@ -50,6 +50,7 @@ func mount(mux *http.ServeMux) {
 		httpapi.ToolkitSkill(w, r, r.PathValue("name"))
 	})
 	mux.HandleFunc("POST /api/route", httpapi.ToolkitRoute)
+	mux.HandleFunc("POST /api/knowledge/query", httpapi.KnowledgeQuery)
 	mux.HandleFunc("GET /install", httpapi.InstallScript)
 	mux.HandleFunc("GET /download/xylem", httpapi.DownloadCLI)
 	mux.HandleFunc("GET /ui/", httpapi.ServeUI)

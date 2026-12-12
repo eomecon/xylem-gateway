@@ -12,11 +12,13 @@ import (
 )
 
 type configFile struct {
-	APIKey    string           `json:"api_key,omitempty"`  // platform auth key (client -> gateway)
-	Language  string           `json:"language,omitempty"` // UI / CLI language: zh | en (empty = follow system)
-	Providers []ProviderConfig `json:"providers"`
-	Routing   RoutingConfig    `json:"routing"`
-	Storage   StorageConfig    `json:"storage,omitempty"`
+	APIKey     string           `json:"api_key,omitempty"`  // platform auth key (client -> gateway)
+	Language   string           `json:"language,omitempty"` // UI / CLI language: zh | en (empty = follow system)
+	Providers  []ProviderConfig `json:"providers"`
+	Routing    RoutingConfig    `json:"routing"`
+	Storage    StorageConfig    `json:"storage,omitempty"`
+	Trajectory TrajectoryConfig `json:"trajectory,omitempty"`
+	Knowledge  KnowledgeConfig  `json:"knowledge,omitempty"`
 }
 
 // StorageConfig 是 config.json 的 storage 段：运行时状态的可查询投影。
@@ -121,6 +123,7 @@ func (r *ModelRegistry) refresh() {
 	r.Language = c.Language
 	r.Routing = c.Routing
 	r.Storage = c.Storage
+	r.Trajectory = c.Trajectory
 	if r.rr == nil {
 		r.rr = map[string]*uint64{}
 	}
@@ -210,7 +213,7 @@ func maskKey(k string) string {
 }
 
 func configToFile(reg *ModelRegistry) configFile {
-	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing, Storage: reg.Storage}
+	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing, Storage: reg.Storage, Trajectory: reg.Trajectory, Knowledge: reg.Knowledge}
 	cf.APIKey = maskKey(reg.PlatformKey)
 	// Provider priority IS the array order, so write providerOrder first; anything missing from it
 	// (e.g. a provider added behind our back) is appended in name order instead of being dropped.

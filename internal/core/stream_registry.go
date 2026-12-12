@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -21,6 +22,9 @@ type StreamResult struct {
 	// FinishReason is why the answer ended ("stop", "length", "tool_calls").
 	// It arrives with the last chunk, so it is only known at the end.
 	FinishReason string
+	// ToolCalls are the tool calls the model decided on, reassembled from the
+	// per-index deltas. They are the "action" half of the trajectory turn.
+	ToolCalls []ToolCall
 }
 
 // StreamChat runs a streaming request against the selected provider and calls
@@ -39,7 +43,10 @@ func StreamChat(req *ChatRequest, fn func(Chunk) error) (*StreamResult, error) {
 	if req == nil || len(req.Messages) == 0 {
 		return nil, &BadRequestError{Message: "messages is required"}
 	}
-	return reg.StreamWithFallback(req, fn)
+	tr := beginTrajectory(req)
+	res, err := reg.StreamWithFallback(req, fn)
+	tr.recordStream(req, res, err)
+	return res, err
 }
 
 // StreamWithFallback is the registry-level streaming entry point.
@@ -139,6 +146,7 @@ func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req
 
 	res := &StreamResult{Model: cand.Model}
 	delivered := false
+	toolBuf := map[int]*ToolCall{}
 	err := sc.Stream(context.Background(), &streamReq, apiKey, func(c Chunk) error {
 		if c.ID != "" {
 			res.ID = c.ID
@@ -152,12 +160,43 @@ func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req
 		if c.FinishReason != "" {
 			res.FinishReason = c.FinishReason
 		}
+		// Reassemble tool calls from their per-index argument fragments before
+		// forwarding, so the trajectory capture sees the same action even if the
+		// client stops reading early.
+		for _, d := range c.ToolCalls {
+			tc := toolBuf[d.Index]
+			if tc == nil {
+				tc = &ToolCall{}
+				toolBuf[d.Index] = tc
+			}
+			if d.ID != "" {
+				tc.ID = d.ID
+			}
+			if d.Type != "" {
+				tc.Type = d.Type
+			}
+			if d.Name != "" {
+				tc.Function.Name = d.Name
+			}
+			tc.Function.Arguments += d.Arguments
+		}
 		if err := fn(c); err != nil {
 			return err
 		}
 		delivered = true
 		return nil
 	})
+	if len(toolBuf) > 0 {
+		idxs := make([]int, 0, len(toolBuf))
+		for i := range toolBuf {
+			idxs = append(idxs, i)
+		}
+		sort.Ints(idxs)
+		res.ToolCalls = make([]ToolCall, 0, len(idxs))
+		for _, i := range idxs {
+			res.ToolCalls = append(res.ToolCalls, *toolBuf[i])
+		}
+	}
 	if err != nil {
 		if delivered {
 			// The client already has part of the answer. Failing over now

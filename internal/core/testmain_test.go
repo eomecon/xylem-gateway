@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Setenv("XYLEM_STATS", filepath.Join(dir, "stats.jsonl"))
 	_ = os.Setenv("XYLEM_COOLDOWN", filepath.Join(dir, "cooldown.json"))
+	_ = os.Setenv("XYLEM_TRAJECTORY", filepath.Join(dir, "trajectory.jsonl"))
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

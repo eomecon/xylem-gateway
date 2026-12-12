@@ -107,6 +107,10 @@ type ChatRequest struct {
 	// by the gateway while the request runs (so it survives into the stats ledger and the
 	// streaming path, which build their records separately) and never accepted from the client.
 	Fallback *FallbackTrace `json:"-"`
+	// KnowledgeInjected is how many historical fixes were injected into messages before the
+	// upstream call (see internal/core/knowledge.go). 0 = nothing was injected, which is the
+	// behaviour of every request when knowledge.enabled is off.
+	KnowledgeInjected int `json:"-"`
 }
 
 type Usage struct {
