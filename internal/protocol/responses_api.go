@@ -357,6 +357,18 @@ func handleResponsesStream(w http.ResponseWriter, chatReq *core.ChatRequest, mod
 	})
 	if err != nil {
 		if errors.Is(err, core.ErrNotStreamable) {
+			if stream != nil {
+				// Events already reached the client: replaying the whole
+				// answer would render as a second answer, so only close the
+				// response here.
+				stream.Finish("failed", nil)
+				core.RecordStreamRequest(chatReq, res, err, time.Since(start))
+				return
+			}
+			// Nothing reached the client, so the one-shot answer is safe to
+			// replay event by event. This is a re-route, not a replay of the
+			// failed attempt: HandleChatInner selects again, which may pick a
+			// different model than the stream attempt did.
 			resp, herr := core.HandleChatInner(chatReq)
 			if herr != nil {
 				w.Header().Set("Content-Type", "application/json")

@@ -10,6 +10,11 @@
 值得单独成版的改动才发版本（依赖升级、CI、文档、代码整理这类攒进下一个版本）。
 详见 [`docs/dev/release.md`](docs/dev/release.md)。
 
+## [未发布]
+
+### 修复
+- **流式回答被渲染成两遍**：三种流式帧格式（`ChatStream` / `AnthropicStream` / `ResponsesStream`）的收尾改为幂等——终止帧（`[DONE]` / `message_stop` / `response.completed`）只发一次；`ErrNotStreamable` 回退在已经有分块送达客户端时只收尾、不再重放整条答案。
+
 ## [2.8.0] - 2026-12-12
 
 ### 变更

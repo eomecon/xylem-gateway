@@ -28,6 +28,7 @@ type ChatStream struct {
 	model   string
 	created int64
 	started bool
+	stopped bool
 }
 
 // NewChatStream starts an OpenAI chat stream and writes the role frame.
@@ -106,12 +107,18 @@ func (s *ChatStream) Write(c core.Chunk) error {
 
 // Finish writes the final chunk with the finish reason and the terminator.
 func (s *ChatStream) Finish(finish string) {
+	// A stream closes exactly once: a second Finish must not emit another
+	// finish chunk and [DONE], which a client renders as a duplicated answer.
+	if s.stopped {
+		return
+	}
 	s.start()
 	if finish == "" {
 		finish = "stop"
 	}
 	s.w.Send(s.chunk(map[string]any{}, finish))
 	s.w.Done()
+	s.stopped = true
 }
 
 // AnthropicStream writes an Anthropic Messages stream.
@@ -224,6 +231,11 @@ func (s *AnthropicStream) Write(c core.Chunk) error {
 // Finish closes the open blocks, sends the stop reason and closes the
 // message.
 func (s *AnthropicStream) Finish(finish string, usage *core.Usage) {
+	// A stream closes exactly once: repeating content_block_stop /
+	// message_delta / message_stop makes a client render the answer twice.
+	if s.stopped {
+		return
+	}
 	s.start("", "")
 	if s.textOpen {
 		s.textOpen = false
@@ -265,6 +277,7 @@ type ResponsesStream struct {
 	textBuf  strings.Builder
 	toolOpen map[int]bool
 	toolCall map[int]*toolCallState
+	stopped  bool
 }
 
 type toolCallState struct {
@@ -381,6 +394,11 @@ func (s *ResponsesStream) Write(c core.Chunk) error {
 
 // Finish closes the answer and the response.
 func (s *ResponsesStream) Finish(finish string, usage *core.Usage) {
+	// A stream closes exactly once: a second response.completed (with the
+	// full output again) is read by Codex as a second answer.
+	if s.stopped {
+		return
+	}
 	if !s.started {
 		s.started = true
 		s.send("response.created", map[string]any{"response": s.responseObject("in_progress", []any{})})
@@ -445,6 +463,7 @@ func (s *ResponsesStream) Finish(finish string, usage *core.Usage) {
 	resp := s.responseObject("completed", output)
 	resp["usage"] = u
 	s.send("response.completed", map[string]any{"response": resp})
+	s.stopped = true
 }
 
 // ChunkJSON is a helper for tests and debugging: the JSON of one chunk.
