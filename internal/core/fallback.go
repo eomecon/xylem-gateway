@@ -33,7 +33,10 @@ const (
 	ReasonUpstream FallbackReason = "upstream_5xx"
 	// ReasonNetwork is a transport failure: dial error, reset, TLS, response timeout.
 	ReasonNetwork FallbackReason = "network"
-	// ReasonClientError is the request's own problem (400/401/403/404/413/422). Another upstream
+	// ReasonAuth is this provider's key being rejected (401/403 without a quota phrase).
+	// Different providers carry different keys, so another one can still serve the request.
+	ReasonAuth FallbackReason = "auth_failed"
+	// ReasonClientError is the request's own problem (400/404/413/422). Another upstream
 	// would reject it the same way, so the error goes straight back to the client.
 	ReasonClientError FallbackReason = "client_error"
 	// ReasonBudget is not an upstream failure: it is the configured (estimated) token allowance
@@ -44,7 +47,7 @@ const (
 // Retryable reports whether another upstream can plausibly serve the request.
 func (r FallbackReason) Retryable() bool {
 	switch r {
-	case ReasonRateLimited, ReasonQuota, ReasonCapacity, ReasonUpstream, ReasonNetwork:
+	case ReasonRateLimited, ReasonQuota, ReasonCapacity, ReasonUpstream, ReasonNetwork, ReasonAuth:
 		return true
 	}
 	return false
@@ -92,9 +95,13 @@ func classifyUpstreamStatus(code int, body string) FallbackReason {
 		return ReasonCapacity
 	case code >= 500:
 		return ReasonUpstream
+	case code == http.StatusUnauthorized || code == http.StatusForbidden:
+		// 401/403: this provider's key is the problem (expired, revoked, wrong scope).
+		// Different providers carry different keys, so another one can still serve.
+		return ReasonAuth
 	default:
-		// 400, 401, 403, 404, 413, 422 and the rest of 4xx: the request (or this account's
-		// key, which is never shared between providers) is the problem, not the upstream's load.
+		// 400, 404, 413, 422 and the rest of 4xx: the request itself is wrong, every
+		// upstream would reject it the same way.
 		return ReasonClientError
 	}
 }
