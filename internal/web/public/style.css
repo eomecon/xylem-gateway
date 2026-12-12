@@ -83,6 +83,11 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 500; letter-spacing:
 .hero__title { font-size: clamp(38px, 5.2vw, 60px); line-height: 1.08; letter-spacing: -0.035em; }
 .hero__lead { font-size: clamp(16px, 2vw, 20px); color: var(--muted); margin-top: var(--s-4); max-width: 46ch; line-height: 1.5; }
 .btn-row { display: flex; gap: var(--s-3); margin-top: var(--s-6); flex-wrap: wrap; }
+.hero-install { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-5); padding: var(--s-2) var(--s-3); border: 1px solid color-mix(in oklab, var(--ink) 16%, transparent); border-radius: var(--r-md); background: color-mix(in oklab, var(--ink) 4%, transparent); max-width: 100%; }
+.hero-install__label { flex: none; font: 500 var(--t-label)/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.hero-install__cmd { font-family: var(--font-mono); font-size: 13px; color: color-mix(in oklab, var(--ink) 85%, var(--bg)); overflow-x: auto; white-space: nowrap; }
+.hero-install__hint { margin-top: var(--s-2); font-size: 12px; color: var(--muted); line-height: 1.6; }
+.hero-install__hint code { font-family: var(--font-mono); font-size: 12px; color: color-mix(in oklab, var(--ink) 80%, var(--bg)); }
 .hero__visual { grid-column: 7 / 13; max-height: 100%; display: flex; align-items: center; }
 .hero-diagram { width: 100%; height: 100%; }
 .hero-text { animation: hero-enter 0.6s ease-out both; }

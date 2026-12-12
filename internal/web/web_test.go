@@ -46,7 +46,7 @@ func TestServeUIConsole(t *testing.T) {
 	}
 	// The console is the whole point of the embed: the page must carry the
 	// navigation the UI script drives.
-	if !strings.Contains(body, "nav-item") {
+	if !strings.Contains(body, "sidebar-item") {
 		t.Fatalf("console markup missing: %.200s", body)
 	}
 }

@@ -1076,16 +1076,22 @@ document.addEventListener("keydown", e => {
 
 function renderAgentView() {
   const origin = window.location.origin;
-  $("installCmd").textContent = "curl -fsSL " + origin + "/install | bash";
-  $("envBase").textContent = origin;
+  const installCmd = $("installCmd");
+  if (installCmd) installCmd.textContent = "curl -fsSL " + origin + "/install | bash";
+  const envBase = $("envBase");
+  if (envBase) envBase.textContent = origin;
   // platform key status
   const hasPlatformKey = !!(config && config.api_key);
-  $("platformKeyHint").textContent = tr(hasPlatformKey ? "已启用鉴权（客户端需携带平台密钥）" : "未设置（所有客户端可直接访问）");
-  $("platformKey").value = "";
+  const hint = $("platformKeyHint");
+  if (hint) hint.textContent = tr(hasPlatformKey ? "已启用鉴权（客户端需携带平台密钥）" : "未设置（所有客户端可直接访问）");
+  const pk = $("platformKey");
+  if (pk) pk.value = "";
+  const box = $("agentModels");
+  if (!box) return;
   const models = [];
   (providers || []).forEach(p => (p.models || []).forEach(m => models.push({ provider: p.name, m })));
-  $("agentModelCount").textContent = LANG === "zh" ? ("共 " + models.length + " 个模型 · " + providers.length + " 个厂商") : (models.length + " models · " + providers.length + " providers");
-  const box = $("agentModels");
+  const cnt = $("agentModelCount");
+  if (cnt) cnt.textContent = LANG === "zh" ? ("共 " + models.length + " 个模型 · " + providers.length + " 个厂商") : (models.length + " models · " + providers.length + " providers");
   if (!models.length) {
     box.innerHTML = '<div class="empty-state"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><div>暂无模型，请先在「厂商与模型」中添加。</div></div>';
     return;
@@ -1294,20 +1300,21 @@ function reasonLabel(code) {
 
 function renderFallback(fb) {
   const grid = $("fallbackGrid"), box = $("statFallback");
-  if (!grid || !box) return;
+  if (!grid) return;
   if (!fb) {
     grid.innerHTML = "";
-    box.innerHTML = '<span class="muted">' + escapeHtml(tr("网关未提供改道统计")) + "</span>";
+    if (box) box.innerHTML = '<span class="muted">' + escapeHtml(tr("网关未提供改道统计")) + "</span>";
     return;
   }
   const requests = fb.requests || 0;
   const maxReroutes = fb.max_reroutes === undefined ? "–" : fb.max_reroutes;
   grid.innerHTML = `
-    <div class="stat-card"><div class="stat-label">${tr("改道请求")}</div><div class="stat-value">${requests}</div><div class="stat-sub">${tr("首个上游失败后换了上游")}</div></div>
-    <div class="stat-card"><div class="stat-label">${tr("改道后成功")}</div><div class="stat-value" style="color:#4ade80;">${fb.served || 0}</div><div class="stat-sub">${tr("最终由另一家答完")}</div></div>
-    <div class="stat-card"><div class="stat-label">${tr("全部失败")}</div><div class="stat-value" style="color:${fb.failed ? "#ff8b8e" : "var(--text-1)"};">${fb.failed || 0}</div><div class="stat-sub">${tr("返回最后一个上游的原始错误")}</div></div>
-    <div class="stat-card"><div class="stat-label">${tr("改道上限")}</div><div class="stat-value">${maxReroutes}</div><div class="stat-sub">${tr("每次请求最多改道次数")}</div></div>`;
+    <div class="stat-card has-tip" data-tip="${tr("首个上游失败后换了上游")}"><div class="stat-label">${tr("改道请求")}</div><div class="stat-value">${requests}</div></div>
+    <div class="stat-card has-tip" data-tip="${tr("最终由另一家答完")}"><div class="stat-label">${tr("改道后成功")}</div><div class="stat-value" style="color:#4ade80;">${fb.served || 0}</div></div>
+    <div class="stat-card has-tip" data-tip="${tr("返回最后一个上游的原始错误")}"><div class="stat-label">${tr("全部失败")}</div><div class="stat-value" style="color:${fb.failed ? "#ff8b8e" : "var(--text-1)"};">${fb.failed || 0}</div></div>
+    <div class="stat-card has-tip" data-tip="${tr("每次请求最多改道次数")}"><div class="stat-label">${tr("改道上限")}</div><div class="stat-value">${maxReroutes}</div></div>`;
 
+  if (!box) return;
   const reasons = fb.reasons && fb.reasons.length ? fb.reasons : [];
   const recent = fb.recent || [];
   const budget = fb.budget || [];
@@ -1356,55 +1363,52 @@ function renderFallback(fb) {
           ? `<span class="badge err">${tr("已超（估算）")}</span>`
           : `<span class="badge ok">${tr("有余量")}</span>`}</td></tr>`).join("")}</tbody></table>`;
   }
-  box.innerHTML = html;
+  box.innerHTML = html || '<span class="muted">' + escapeHtml(tr("还没有需要改道的请求")) + "</span>";
 }
 
 const VIEWS = {
-  providers: ["管理已接入的 AI 厂商与模型", "哪些上游可以调用，按什么顺序尝试"],
+  providers: ["厂商与模型", "管理已接入的 AI 厂商与模型，调整路由顺序"],
   stats: ["请求统计", "每个请求打到了谁，花了多少"],
-  agents: ["Agent 接入", "把 Claude Code、Codex 这些客户端指向网关"],
-  toolkit: ["工具包", "Agent 能用的技能包。不联网也能导入。"],
+  settings: ["设置", "平台鉴权密钥、工具包"],
 };
 
+let currentView = "providers";
+
 function showView(v) {
-  const item = document.querySelector('.nav-item[data-view="' + v + '"]');
+  const item = document.querySelector('.sidebar-item[data-view="' + v + '"]');
   if (!item) return;
-  document.querySelectorAll(".nav-item").forEach(n => {
+  currentView = v;
+  document.querySelectorAll(".sidebar-item").forEach(n => {
     n.classList.toggle("active", n === item);
-    if (n === item) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current");
   });
-  // Landing page: scroll to the section instead of toggling display
-  const sectionId = v === "providers" ? "providers" : v;
-  const section = document.getElementById(sectionId);
-  if (section) {
-    section.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Toggle view display
+  document.querySelectorAll(".view").forEach(view => {
+    view.classList.remove("active");
+  });
+  const viewId = "view" + v.charAt(0).toUpperCase() + v.slice(1);
+  const viewEl = document.getElementById(viewId);
+  if (viewEl) {
+    viewEl.classList.add("active");
   }
-  // pageTitle/pageCrumb are now per-section; update only if they exist (backward compat)
   const pt = $("pageTitle");
   const pc = $("pageCrumb");
   if (pt && VIEWS[v]) pt.textContent = tr(VIEWS[v][0]);
   if (pc && VIEWS[v]) pc.textContent = tr(VIEWS[v][1]);
-  closeNavMenu();
   if (v === "stats") loadStats();
-  if (v === "toolkit") loadToolkit();
+  if (v === "settings") { loadToolkit(); renderAgentView(); }
 }
 
 // On a phone the tabs sit behind #btnNavMenu; aria-expanded says whether they are out.
 function closeNavMenu() {
-  const nav = $("viewTabs"), btn = $("btnNavMenu");
-  if (!nav) return;
-  nav.classList.remove("open");
-  if (btn) btn.setAttribute("aria-expanded", "false");
+  // No longer needed for sidebar layout
 }
 
 const menuBtn = $("btnNavMenu");
 if (menuBtn) menuBtn.onclick = () => {
-  const open = !$("viewTabs").classList.contains("open");
-  $("viewTabs").classList.toggle("open", open);
-  menuBtn.setAttribute("aria-expanded", String(open));
+  // No longer needed for sidebar layout
 };
 
-document.querySelectorAll(".nav-item").forEach(item => {
+document.querySelectorAll(".sidebar-item").forEach(item => {
   item.onclick = e => {
     e.preventDefault();
     showView(item.dataset.view);
@@ -1412,13 +1416,12 @@ document.querySelectorAll(".nav-item").forEach(item => {
   };
 });
 
-// Direct entry: #stats opens the stats section; an unknown hash falls back to top.
+// Direct entry: #stats opens the stats view; an unknown hash falls back to providers.
 // Support both old (#viewStats) and new (#stats) hash formats.
 const rawHash = location.hash.slice(1);
 const hashView = rawHash.replace(/^view/, "").replace(/^./, c => c.toLowerCase());
-const initialView = VIEWS[hashView] ? hashView : null;
+const initialView = VIEWS[hashView] ? hashView : "providers";
 if (initialView) {
-  // Delay scroll to let the page render first
   setTimeout(() => showView(initialView), 100);
 }
 
@@ -1450,26 +1453,23 @@ document.addEventListener("click", e => {
 
 wireCopyButtons();
 document.getElementById("btnLang").onclick = toggleLang;
+(function initTheme(){
+  const btn = document.getElementById("btnTheme");
+  if (!btn) return;
+  btn.onclick = () => {
+    const cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    const next = cur === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("xylem.theme", next); } catch (e) {}
+  };
+})();
 loadConfig().catch(() => {});
 checkHealth();
 setInterval(checkHealth, 15000);
 $("btnRefreshStats").onclick = loadStats;
-// Landing page: all sections always visible, so always refresh stats
-// Use IntersectionObserver to only refresh when stats section is in view
-let statsInView = true;
-if (typeof IntersectionObserver !== "undefined") {
-  const statsSection = document.getElementById("stats");
-  if (statsSection) {
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        statsInView = entry.isIntersecting;
-      });
-    }, { threshold: 0.1 });
-    observer.observe(statsSection);
-  }
-}
+// Admin panel: refresh stats only while the stats view is active
 setInterval(() => {
-  if (statsInView) loadStats();
+  if (currentView === "stats") loadStats();
 }, 3000);
 
 // ============ Toolkit View ============
@@ -1564,7 +1564,7 @@ function initToolkitView() {
 }
 
 // 初始化工具包视图
-if (document.getElementById('viewToolkit')) {
+if (document.getElementById('btnSyncToolkit')) {
   initToolkitView();
 }
 

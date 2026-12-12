@@ -36,8 +36,12 @@
 **1. 安装**
 
 ```bash
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
+# macOS / Linux（默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh
+
+# 固定版本 / 自定义目录（位置参数或环境变量都行）
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh -s -- v2.7.0
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
 ```
 
 ```powershell
@@ -45,8 +49,8 @@ curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/
 irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
 ```
 
-Unix 装到 `~/.local/bin/xylem`，Windows 装到 `%LOCALAPPDATA%\xylem\bin\xylem.exe` 并加入用户 PATH。
-可用 `XYLEM_VERSION=vX.Y.Z` 指定版本、`XYLEM_INSTALL_DIR` 指定目录。
+可用环境变量：`XYLEM_VERSION`（版本）、`XYLEM_INSTALL_DIR`（目录）、`XYLEM_BASE_URL`（镜像，需同时给版本）、`XYLEM_REPO`（换仓库）。
+Windows 装到 `%LOCALAPPDATA%\xylem\bin\xylem.exe` 并加入用户 PATH。脚本按 `checksums.txt` 校验后再落盘。
 
 **2. 准备配置并启动**
 
