@@ -39,6 +39,10 @@ type RequestLog struct {
 	// which one finally served it. Absent on the first attempt's success and on older lines, so
 	// readers that do not know the field keep working.
 	Fallback *FallbackTrace `json:"fallback,omitempty"`
+	// KnowledgeInjected is how many historical fixes the gateway prepended to the
+	// request before forwarding it. Absent/0 on requests with no tool error and on
+	// lines written before this was tracked.
+	KnowledgeInjected int `json:"knowledge_injected,omitempty"`
 }
 
 // IntentStat aggregates one intent's traffic. Every ratio the console shows has its numerator here
@@ -404,6 +408,9 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 	}
 	if req != nil && req.Fallback != nil && !req.Fallback.empty() {
 		l.Fallback = req.Fallback
+	}
+	if req != nil {
+		l.KnowledgeInjected = req.KnowledgeInjected
 	}
 	recordStat(l)
 }

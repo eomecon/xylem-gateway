@@ -100,6 +100,14 @@ func attachRemoteConfig() error {
 		core.AttachToolkitStore(ks)
 	}
 
+	// Knowledge queries read the step_event / solved_by projection. Without a
+	// database the core falls back to scanning the trajectory WAL, which is the
+	// source of truth anyway, so this attachment is an optimisation, not a
+	// requirement.
+	if ks, ok := sink.(core.KnowledgeSource); ok {
+		core.AttachKnowledgeSource(ks)
+	}
+
 	adopted, err := reg.AttachRemoteConfig(ctx, cs)
 	if err != nil {
 		warnf("remote config unavailable, continuing with the local file: %v", err)
