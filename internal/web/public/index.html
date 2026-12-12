@@ -12,6 +12,7 @@
 <link rel="icon" type="image/png" sizes="512x512" href="/ui/icon-512.png">
 <link rel="apple-touch-icon" href="/ui/apple-touch-icon.png">
 <link rel="stylesheet" href="/ui/style.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 </head>
 <body>
 <!-- palette soot-pale-lime · type plex (system stack, no external fonts) · radius sharp 4/6/8 · buttons solid
@@ -60,7 +61,7 @@
 
 <main id="top">
   <!-- ============ HERO ============ -->
-  <section class="hero" aria-label="首屏">
+  <section class="hero" aria-label="首屏" data-enter>
     <div class="wrap hero__inner">
       <div class="hero__content">
         <h1 class="hero__title">AI 路由网关</h1>
@@ -353,7 +354,7 @@
           <h3 class="card-title">平台密钥</h3>
           <p class="card-desc">设置后，客户端请求网关时必须携带这个 key。网关再用各厂商已保存的 key 转发上游，客户端接触不到上游 key。留空表示不鉴权。</p>
           <div class="key-input" style="max-width:440px;">
-            <label class="sr-only" for="platformKey">输入新密钥</label>
+            <label class="field-label-visible" for="platformKey">输入新密钥</label>
             <input id="platformKey" type="password" placeholder="输入新密钥…" autocomplete="off">
             <button class="btn btn--ghost btn--sm" id="btnTogglePlatformKey" type="button">显示</button>
           </div>
@@ -383,6 +384,9 @@
           <h3 class="card-title">当前可用模型</h3>
           <p class="card-desc" id="agentModelCount"></p>
           <div id="agentModels"></div>
+          <div class="form-actions">
+            <a href="#providers" class="btn btn--secondary btn--sm">管理厂商与模型</a>
+          </div>
         </div>
       </div>
     </div>
