@@ -34,16 +34,19 @@ model name only — window, output, image support and the display name are fille
 **1. Install**
 
 ```bash
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | bash
+# macOS / Linux (script from the official site)
+curl -fsSL https://eomecon.com/xylem/install.sh | sh
+
+# Pick a download source: github (default), gitee, gitcode; auto-selected by region
+curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- --repo gitee
 ```
 
 ```powershell
 # Windows (PowerShell; unpacks with the tar.exe shipped since Windows 10 1803)
-irm https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.ps1 | iex
+irm https://eomecon.com/xylem/install.ps1 | iex
 ```
 
-Installs to `~/.local/bin/xylem`. Use `XYLEM_VERSION=vX.Y.Z` to pin a version and `XYLEM_INSTALL_DIR` to change the target.
+Installs to `/usr/local/bin` (or `~/.local/bin` when not writable). Use `XYLEM_VERSION=vX.Y.Z` to pin a version and `XYLEM_INSTALL_DIR` to change the target.
 
 **2. Prepare config and start**
 

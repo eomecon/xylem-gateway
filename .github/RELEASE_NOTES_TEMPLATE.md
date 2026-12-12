@@ -21,7 +21,7 @@
 
 ```bash
 # CLI 与网关是同一个二进制：装好后 `xylem serve` 就是网关
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | bash
+curl -fsSL https://eomecon.com/xylem/install.sh | sh
 xylem version
 ```
 
