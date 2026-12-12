@@ -31,19 +31,19 @@
       <span>菜单</span>
     </button>
     <nav class="nav" id="viewTabs" aria-label="控制台视图">
-      <a class="nav-item active" href="#providers" data-view="providers" aria-current="page">
+      <a class="nav-item active" href="#viewProviders" data-view="providers" aria-current="page">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg>
         <span>厂商与模型</span>
       </a>
-      <a class="nav-item" href="#stats" data-view="stats">
+      <a class="nav-item" href="#viewStats" data-view="stats">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-6m7 6V3m7 18V9"/></svg>
         <span>请求统计</span>
       </a>
-      <a class="nav-item" href="#agents" data-view="agents">
+      <a class="nav-item" href="#viewAgents" data-view="agents">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
         <span>Agent 接入</span>
       </a>
-      <a class="nav-item" href="#toolkit" data-view="toolkit">
+      <a class="nav-item" href="#viewToolkit" data-view="toolkit">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zm1 .27V12"/><path d="M3.29 7L12 12l8.71-5M7.5 4.27l9 5.15"/></svg>
         <span>工具包</span>
       </a>
@@ -355,7 +355,7 @@
       </div>
       <div class="field">
         <label for="pApiKey">API 密钥 <span class="opt">（可选，单账号）</span>
-          <a class="key-link" id="pKeyLink" href="#" target="_blank" rel="noopener" hidden>获取密钥<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+          <a class="key-link" id="pKeyLink" target="_blank" rel="noopener" hidden>获取密钥<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
         </label>
         <div class="key-input">
           <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key" autocomplete="off">

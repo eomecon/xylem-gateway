@@ -1402,12 +1402,13 @@ document.querySelectorAll(".nav-item").forEach(item => {
   item.onclick = e => {
     e.preventDefault();
     showView(item.dataset.view);
-    history.replaceState(null, "", "#" + item.dataset.view);
+    history.replaceState(null, "", "#" + item.getAttribute("href").slice(1));
   };
 });
 
-// Direct entry: #stats opens the stats view; an unknown hash falls back to the first tab.
-const initialView = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "providers";
+// Direct entry: #viewStats opens the stats view; an unknown hash falls back to the first tab.
+const hashView = location.hash.slice(1).replace(/^view/, "").replace(/^./, c => c.toLowerCase());
+const initialView = VIEWS[hashView] ? hashView : "providers";
 if (initialView !== "providers") showView(initialView);
 
 document.addEventListener("click", e => {
