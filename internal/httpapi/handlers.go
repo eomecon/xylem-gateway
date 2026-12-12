@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/eomecon/xylem/internal/core"
 	"github.com/eomecon/xylem/internal/i18n"
@@ -56,6 +57,17 @@ func ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	req.Source = "openai"
 	req.Client = client
 	req.Headers = core.ExtractAuthHeaders(r)
+	// Pass session identity and breaker-off flag to the loop breaker.
+	for _, h := range []string{"X-Session-Id", "X-Opencode-Session", "X-Conversation-Id",
+		"X-Session-ID", "X-Claude-Code-Session-Id", "X-Claude-Session-Id"} {
+		if v := r.Header.Get(h); v != "" {
+			req.SessionKey = v
+			break
+		}
+	}
+	if strings.EqualFold(r.Header.Get("X-Xylem-Breaker"), "off") {
+		req.BreakerOff = true
+	}
 	if req.Stream {
 		StreamChatCompletions(w, req)
 		return
@@ -91,6 +103,17 @@ func Messages(w http.ResponseWriter, r *http.Request) {
 	chat.Source = "anthropic"
 	chat.Client = client
 	chat.Headers = core.ExtractAuthHeaders(r)
+	// Pass session identity and breaker-off flag to the loop breaker.
+	for _, h := range []string{"X-Session-Id", "X-Opencode-Session", "X-Conversation-Id",
+		"X-Session-ID", "X-Claude-Code-Session-Id", "X-Claude-Session-Id"} {
+		if v := r.Header.Get(h); v != "" {
+			chat.SessionKey = v
+			break
+		}
+	}
+	if strings.EqualFold(r.Header.Get("X-Xylem-Breaker"), "off") {
+		chat.BreakerOff = true
+	}
 	if req.Stream {
 		StreamMessages(w, chat, req.Model)
 		return

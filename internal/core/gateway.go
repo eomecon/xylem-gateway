@@ -195,6 +195,13 @@ func ListModels() (*ModelList, error) {
 
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {
 	start := time.Now()
+	// Loop breaker: check before routing. If tripped, return synthetic response
+	// without touching the upstream.
+	if result, synth := JudgeBreaker(req); result.Tripped {
+		req.Breaker = result.Reason
+		RecordRequest(req, synth, nil, time.Since(start))
+		return synth, nil
+	}
 	resp, err := HandleChatInner(req)
 	RecordRequest(req, resp, err, time.Since(start))
 	return resp, err

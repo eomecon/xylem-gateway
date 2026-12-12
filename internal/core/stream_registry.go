@@ -213,5 +213,8 @@ func RecordStreamRequest(req *ChatRequest, res *StreamResult, err error, d time.
 	if req != nil && req.Fallback != nil && !req.Fallback.empty() {
 		l.Fallback = req.Fallback
 	}
+	if req != nil && req.Breaker != "" {
+		l.Breaker = req.Breaker
+	}
 	recordStat(l)
 }

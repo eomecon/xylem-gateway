@@ -20,6 +20,10 @@ type Message struct {
 	// rejects thinking blocks that come back without it, so it travels with the reasoning and is never
 	// exposed to clients (they would just echo it back, which is what we are avoiding).
 	ReasoningSignature string `json:"-"`
+	// ToolError preserves the is_error semantic from Anthropic tool_result blocks.
+	// When true, the tool result was an error; the gateway uses this for the loop
+	// breaker's error-streak rule.
+	ToolError bool `json:"-"`
 }
 
 // UnmarshalJSON accepts both shapes clients send for message content:
@@ -107,6 +111,15 @@ type ChatRequest struct {
 	// by the gateway while the request runs (so it survives into the stats ledger and the
 	// streaming path, which build their records separately) and never accepted from the client.
 	Fallback *FallbackTrace `json:"-"`
+	// SessionKey is an explicit session identifier for the loop breaker. Set from the
+	// X-Session-ID / x-opencode-session headers by the handler layer.
+	SessionKey string `json:"-"`
+	// BreakerOff is true when the client sent X-Xylem-Breaker: off, disabling the loop
+	// breaker for this request.
+	BreakerOff bool `json:"-"`
+	// Breaker records the breaker rule that intercepted this request (e.g. "loop").
+	// Set by the gateway when the breaker trips; recorded in the stats ledger.
+	Breaker string `json:"-"`
 }
 
 type Usage struct {

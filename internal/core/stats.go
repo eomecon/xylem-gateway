@@ -39,6 +39,9 @@ type RequestLog struct {
 	// which one finally served it. Absent on the first attempt's success and on older lines, so
 	// readers that do not know the field keep working.
 	Fallback *FallbackTrace `json:"fallback,omitempty"`
+	// Breaker is the loop-breaker rule that intercepted this request ("loop" when 4 consecutive
+	// identical tool calls were detected). Empty when the breaker did not fire.
+	Breaker string `json:"breaker,omitempty"`
 }
 
 // IntentStat aggregates one intent's traffic. Every ratio the console shows has its numerator here
@@ -404,6 +407,9 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 	}
 	if req != nil && req.Fallback != nil && !req.Fallback.empty() {
 		l.Fallback = req.Fallback
+	}
+	if req != nil && req.Breaker != "" {
+		l.Breaker = req.Breaker
 	}
 	recordStat(l)
 }

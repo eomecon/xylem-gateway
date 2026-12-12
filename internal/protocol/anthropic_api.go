@@ -182,7 +182,8 @@ func anthropicTurn(m AnthropicIncomingMessage) ([]core.Message, error) {
 			if b.IsError && out != "" {
 				out = "[tool error] " + out
 			}
-			results = append(results, core.Message{Role: "tool", ToolCallID: b.ToolUseID, Content: out})
+			msg := core.Message{Role: "tool", ToolCallID: b.ToolUseID, Content: out, ToolError: b.IsError}
+			results = append(results, msg)
 		}
 	}
 	// Tool results answer the assistant turn that requested them, so they come before any text of

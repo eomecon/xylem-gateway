@@ -61,6 +61,29 @@ func respFinishReason(resp *core.ChatResponse) string {
 // frame. When the upstream cannot stream, the answer is fetched in one shot
 // and replayed, so the client always gets a valid stream.
 func StreamChatCompletions(w http.ResponseWriter, req *core.ChatRequest) {
+	// Loop breaker: check before any streaming. If tripped, replay the
+	// synthetic response via streamFallback so the client gets valid SSE.
+	if result, synth := core.JudgeBreaker(req); result.Tripped {
+		req.Breaker = result.Reason
+		if _, ok := w.(http.Flusher); ok {
+			stream, _ := protocol.NewChatStream(w, req.Model)
+			if stream != nil {
+				streamFallback(w, req, synth, stream.Write, func(f string) { stream.Finish(f) })
+				core.RecordStreamRequest(req, &core.StreamResult{
+					Model: synth.Model,
+					Usage: &synth.Usage,
+				}, nil, 0)
+				return
+			}
+		}
+		writeJSON(w, 200, synth)
+		core.RecordStreamRequest(req, &core.StreamResult{
+			Model: synth.Model,
+			Usage: &synth.Usage,
+		}, nil, 0)
+		return
+	}
+
 	// Without a flusher there is no real stream to write: answer in one
 	// shot instead of composing frames nobody can flush.
 	if _, ok := w.(http.Flusher); !ok {
@@ -146,6 +169,29 @@ func streamFinish(res *core.StreamResult) string {
 // but wastes the whole point of streaming: the client would show nothing
 // until the answer is complete.
 func StreamMessages(w http.ResponseWriter, req *core.ChatRequest, model string) {
+	// Loop breaker: check before any streaming. If tripped, replay the
+	// synthetic response via streamFallback so the client gets valid SSE.
+	if result, synth := core.JudgeBreaker(req); result.Tripped {
+		req.Breaker = result.Reason
+		if _, ok := w.(http.Flusher); ok {
+			stream, _ := protocol.NewAnthropicStream(w, model)
+			if stream != nil {
+				streamFallback(w, req, synth, stream.Write, func(f string) { stream.Finish(f, &synth.Usage) })
+				core.RecordStreamRequest(req, &core.StreamResult{
+					Model: synth.Model,
+					Usage: &synth.Usage,
+				}, nil, 0)
+				return
+			}
+		}
+		writeJSON(w, 200, protocol.ToAnthropicResponse(synth))
+		core.RecordStreamRequest(req, &core.StreamResult{
+			Model: synth.Model,
+			Usage: &synth.Usage,
+		}, nil, 0)
+		return
+	}
+
 	if _, ok := w.(http.Flusher); !ok {
 		resp, err := core.HandleChat(req)
 		if err != nil {
