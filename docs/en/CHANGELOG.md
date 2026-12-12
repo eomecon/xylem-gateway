@@ -12,6 +12,9 @@ bumps, CI, docs and refactors wait for the next version). See `docs/dev/release.
 
 ## [Unreleased]
 
+### Changed
+- **Console shell redesigned per taste-skill**: top navigation bar (four view tabs + GitHub entry + health status + language switch), soot-pale-lime palette (dark background #0f0f0f + lime accent #dafa9c), sharp radius 4/6/8, solid button style, system font stack. Four views (Providers & Models / Request Stats / Agent Setup / Toolkit) retain original functionality, hash routing (`#providers` / `#stats` / `#agents` / `#toolkit`) supports direct linking. Character icons (⠿ ↑ ↓ ＋ × ◇ ⚠) replaced with inline SVG. EN dictionary synced (276 keys, 0 orphans).
+
 ## [2.7.0] - 2026-12-12
 - **Console: edit providers and test connections**: new `PUT /api/providers/{name}` replaces a provider's configuration wholesale, and `POST /api/providers/{name}/test` sends a minimal request to verify connectivity (without polluting health/cooldown stats). The provider card gains an "Edit" button, and the edit form gains a "Test connection" button.
 

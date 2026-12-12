@@ -1,130 +1,150 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-type="software" data-radius="sharp" data-buttons="solid">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="google" content="notranslate">
-<title>Xylem Gateway · AI 路由网关</title>
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<title>Xylem Gateway 控制台</title>
+<meta name="description" content="管理 AI 厂商与模型，查看请求统计，把 Agent 接到 Xylem Gateway。">
 <link rel="icon" type="image/svg+xml" href="/ui/favicon.svg">
 <link rel="icon" type="image/png" sizes="512x512" href="/ui/icon-512.png">
 <link rel="apple-touch-icon" href="/ui/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/ui/style.css">
 </head>
 <body>
-<div class="layout">
-  <aside class="sidebar">
-    <div class="logo">
-      <div class="mark">XG</div>
-      <div>
-        <div class="title">Xylem Gateway</div>
-        <div class="subtitle">AI 路由网关控制台</div>
-      </div>
-    </div>
-    <div class="nav-label">管理</div>
-    <nav class="nav">
-      <div class="nav-item active" data-view="providers"><span class="dot"></span>厂商与模型</div>
-      <div class="nav-item" data-view="stats"><span class="dot"></span>请求统计</div>
-      <div class="nav-item" data-view="agents"><span class="dot"></span>Agent 接入</div>
-      <div class="nav-item" data-view="toolkit"><span class="dot"></span>工具包</div>
+<!-- palette soot-pale-lime · type plex (system stack, no external fonts) · radius sharp · buttons solid
+     deal: console, not a landing page: no hero, no footer close; one fixed opaque top bar, four views -->
+<header class="topnav">
+  <div class="topnav__bar">
+    <a class="skip-link" href="#top">跳到主要内容</a>
+    <a class="brand" href="/ui/#providers" aria-label="Xylem Gateway 控制台首页">
+      <img class="brand__mark" src="/ui/favicon.svg" alt="" width="24" height="24">
+      <span class="brand__text">
+        <span class="brand__name">Xylem Gateway</span>
+        <span class="brand__tag">AI 路由网关</span>
+      </span>
+    </a>
+    <button class="nav__toggle" id="btnNavMenu" type="button" aria-expanded="false" aria-controls="viewTabs" aria-label="打开导航菜单">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span>菜单</span>
+    </button>
+    <nav class="nav" id="viewTabs" aria-label="控制台视图">
+      <a class="nav-item active" href="#providers" data-view="providers" aria-current="page">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg>
+        <span>厂商与模型</span>
+      </a>
+      <a class="nav-item" href="#stats" data-view="stats">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-6m7 6V3m7 18V9"/></svg>
+        <span>请求统计</span>
+      </a>
+      <a class="nav-item" href="#agents" data-view="agents">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        <span>Agent 接入</span>
+      </a>
+      <a class="nav-item" href="#toolkit" data-view="toolkit">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zm1 .27V12"/><path d="M3.29 7L12 12l8.71-5M7.5 4.27l9 5.15"/></svg>
+        <span>工具包</span>
+      </a>
     </nav>
-    <div class="sidebar-foot">
-      <div class="lang-row">
-        <span class="lang-label">语言</span>
-        <button id="btnLang" class="btn small" title="切换界面语言 / switch language">EN</button>
-      </div>
-      <div class="health">
-        <span id="healthDot" class="pulse checking"></span>
-        <span id="healthText">连接中…</span>
+    <div class="topnav__right">
+      <span class="health"><span id="healthDot" class="pulse checking" aria-hidden="true"></span><span id="healthText">连接中…</span></span>
+      <button id="btnLang" class="btn btn--ghost btn--sm" type="button" title="切换界面语言 / switch language">EN</button>
+      <a class="gh-link" href="https://github.com/eomecon/xylem-gateway" target="_blank" rel="noopener" aria-label="GitHub 仓库">
+        <img data-icon="github" src="icons/github.svg" alt="" width="20" height="20">
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="page-head">
+    <h1 id="pageTitle">厂商与模型</h1>
+    <p class="crumb" id="pageCrumb">哪些上游可以调用，按什么顺序尝试</p>
+  </div>
+
+  <div class="content wrap">
+    <!-- ============ providers & models ============ -->
+    <section id="viewProviders" class="view active" aria-labelledby="pageTitle">
+    <div class="section-head">
+      <h2 class="card-title">已接入厂商</h2>
+      <div class="section-head__actions">
+        <span class="count-badge" id="providerCount">0</span>
+        <button id="btnAddProvider" class="btn btn--primary" type="button">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
+          <span>新增厂商</span>
+        </button>
       </div>
     </div>
-  </aside>
-
-  <main class="main">
-    <div class="topbar">
-      <div>
-        <h1 id="pageTitle">厂商与模型</h1>
-        <div class="crumb" id="pageCrumb">管理已接入的 AI 厂商与模型清单</div>
+    <div id="providerList"><div class="loading">加载中…</div></div>
+    <div class="card">
+      <h2 class="card-title">路由顺序怎么定</h2>
+      <p class="card-desc" data-i18n-html="sched.note">
+        厂商从上到下依次尝试，某家失败就换下一家；模型按意图实时评分（质量带 + 成本/延迟权重），列表里的先后只在评分相同时才起作用。拖动卡片或点上移、下移调整。
+      </p>
+      <div class="table-scroll">
+        <table class="stat-table">
+          <thead><tr><th>意图</th><th>质量带</th><th>成本 / 延迟权重</th><th>判定信号</th></tr></thead>
+          <tbody>
+            <tr><td>chat</td><td>55%</td><td class="num">0.75 / 0.25</td><td class="muted">默认；短问答</td></tr>
+            <tr><td>code</td><td>15%</td><td class="num">0.60 / 0.40</td><td class="muted">带 tools，或代码/报错类措辞</td></tr>
+            <tr><td>reasoning</td><td>10%</td><td class="num">0.70 / 0.30</td><td class="muted">分析、权衡、为什么</td></tr>
+            <tr><td>long</td><td>40%</td><td class="num">0.70 / 0.30</td><td class="muted">对话 ≥ 约 50k tokens，且窗口 ≥ 200k</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
-
-    <div class="content">
-      <!-- ============ providers & models ============ -->
-      <section id="viewProviders" class="view active">
-        <div class="section-head">
-          <div class="card-title">已接入厂商</div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span class="count-badge" id="providerCount">0</span>
-            <button id="btnAddProvider" class="btn primary">＋ 新增</button>
-          </div>
-        </div>
-        <div id="providerList"><div class="loading">加载中…</div></div>
-        <div class="card">
-          <div class="card-title">调度说明</div>
-          <div class="card-desc" data-i18n-html="sched.note">
-            顺序即优先级：厂商列表从上到下依次尝试，某家失败自动按同一顺序换下一家；模型按意图实时评分
-            （质量带 + 成本/延迟权重），列表里的先后只在评分相同时作为次序。拖动卡片或点 ↑ ↓ 调整。
-          </div>
-          <table class="stat-table" style="margin-top:8px;">
-            <thead><tr><th style="width:110px;">意图</th><th style="width:110px;">质量带</th><th style="width:140px;">成本 / 延迟权重</th><th>判定信号</th></tr></thead>
-            <tbody>
-              <tr><td>chat</td><td>55%</td><td class="num">0.75 / 0.25</td><td class="muted">默认；短问答</td></tr>
-              <tr><td>code</td><td>15%</td><td class="num">0.60 / 0.40</td><td class="muted">带 tools，或代码/报错类措辞</td></tr>
-              <tr><td>reasoning</td><td>10%</td><td class="num">0.70 / 0.30</td><td class="muted">分析、权衡、为什么</td></tr>
-              <tr><td>long</td><td>40%</td><td class="num">0.70 / 0.30</td><td class="muted">对话 ≥ 约 50k tokens，且窗口 ≥ 200k</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+    </section>
 
       <!-- ============ request stats ============ -->
-      <section id="viewStats" class="view">
+      <section id="viewStats" class="view" aria-labelledby="pageTitle">
         <div class="section-head">
-          <div class="card-title">概览</div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span class="muted" id="statsUpdated" style="font-size:12px;"></span>
-            <button class="btn small" id="btnRefreshStats">刷新</button>
+          <h2 class="card-title">概览</h2>
+          <div class="section-head__actions">
+            <span class="muted stat-updated" id="statsUpdated"></span>
+            <button class="btn btn--secondary btn--sm" id="btnRefreshStats" type="button">刷新</button>
           </div>
         </div>
         <div class="stat-grid" id="statGrid"></div>
         <div class="card">
-          <div class="card-title">按客户端分布</div>
-          <div class="card-desc">根据请求的 User-Agent 识别的客户端类型。</div>
+          <h2 class="card-title">按客户端分布</h2>
+          <p class="card-desc">按请求的 User-Agent 识别出的客户端。</p>
           <div class="chip-row" id="statClients"><span class="muted">暂无请求</span></div>
         </div>
         <div class="card">
-          <div class="card-title">按意图分布</div>
-          <div class="card-desc">每个意图的请求数、tokens、缓存命中、错误与平均分——比率的分子和分母都在同一行，便于核对评分权重。</div>
-          <div id="statIntents"><span class="muted">暂无请求</span></div>
+          <h2 class="card-title">按意图分布</h2>
+          <p class="card-desc">每个意图的请求数、tokens、缓存命中、错误与平均分。比率的分子和分母在同一行，方便核对评分权重。</p>
+          <div id="statIntents" class="table-scroll"><span class="muted">暂无请求</span></div>
         </div>
         <div class="card">
-          <div class="card-title">按模型分布</div>
-          <div class="card-desc">网关实际选用的厂商/模型计数（含失败请求）。</div>
+          <h2 class="card-title">按模型分布</h2>
+          <p class="card-desc">网关实际选用的厂商和模型，失败请求也计入。</p>
           <div class="chip-row" id="statModels"><span class="muted">暂无请求</span></div>
         </div>
         <div class="card">
-          <div class="card-title">模型健康度</div>
-          <div class="card-desc">进程内实时统计：每个模型的请求数、错误率与延迟估计。错误率超过 15% 的模型会在候选排序中排到同厂商健康模型之后（不会被剔除）。延迟只影响排序参考，不参与健康判定。</div>
-          <div id="statHealth"><span class="muted">暂无数据</span></div>
+          <h2 class="card-title">模型健康度</h2>
+          <p class="card-desc">进程内的实时统计：每个模型的请求数、错误率和延迟估计。错误率超过 15% 的模型在排序时排到同厂商的健康模型之后，不会被剔除。延迟只作排序参考，不参与健康判定。</p>
+          <div id="statHealth" class="table-scroll"><span class="muted">暂无数据</span></div>
         </div>
         <div class="card">
-          <div class="card-title">改道与失败原因</div>
-          <div class="card-desc">上游拒绝服务时（限流 429、额度耗尽、容量打满 503/529、5xx、网络错误），网关在同一次请求内换到下一个可用上游；请求自身的问题（400/401/403/404/413/422）原样返回，不改道。额度是按网关自己的请求账本估算的，不查询厂商真实余额——各家都没有该接口。</div>
+          <h2 class="card-title">改道与失败原因</h2>
+          <p class="card-desc">上游拒绝服务时（限流 429、额度耗尽、容量打满 503/529、5xx、网络错误），网关在同一次请求内换到下一个可用上游。请求自身的问题（400/401/403/404/413/422）原样返回，不改道。额度按网关自己的请求账本估算，不查询厂商的真实余额，因为各家都没有这个接口。</p>
           <div class="stat-grid" id="fallbackGrid"></div>
-          <div id="statFallback"><span class="muted">暂无改道</span></div>
+          <div id="statFallback" class="table-scroll"><span class="muted">暂无改道</span></div>
         </div>
         <div class="card">
-          <div class="card-title">最近请求</div>
-          <div class="card-desc">每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。</div>
+          <h2 class="card-title">最近请求</h2>
+          <p class="card-desc">每行是一条到达网关的请求：客户端请求的模型、网关实际选用的厂商和模型、结果与耗时。每 3 秒自动刷新。</p>
           <div id="statRecent" class="table-scroll"><div class="loading">加载中…</div></div>
         </div>
       </section>
+
       <!-- ============ agent onboarding ============ -->
-      <section id="viewAgents" class="view">
+      <section id="viewAgents" class="view" aria-labelledby="pageTitle">
         <div class="card">
-          <div class="card-title">Agent 快速检测与接入</div>
-          <div class="card-desc">网关对外提供 OpenAI / Anthropic 双协议，AI Agent 客户端直接指向网关即可，无需关心上游厂商协议。</div>
+          <h2 class="card-title">能接哪些 Agent</h2>
+          <p class="card-desc">网关同时讲 OpenAI 和 Anthropic 两种协议。把 Agent 的 base URL 指过来就行，上游用什么协议由网关处理。</p>
           <div class="agent-row">
             <div>
               <div class="agent-name">Claude Code</div>
@@ -149,37 +169,38 @@
         </div>
 
         <div class="card">
-          <div class="card-title">安装 xylem CLI（推荐）</div>
-          <div class="card-desc" data-i18n-html="cli.note">一条命令把命令行工具装到 <span class="mono">~/.local/bin/xylem</span>，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。</div>
-          <div class="card-desc">从 GitHub Releases 安装（macOS / Linux，无需网关在运行）：</div>
+          <h2 class="card-title">安装 xylem CLI</h2>
+          <p class="card-desc" data-i18n-html="cli.note">一条命令把命令行工具装到 <span class="mono">~/.local/bin/xylem</span>，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。</p>
+          <p class="card-desc">从 GitHub Releases 安装（macOS / Linux，不需要网关在运行）：</p>
           <div class="code-block" id="installGh">curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash</div>
-          <div class="card-desc">或从本网关直接分发（内网 / 离线可用）：</div>
+          <p class="card-desc">或从本网关直接分发（内网 / 离线可用）：</p>
           <div class="code-block" id="installCmd"></div>
-          <div class="card-desc">可选参数：<span class="mono">XYLEM_VERSION=v0.2.0</span> 指定版本，<span class="mono">XYLEM_INSTALL_DIR=~/bin</span> 指定目录；默认装到 <span class="mono">~/.local/bin</span>。</div>
-          <div class="card-desc">安装完成后这样用：</div>
+          <p class="card-desc">可选参数：<span class="mono">XYLEM_VERSION=v0.2.0</span> 指定版本，<span class="mono">XYLEM_INSTALL_DIR=~/bin</span> 指定目录；默认装到 <span class="mono">~/.local/bin</span>。</p>
+          <p class="card-desc">安装完成后这样用：</p>
           <div class="code-block"><span class="prompt">$</span> xylem version    <span class="muted"># 确认版本与 PATH 生效</span>
 <span class="prompt">$</span> xylem tui        <span class="muted"># 交互式：选 Agent → 选模型 → 写入配置</span>
 <span class="prompt">$</span> xylem status     <span class="muted"># 网关状态 / 可用模型 / 各 Agent 当前配置</span></div>
         </div>
 
         <div class="card">
-          <div class="card-title">平台密钥（客户端 → 网关鉴权）</div>
-          <div class="card-desc">设置后，客户端（如 Claude Code）请求网关时必须携带该 key；网关再用各厂商已保存的 key 转发上游。客户端永远接触不到上游 key。留空表示不鉴权。</div>
+          <h2 class="card-title">平台密钥</h2>
+          <p class="card-desc">设置后，客户端请求网关时必须携带这个 key。网关再用各厂商已保存的 key 转发上游，客户端接触不到上游 key。留空表示不鉴权。</p>
           <div class="key-input" style="max-width:440px;">
-            <input id="platformKey" type="password" placeholder="输入新密钥…">
-            <button class="btn" id="btnTogglePlatformKey">显示</button>
+            <label class="sr-only" for="platformKey">输入新密钥</label>
+            <input id="platformKey" type="password" placeholder="输入新密钥…" autocomplete="off">
+            <button class="btn btn--ghost btn--sm" id="btnTogglePlatformKey" type="button">显示</button>
           </div>
           <div class="form-actions" style="margin-top:12px;">
-            <button class="btn primary" id="btnSavePlatformKey">保存密钥</button>
-            <button class="btn" id="btnGenPlatformKey">生成随机密钥</button>
-            <button class="btn danger" id="btnClearPlatformKey">清除</button>
-            <span id="platformKeyHint" class="muted" style="font-size:12px;"></span>
+            <button class="btn btn--primary" id="btnSavePlatformKey" type="button">保存密钥</button>
+            <button class="btn btn--secondary" id="btnGenPlatformKey" type="button">生成随机密钥</button>
+            <button class="btn btn--danger" id="btnClearPlatformKey" type="button">清除</button>
+            <span id="platformKeyHint" class="muted form-hint"></span>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-title">Claude Code 接入</div>
-          <div class="card-desc" data-i18n-html="claude.note">脚本会写入 <span class="mono">~/.claude/settings.json</span> 的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：</div>
+          <h2 class="card-title">Claude Code 接入</h2>
+          <p class="card-desc" data-i18n-html="claude.note">脚本会写入 <span class="mono">~/.claude/settings.json</span> 的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：</p>
           <div class="code-block"><span class="prompt">$</span> export ANTHROPIC_BASE_URL="<span id="envBase"></span>"
 <span class="prompt">$</span> export ANTHROPIC_AUTH_TOKEN="&lt;你的 API Key&gt;"
 <span class="prompt">$</span> export ANTHROPIC_MODEL="xylem-auto-1.1"   <span class="muted"># 未知模型名由网关按智能选型处理</span>
@@ -192,167 +213,166 @@
         </div>
 
         <div class="card">
-          <div class="card-title">当前可用模型</div>
-          <div class="card-desc" id="agentModelCount"></div>
+          <h2 class="card-title">当前可用模型</h2>
+          <p class="card-desc" id="agentModelCount"></p>
           <div id="agentModels"></div>
         </div>
       </section>
+
       <!-- ============ toolkit ============ -->
-      <section id="viewToolkit" class="view">
+      <section id="viewToolkit" class="view" aria-labelledby="pageTitle">
         <div class="card">
-          <div class="card-title">工具包管理</div>
-          <div class="card-desc">管理 AI Agent 可用的技能包。支持离线导入，无需联网。</div>
-          
-          <div class="section-head" style="margin-top:16px;">
-            <div class="card-title">已加载技能</div>
-            <div style="display:flex;gap:8px;align-items:center;">
+          <div class="section-head">
+            <h2 class="card-title">已加载技能</h2>
+            <div class="section-head__actions">
               <span class="count-badge" id="skillCount">0</span>
-              <button id="btnSyncToolkit" class="btn primary">从 GitHub 同步</button>
+              <button id="btnSyncToolkit" class="btn btn--primary" type="button">从 GitHub 同步</button>
             </div>
           </div>
-          
+          <p class="card-desc">Agent 能用的技能包。不联网也能导入。</p>
           <div id="skillList"><div class="loading">加载中…</div></div>
         </div>
 
         <div class="card">
-          <div class="card-title">离线导入</div>
-          <div class="card-desc">从本地文件导入工具包。支持两种格式：</div>
-          <ul style="margin:8px 0 12px 20px;color:var(--text-2);font-size:13px;line-height:1.8;" data-i18n-html="toolkit.formats">
+          <h2 class="card-title">离线导入</h2>
+          <p class="card-desc">从本地文件导入工具包，支持两种格式：</p>
+          <ul class="card-list" data-i18n-html="toolkit.formats">
             <li><strong>catalog.json</strong> — 技能目录文件（包含技能列表和元数据）</li>
             <li><strong>SKILL.md</strong> — 单个技能文件（会自动创建目录结构）</li>
           </ul>
           <div class="form-actions">
-            <input type="file" id="fileImport" accept=".json,.md" style="display:none;">
-            <button id="btnChooseFile" class="btn">选择文件</button>
-            <span id="importStatus" class="muted" style="font-size:12px;"></span>
+            <input type="file" id="fileImport" accept=".json,.md" hidden>
+            <button id="btnChooseFile" class="btn btn--secondary" type="button">选择文件</button>
+            <span id="importStatus" class="muted form-hint" role="status"></span>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-title">工具包目录</div>
-          <div class="card-desc">当前工具包源目录：</div>
+          <h2 class="card-title">工具包目录</h2>
+          <p class="card-desc">当前工具包的源目录：</p>
           <div class="code-block" id="toolkitPath"><span class="muted">未配置</span></div>
-          <div class="card-desc" style="margin-top:8px;" data-i18n-html="toolkit.path_note">
-            可通过环境变量 <span class="mono">XYLEM_TOOLKIT_DIR</span> 指定自定义路径。
-          </div>
+          <p class="card-desc" data-i18n-html="toolkit.path_note">
+            可用环境变量 <span class="mono">XYLEM_TOOLKIT_DIR</span> 指定自定义路径。
+          </p>
         </div>
       </section>
     </div>
   </main>
-</div>
 
 <!-- add-model modal -->
 <div id="modalBackdrop" class="modal-backdrop">
-  <div class="modal">
-    <h3 id="modalTitle">添加模型</h3>
-    <div class="sub" id="modalSub">为厂商追加一个模型</div>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">添加模型</h2>
+    <p class="sub" id="modalSub">为厂商追加一个模型</p>
     <div class="form-grid">
-      <div class="field" style="grid-column:1/-1">
-        <label>模型名称 <span class="req">*</span></label>
+      <div class="field field--full">
+        <label for="mNameSel">模型名称 <span class="req" aria-hidden="true">*</span></label>
         <select id="mNameSel">
           <option value="">手动输入…</option>
         </select>
-        <input id="mName" placeholder="gpt-4o-mini" style="display:none;margin-top:6px;">
-        <div class="field-hint">窗口、输出与图像能力按模型名称自动补全，无需填写</div>
+        <label class="sr-only" for="mName">手动输入模型名称</label>
+        <input id="mName" placeholder="gpt-4o-mini" style="display:none;margin-top:8px;">
+        <p class="field-hint">窗口、输出与图像能力按模型名称自动补全，无需填写</p>
       </div>
     </div>
     <details class="adv">
       <summary>高级选项（可选）</summary>
-      <div class="form-grid" style="margin-top:10px;">
+      <div class="form-grid adv-grid">
         <div class="field">
-          <label>质量分（0–1）</label>
+          <label for="mQuality">质量分（0–1）</label>
           <input id="mQuality" type="number" step="0.01" min="0" max="1" value="0.5">
         </div>
         <div class="field">
-          <label>成本（$/1K tokens）</label>
+          <label for="mCost">成本（$/1K tokens）</label>
           <input id="mCost" type="number" step="0.001" min="0" value="0.01">
         </div>
         <div class="field">
-          <label>延迟（毫秒）</label>
+          <label for="mLatency">延迟（毫秒）</label>
           <input id="mLatency" type="number" min="0" value="500">
         </div>
         <div class="field">
-          <label>显示名</label>
+          <label for="mDisplay">显示名</label>
           <input id="mDisplay" placeholder="留空则用模型表里的名字">
         </div>
       </div>
     </details>
-    <div id="modalError" class="error"></div>
+    <div id="modalError" class="error" role="alert"></div>
     <div class="form-actions">
-      <button class="btn" id="btnCancelModel">取消</button>
-      <button class="btn primary" id="btnConfirmModel">添加</button>
+      <button class="btn btn--secondary" id="btnCancelModel" type="button">取消</button>
+      <button class="btn btn--primary" id="btnConfirmModel" type="button">添加</button>
     </div>
   </div>
 </div>
 
-<div id="toast" class="toast"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <!-- add-provider drawer -->
 <div id="drawerBackdrop" class="drawer-backdrop">
-  <div class="drawer">
+  <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
     <div class="drawer-head">
       <div>
-        <div class="drawer-title" id="drawerTitle">新增厂商</div>
-        <div class="drawer-sub">接入一个 OpenAI 或 Anthropic 兼容的 API 厂商</div>
+        <h2 class="drawer-title" id="drawerTitle">新增厂商</h2>
+        <p class="drawer-sub">接入一个 OpenAI 或 Anthropic 兼容的 API 厂商</p>
       </div>
-      <button class="btn small ghost" id="btnCloseDrawer">✕</button>
+      <button class="btn btn--ghost btn--icon" id="btnCloseDrawer" type="button" aria-label="关闭">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
     </div>
     <div class="drawer-body">
       <div class="field">
-        <label>预设</label>
+        <label for="pPreset">预设</label>
         <select id="pPreset">
           <option value="">自定义</option>
           <option value="openai">OpenAI · https://api.openai.com/v1</option>
           <option value="anthropic">Anthropic · https://api.anthropic.com/v1</option>
           <option value="opencode">OpenCode · https://opencode.ai/inference/go/v1</option>
         </select>
-        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">选择内置厂商自动填充，也可手动填写自定义地址。</div>
+        <p class="field-hint">选择内置厂商会自动填充，也可以手填自定义地址。</p>
       </div>
       <div class="field">
-        <label>厂商名称 <span class="req">*</span></label>
-        <input id="pName" placeholder="例如 openai-gpt">
+        <label for="pName">厂商名称 <span class="req" aria-hidden="true">*</span></label>
+        <input id="pName" placeholder="例如 openai-gpt" autocomplete="off">
       </div>
       <div class="field">
-        <label>API 类型</label>
+        <label for="pType">API 类型</label>
         <select id="pType">
           <option value="openai">openai · OpenAI 兼容</option>
           <option value="anthropic">anthropic · Anthropic 兼容</option>
         </select>
       </div>
       <div class="field">
-        <label>Base URL <span class="req">*</span></label>
-        <input id="pBase" placeholder="https://api.openai.com/v1" class="mono" style="font-size:13px;">
+        <label for="pBase">Base URL <span class="req" aria-hidden="true">*</span></label>
+        <input id="pBase" placeholder="https://api.openai.com/v1" class="mono">
       </div>
       <div class="field">
-        <label>请求超时（毫秒）</label>
+        <label for="pTimeout">请求超时（毫秒）</label>
         <input id="pTimeout" type="number" value="60000">
       </div>
       <div class="field">
-        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选，单账号）</span>
-          <a class="key-link" id="pKeyLink" href="#" target="_blank" rel="noopener" hidden>获取密钥 ↗</a>
+        <label for="pApiKey">API 密钥 <span class="opt">（可选，单账号）</span>
+          <a class="key-link" id="pKeyLink" href="#" target="_blank" rel="noopener" hidden>获取密钥<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
         </label>
         <div class="key-input">
-          <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key">
-          <button class="btn" id="btnToggleKey">显示</button>
+          <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key" autocomplete="off">
+          <button class="btn btn--ghost btn--sm" id="btnToggleKey" type="button">显示</button>
         </div>
-        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">请求上游时的默认鉴权；同一厂商多账号请在下方添加（失败自动切换）。</div>
+        <p class="field-hint">请求上游时的默认鉴权。同一厂商有多个账号时在下方添加，失败会自动切换。</p>
       </div>
       <div class="field">
         <label>账号（同一厂商多账号，轮询 + 故障转移）</label>
         <div id="accountsList"></div>
-        <div class="form-actions" style="margin-top:6px;">
-          <button class="btn small" id="btnAddAccount" type="button">＋ 添加账号</button>
+        <div class="form-actions form-actions--tight">
+          <button class="btn small" id="btnAddAccount" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg><span>添加账号</span></button>
         </div>
       </div>
-      <div id="providerFormError" class="error"></div>
+      <div id="providerFormError" class="error" role="alert"></div>
     </div>
     <div class="drawer-foot">
-      <div id="testResult" class="test-result"></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <button class="btn" id="btnTestProvider" type="button">测试连接</button>
-        <div style="flex:1;"></div>
-        <button class="btn" id="btnCancelProvider">取消</button>
-        <button class="btn primary" id="btnSubmitProvider">新增厂商</button>
+      <div id="testResult" class="test-result" role="status"></div>
+      <div class="drawer-foot__row">
+        <button class="btn btn--secondary" id="btnTestProvider" type="button">测试连接</button>
+        <button class="btn btn--ghost" id="btnCancelProvider" type="button">取消</button>
+        <button class="btn btn--primary" id="btnSubmitProvider" type="button">新增厂商</button>
       </div>
     </div>
   </div>
