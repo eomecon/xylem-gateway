@@ -24,6 +24,7 @@
     {"method": "DELETE", "path": "/api/models", "handler": "DeleteModel", "desc": "删除模型（provider/name 走查询参数，模型名可能带 /）"},
     {"method": "GET", "path": "/api/stats", "handler": "Stats", "desc": "统计"},
     {"method": "POST", "path": "/api/stats/query", "handler": "StatsQuery", "desc": "SurrealQL 查询（需 allow_raw_sql）"},
+    {"method": "GET", "path": "/api/cooldown", "handler": "Cooldown", "desc": "冷却中的模型（SurrealDB，降级读内存）"},
     {"method": "GET", "path": "/api/fallback", "handler": "Fallback", "desc": "改道与失败原因（含额度估算）"},
     {"method": "GET", "path": "/api/toolkit", "handler": "ToolkitCatalog", "desc": "工具包目录（带 ETag 缓存）"},
     {"method": "POST", "path": "/api/toolkit/upload", "handler": "ToolkitImport", "desc": "导入工具包文件"},

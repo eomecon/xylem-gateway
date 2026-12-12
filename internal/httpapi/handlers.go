@@ -293,6 +293,21 @@ func StatsQuery(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"results": results})
 }
 
+// cooldownResponse is the GET /api/cooldown payload: every cooling model keyed
+// by "provider/model", with the same per-entry shape as ~/.xylem/cooldown.json.
+type cooldownResponse struct {
+	Cooldown map[string]core.CooldownView `json:"cooldown"`
+}
+
+// Cooldown GET /api/cooldown
+//
+// Returns every model currently cooling down. When SurrealDB is reachable the
+// list is read from the database (the durable copy); otherwise it falls back to
+// the in-memory cooldown map, so the endpoint keeps working in degraded mode.
+func Cooldown(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, cooldownResponse{Cooldown: core.GetActiveCooldowns()})
+}
+
 // fallbackResponse is the /api/fallback payload: the aggregate counters plus the reason labels
 // (localized here, so a CLI or a script reading the endpoint needs no translation table).
 type fallbackResponse struct {
