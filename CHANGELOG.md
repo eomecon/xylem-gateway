@@ -11,6 +11,8 @@
 详见 [`docs/dev/release.md`](docs/dev/release.md)。
 
 ## [未发布]
+
+## [2.7.0] - 2026-12-12
 - **控制台支持编辑厂商与连接测试**：新增 `PUT /api/providers/{name}` 整体替换厂商配置，`POST /api/providers/{name}/test` 发送最小请求验证连通性（不污染健康度/冷却统计）。控制台厂商卡片增加「编辑」按钮，编辑表单底部增加「测试连接」按钮。
 
 ### 修复
