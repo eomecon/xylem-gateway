@@ -82,6 +82,29 @@ checksums.txt
 版本号通过 `-ldflags "-X github.com/eomecon/xylem/internal/cli.version=${tag}"` 注入，
 `xylem version` 输出应与 tag 一致。
 
+## 镜像与官网
+
+GitHub 的 release workflow 只产出 GitHub Release。Gitee / GitCode 镜像与官网安装脚本
+用一条命令补齐（幂等，可重复跑）：
+
+```bash
+./scripts/upload-release.sh <version>   # 例：./scripts/upload-release.sh 2.8.0
+```
+
+它做三件事：
+
+1. GitHub：已有 release 就补传制品，没有就建；
+2. Gitee：`?access_token=` 走 `/attach_files` 传制品（缺的才传）；
+3. 官网：把 `scripts/install.sh`、`scripts/install.ps1` 同步进 `eomecon/website` 仓的
+   `public/xylem/` 并 push，EdgeOne Pages 自动部署。
+
+官网地址是 **`https://eomecon.com/xylem/install.sh`**（脚本支持 `--repo github|gitee|gitcode`，
+不指定按地区自动选）。README、发布正文、`.github/RELEASE_NOTES_TEMPLATE.md` 的安装段都用这个地址，
+不要再写 `raw.githubusercontent.com`。
+
+> 官网仓里的 `public/xylem/install.sh` 是拷贝、不是软链；改了 `scripts/install.sh` 一定要跑
+> `upload-release.sh` 或手动同步，否则官网版本会落后。
+
 ## 发布正文
 
 六段式模板见 [`.github/RELEASE_NOTES_TEMPLATE.md`](../../.github/RELEASE_NOTES_TEMPLATE.md)：

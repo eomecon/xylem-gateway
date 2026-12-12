@@ -104,6 +104,36 @@ echo ""
 echo "Done: https://gitee.com/$GITEE_REPO/releases/$TAG"
 echo ""
 
+# --- 官网（eomecon/website）---
+# 官网 https://eomecon.com/xylem/install.sh 是脚本的拷贝，不是软链；每次发版把
+# scripts/install.sh / install.ps1 同步进 website 仓的 public/xylem/，push 后
+# EdgeOne Pages 自动部署。放在 GitCode 段之前，避免其“未登录即 exit 0”跳过同步。
+echo "=== 官网 eomecon/website ==="
+WEBSITE_REPO="eomecon/website"
+WEBSITE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/xylem-website.XXXXXX")
+if gh repo clone "$WEBSITE_REPO" "$WEBSITE_TMP/website" -- --depth 1 >/dev/null 2>&1; then
+    mkdir -p "$WEBSITE_TMP/website/public/xylem"
+    cp scripts/install.sh scripts/install.ps1 "$WEBSITE_TMP/website/public/xylem/"
+    chmod +x "$WEBSITE_TMP/website/public/xylem/install.sh"
+    git -C "$WEBSITE_TMP/website" add public/xylem
+    if git -C "$WEBSITE_TMP/website" status --porcelain -- public/xylem | grep -q .; then
+        git -C "$WEBSITE_TMP/website" \
+            -c user.name="eomecon" -c user.email="eomecon@users.noreply.github.com" \
+            commit -q -m "chore(xylem): 同步安装脚本 $TAG"
+        if git -C "$WEBSITE_TMP/website" push origin HEAD >/dev/null 2>&1; then
+            echo "已同步并推送官网（EdgeOne 自动部署）"
+        else
+            echo "官网推送失败，请手动 push $WEBSITE_TMP/website"
+        fi
+    else
+        echo "官网脚本已是最新，跳过"
+    fi
+else
+    echo "官网仓克隆失败，跳过（可手动拷 scripts/install.* 到 website 的 public/xylem/）"
+fi
+rm -rf "$WEBSITE_TMP"
+echo ""
+
 # --- GitCode ---
 echo "=== GitCode ==="
 if ! command -v gitcode >/dev/null 2>&1; then
