@@ -18,12 +18,15 @@ GITHUB_REPO="eomecon/xylem"
 GITEE_REPO="eomecon/xylem"
 GITCODE_REPO="eomecon/xylem"
 
-if [ ! -d "$DIST_DIR" ]; then
-    echo "Error: dist/ directory not found. Run build-release.sh first."
-    exit 1
+# 制品由 GitHub release workflow 在 tag 上构建；本地没有 dist/ 就从 GitHub 下载。
+mkdir -p "$DIST_DIR"
+if [ ! -f "$DIST_DIR/checksums.txt" ] || ! ls "$DIST_DIR"/*.tar.gz >/dev/null 2>&1; then
+    echo "dist/ 不全，从 GitHub Release $TAG 下载制品..."
+    gh release download "$TAG" --repo "$GITHUB_REPO" --dir "$DIST_DIR" \
+        --pattern "*.tar.gz" --pattern "checksums.txt" --clobber
 fi
 if [ ! -f "$DIST_DIR/checksums.txt" ]; then
-    echo "Error: checksums.txt not found in dist/"
+    echo "Error: checksums.txt not found in $DIST_DIR"
     exit 1
 fi
 
@@ -155,7 +158,7 @@ fi
 # gitcode release upload is not idempotent: it fails on a name that already exists,
 # so read the current asset list and upload only what is missing.
 EXISTING_GC=$(gitcode release view "$TAG" -R "$GITCODE_REPO" --json 2>/dev/null \
-    | python3 -c "import sys,json; d=json.load(sys.stdin); [print(a['name']) for a in d.get('assets',[]) if a.get('type')=='attach']" 2>/dev/null || true)
+    | python3 -c "import sys,json; d=json.load(sys.stdin); [print(a['name']) for a in d.get('assets',[])]" 2>/dev/null || true)
 
 for f in "$DIST_DIR"/*.tar.gz "$DIST_DIR/checksums.txt"; do
     name=$(basename "$f")
