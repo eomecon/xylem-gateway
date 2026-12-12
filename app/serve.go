@@ -90,6 +90,14 @@ func attachRemoteConfig() error {
 		core.AttachToolkitStore(ks)
 	}
 
+	// The stats sink writes request logs to SurrealDB as the primary target;
+	// the file ledger (stats.jsonl) is the fallback when the database is
+	// unreachable. The sink implements StatsRecorder + StatsReader + StatsQuerier.
+	if ss, ok := sink.(core.StatsSink); ok {
+		core.AttachStatsSink(ss)
+		warnf("stats writing to surrealdb")
+	}
+
 	adopted, err := reg.AttachRemoteConfig(ctx, cs)
 	if err != nil {
 		warnf("remote config unavailable, continuing with the local file: %v", err)

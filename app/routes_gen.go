@@ -42,6 +42,7 @@ func mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/models", httpapi.AddModel)
 	mux.HandleFunc("DELETE /api/models", httpapi.DeleteModel)
 	mux.HandleFunc("GET /api/stats", httpapi.Stats)
+	mux.HandleFunc("POST /api/stats/query", httpapi.StatsQuery)
 	mux.HandleFunc("GET /api/fallback", httpapi.Fallback)
 	mux.HandleFunc("GET /api/toolkit", httpapi.ToolkitCatalog)
 	mux.HandleFunc("POST /api/toolkit/upload", httpapi.ToolkitImport)
