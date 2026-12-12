@@ -16,3 +16,6 @@ config/
 
 # xylem-toolkit checkout (independent repo, resolved by toolkitDir())
 /toolkit/
+
+# taste-skill cache (screenshots, layout checks, chrome profile)
+/.taste-skill/

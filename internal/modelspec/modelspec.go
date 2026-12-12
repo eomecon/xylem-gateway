@@ -55,11 +55,11 @@ func LocalPath() string {
 	if d := strings.TrimSpace(os.Getenv("XYLEM_CONFIG_DIR")); d != "" {
 		return filepath.Join(d, "models.json")
 	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" {
-		return filepath.Join(home, ".xylem", "models.json")
-	}
 	if d := strings.TrimSpace(os.Getenv("XYLEM_HOME")); d != "" {
 		return filepath.Join(d, "models.json")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" {
+		return filepath.Join(home, ".xylem", "models.json")
 	}
 	return ".xylem/models.json"
 }

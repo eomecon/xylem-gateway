@@ -7,29 +7,23 @@ const $ = id => document.getElementById(id);
 /* ---------- i18n ---------- */
 const EN = {
   // title / navigation
-  "Xylem Gateway · AI 路由网关": "Xylem Gateway · AI routing gateway",
-  "AI 路由网关控制台": "AI routing gateway console",
   "管理": "MANAGE",
   "厂商与模型": "Providers & Models",
+  "管理已接入的 AI 厂商与模型": "Manage connected AI providers and models",
+  "启用": "Enable",
   "请求统计": "Requests",
   "Agent 接入": "Agents",
   "连接中…": "connecting…",
   "运行正常": "running",
   "无法连接": "unreachable",
-  "管理已接入的 AI 厂商与模型清单": "Manage connected AI providers and their models",
-  "请求是否到达网关、实际命中了哪个模型": "Whether requests reach the gateway and which model they hit",
-  "AI Agent 快速检测与接入指南": "Quick detection and onboarding for AI agents",
 
   // providers & models
   "已接入厂商": "Connected providers",
-  "＋ 新增": "+ Add",
   "加载中…": "loading…",
-  "暂无厂商，点击右上角「＋ 新增」添加第一个厂商。": "No providers yet. Click “+ Add” to create the first one.",
   "暂无模型，点击下方「添加模型」": "No models yet. Use “+ Add model” below.",
   "启用/停用厂商": "Enable/disable provider",
   "启用/停用模型": "Enable/disable model",
   "删除厂商": "Delete provider",
-  "＋ 添加模型": "+ Add model",
   "模型": "Model",
   "显示名": "Display name",
   "质量": "Quality",
@@ -39,9 +33,7 @@ const EN = {
   "启用": "Enabled",
 
   // scheduling
-  "调度说明": "How routing works",
   "按意图分布": "By intent",
-  "每个意图的请求数、tokens、缓存命中、错误与平均分——比率的分子和分母都在同一行，便于核对评分权重。": "Per intent: requests, tokens, cache hits, errors and the average winning score — each ratio's numerator next to its denominator, for checking the weights.",
   "意图": "Intent",
   "输入": "In",
   "输出": "Out",
@@ -59,11 +51,8 @@ const EN = {
   "刷新": "Refresh",
   "概览": "Overview",
   "按客户端分布": "By client",
-  "根据请求的 User-Agent 识别的客户端类型。": "Client type detected from the request User-Agent.",
   "按模型分布": "By model",
-  "网关实际选用的厂商/模型计数（含失败请求）。": "Counts of the provider/model actually used, including failures.",
   "模型健康度": "Model health",
-  "进程内实时统计：每个模型的请求数、错误率与延迟估计。错误率超过 15% 的模型会在候选排序中排到同厂商健康模型之后（不会被剔除）。延迟只影响排序参考，不参与健康判定。": "In-process live metrics per model: request count, error rate and a latency estimate. Models above a 15% error rate are moved behind healthy models of the same provider during ranking; they are never dropped. Latency only informs ordering and never decides health.",
   "健康": "healthy",
   "降级": "degraded",
   "暂无数据": "No data yet",
@@ -71,7 +60,6 @@ const EN = {
   "错误率": "Err rate",
   "延迟估计": "Latency est.",
   "最近请求": "Recent requests",
-  "每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。": "Each row is one request that reached the gateway: the model the client asked for, the provider/model actually used, the outcome and latency. Refreshes every 3 seconds.",
   "暂无请求": "No requests yet",
   "总请求": "Total",
   "到达网关的次数（含拒绝）": "Requests that reached the gateway (incl. rejected)",
@@ -92,17 +80,12 @@ const EN = {
   "更新于 ": "updated at ",
 
   // agent onboarding
-  "Agent 快速检测与接入": "Agent detection and onboarding",
-  "网关对外提供 OpenAI / Anthropic 双协议，AI Agent 客户端直接指向网关即可，无需关心上游厂商协议。": "The gateway speaks both OpenAI and Anthropic protocols; point any agent at it and let the gateway handle the upstream.",
   "Anthropic 兼容端点 · ": "Anthropic-compatible endpoint · ",
   "Responses 协议 · ": "Responses protocol · ",
   "OpenAI 协议 · ": "OpenAI protocol · ",
   "（工具调用已支持）": " (tool calls supported)",
   "已支持": "supported",
   "Cursor / 其他 OpenAI 兼容客户端": "Cursor / other OpenAI-compatible clients",
-  "安装 xylem CLI（推荐）": "Install the xylem CLI (recommended)",
-  "从 GitHub Releases 安装（不需要网关在运行）：": "Install from GitHub Releases (no running gateway needed):",
-  "从 GitHub Releases 安装（macOS / Linux，无需网关在运行）：": "Install from GitHub Releases (macOS / Linux, no running gateway needed):",
   "或从本网关直接分发（内网 / 离线可用）：": "Or serve it from this gateway (intranet / offline):",
   "可选参数：": "Options: ",
   " 指定版本，": " to pin a version, ",
@@ -112,18 +95,13 @@ const EN = {
   "# 确认版本与 PATH 生效": "# check the version and PATH",
   "# 交互式：选 Agent → 选模型 → 写入配置": "# interactive: pick agent → pick model → write config",
   "# 网关状态 / 可用模型 / 各 Agent 当前配置": "# gateway status / models / current agent config",
-  "或从本网关直接分发（内网/离线可用）：": "Or serve it from this gateway (intranet / offline):",
-  "安装完成后这样打开：": "Then start with:",
   "# 交互式：选 Agent → 选模型 → 写入": "# interactive: pick agent → pick model → write config",
   "# 网关状态 / 可用模型 / 各 Agent 当前配置": "# gateway status / models / current agent config",
-  "平台密钥（客户端 → 网关鉴权）": "Platform key (client → gateway auth)",
-  "设置后，客户端（如 Claude Code）请求网关时必须携带该 key；网关再用各厂商已保存的 key 转发上游。客户端永远接触不到上游 key。留空表示不鉴权。": "Once set, clients such as Claude Code must send this key; the gateway forwards upstream with the stored vendor key. Clients never see vendor keys. Leave empty to disable auth.",
   "输入新密钥…": "enter a new key…",
   "显示": "Show",
   "隐藏": "Hide",
   "保存密钥": "Save key",
   "生成随机密钥": "Generate key",
-  "获取密钥 ↗": "Get API key ↗",
   "清除": "Clear",
   "Claude Code 接入": "Claude Code setup",
   "协议端点": "Endpoint",
@@ -148,10 +126,10 @@ const EN = {
   "取消": "Cancel",
   "添加": "Add",
   "新增厂商": "Add provider",
+  "添加新厂商": "Add new provider",
   "接入一个 OpenAI 或 Anthropic 兼容的 API 厂商": "Connect an OpenAI- or Anthropic-compatible API provider",
   "预设": "Preset",
   "自定义": "Custom",
-  "选择内置厂商自动填充，也可手动填写自定义地址。": "Pick a preset to fill the fields, or enter a custom URL.",
   "厂商名称": "Provider name",
   "例如 openai-gpt": "e.g. openai-gpt",
   "API 类型": "API type",
@@ -160,9 +138,7 @@ const EN = {
   "请求超时（毫秒）": "Timeout (ms)",
   "（可选，单账号）": "(optional, single account)",
   "sk-… 留空则依赖客户端透传的 key": "sk-… leave empty to use the client's key",
-  "请求上游时的默认鉴权；同一厂商多账号请在下方添加（失败自动切换）。": "Default credential for upstream calls; add multiple accounts below for failover.",
   "账号（同一厂商多账号，轮询 + 故障转移）": "Accounts (round-robin + failover)",
-  "＋ 添加账号": "+ Add account",
   "账号名": "account name",
   "密钥": "key",
   "权重": "weight",
@@ -176,7 +152,6 @@ const EN = {
   "基于最近成功的请求": "based on recent successful requests",
   "最近 ": "last ",
   " 条合计": " requests",
-  "export ANTHROPIC_AUTH_TOKEN=\"<你的 API Key>\"": "export ANTHROPIC_AUTH_TOKEN=\"<your API key>\"",
   "# 未知模型名由网关按智能选型处理": "# unknown model names are handled as smart selection by the gateway",
   "# 也可写具体模型名；窗口用 CLAUDE_CODE_MAX_CONTEXT_TOKENS 给，不用借原生模型名": "# a concrete model name works too; set the window with CLAUDE_CODE_MAX_CONTEXT_TOKENS instead of borrowing a native model name",
   "POST /v1/messages（Anthropic 格式）": "POST /v1/messages (Anthropic format)",
@@ -185,7 +160,6 @@ const EN = {
   "兼容端点 · ": "compatible endpoint · ",
 
   "删除": "Delete",
-  "＋ 添加": "+ Add",
   "个模型": "models",
   "个厂商": "providers",
 
@@ -200,7 +174,6 @@ const EN = {
   "模型已删除": "model deleted",
   "模型名称必填": "model name is required",
   "模型已添加": "model added",
-  "配置已保存": "config saved",
   "保存失败：": "save failed: ",
   "已启用厂商 ": "enabled provider ",
   "已停用厂商 ": "disabled provider ",
@@ -212,10 +185,7 @@ const EN = {
   "清除平台密钥？清除后所有客户端无需鉴权即可访问。": "Clear the platform key? After that any client can connect without auth.",
   "已清除平台密钥": "platform key cleared",
   "清除失败：": "clear failed: ",
-  "请先添加厂商": "add a provider first",
-  "（已选：": " (selected: ",
   "）": ")",
-  "可选：": "available: ",
   "确认删除厂商 ": "Delete provider ",
   " 及其全部模型？": " and all its models?",
   "确认删除模型 ": "Delete model ",
@@ -223,7 +193,6 @@ const EN = {
   "为厂商 ": "Append a model to ",
   " 追加模型": "",
   "无法读取统计：": "failed to read stats: ",
-  "还没有请求。把 Agent 指向网关后随便发一条消息，这里就会出现记录。": "No requests yet. Point an agent at the gateway and send a message.",
   "失败": "failed",
   "拒绝": "rejected",
   // fallback (failure-aware rerouting)
@@ -251,16 +220,11 @@ const EN = {
 
   // toolkit
   "工具包": "Toolkit",
-  "管理 AI Agent 可用的技能包": "Skill packs available to AI agents",
-  "工具包管理": "Toolkit management",
-  "管理 AI Agent 可用的技能包。支持离线导入，无需联网。": "Manage the skill packs AI agents can use. Supports offline import — no network required.",
   "已加载技能": "Loaded skills",
   "从 GitHub 同步": "Sync from GitHub",
   "离线导入": "Offline import",
-  "从本地文件导入工具包。支持两种格式：": "Import a toolkit from a local file. Two formats are supported:",
   "选择文件": "Choose file",
   "工具包目录": "Toolkit directory",
-  "当前工具包源目录：": "Current toolkit source directory:",
   "未配置": "not configured",
   "暂无技能，请导入工具包": "No skills yet — import a toolkit",
   "加载失败: ": "load failed: ",
@@ -275,7 +239,81 @@ const EN = {
   "claude.note": "The installer writes the <span class=\"mono\">~/.claude/settings.json</span> env block (ANTHROPIC_BASE_URL points at the gateway; the API key is forwarded upstream). Or set the variables manually:",
   "cli.note": "One command installs the CLI to <span class=\"mono\">~/.local/bin/xylem</span>; then pick an agent and model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand.",
   "toolkit.formats": "<li><strong>catalog.json</strong> — a skill catalog (skill list plus metadata)</li><li><strong>SKILL.md</strong> — a single skill file (the directory layout is created for you)</li>",
-  "toolkit.path_note": "Set a custom path with the <span class=\"mono\">XYLEM_TOOLKIT_DIR</span> environment variable."
+  "toolkit.path_note": "Set a custom path with the <span class=\"mono\">XYLEM_TOOLKIT_DIR</span> environment variable.",
+
+  // top bar / page head
+  "Xylem Gateway 控制台": "Xylem Gateway console",
+  "Xylem Gateway 控制台首页": "Xylem Gateway console home",
+  "AI 路由网关": "AI routing gateway",
+  "跳到主要内容": "Skip to content",
+  "控制台视图": "Console views",
+  "菜单": "Menu",
+  "打开导航菜单": "Open view menu",
+  "GitHub 仓库": "GitHub repository",
+  "关闭": "Close",
+  "哪些上游可以调用，按什么顺序尝试": "Which upstreams can be called, and in what order",
+  "每个请求打到了谁，花了多少": "Where each request went and what it cost",
+  "把 Claude Code、Codex 这些客户端指向网关": "Point Claude Code, Codex and other clients at the gateway",
+  "Agent 能用的技能包。不联网也能导入。": "Skill packs agents can use. Import works offline.",
+
+  // providers
+  "路由顺序怎么定": "How order is decided",
+  "厂商从上到下依次尝试，某家失败就换下一家；模型按意图实时评分（质量带 + 成本/延迟权重），列表里的先后只在评分相同时才起作用。拖动卡片或点上移、下移调整。": "Providers are tried top to bottom; a failure moves on to the next one. Models are scored per request (quality band + cost/latency weights), and list order only breaks ties. Drag a card or use the arrows.",
+  "质量带": "Quality band",
+  "成本 / 延迟权重": "Cost / latency weights",
+  "判定信号": "Signals",
+  "默认；短问答": "Default; short Q&A",
+  "带 tools，或代码/报错类措辞": "Has tools, or code/error wording",
+  "分析、权衡、为什么": "Analysis, trade-offs, why",
+  "对话 ≥ 约 50k tokens，且窗口 ≥ 200k": "Context ≥ ~50k tokens, and window ≥ 200k",
+  "暂无厂商，点击「新增厂商」添加第一个上游。": "No providers yet. Click “Add provider” to add the first upstream.",
+  "添加账号": "Add account",
+
+  // stats
+  "改道与失败原因": "Reroutes and failure reasons",
+  "暂无改道": "No reroutes yet",
+  "按请求的 User-Agent 识别出的客户端。": "Clients detected from the request User-Agent.",
+  "网关实际选用的厂商和模型，失败请求也计入。": "Provider/model the gateway actually used, failures included.",
+  "上游拒绝服务时（限流 429、额度耗尽、容量打满 503/529、5xx、网络错误），网关在同一次请求内换到下一个可用上游。请求自身的问题（400/401/403/404/413/422）原样返回，不改道。额度按网关自己的请求账本估算，不查询厂商的真实余额，因为各家都没有这个接口。": "When an upstream refuses (429 rate limit, quota gone, 503/529 at capacity, other 5xx, network error) the gateway moves to the next usable upstream inside the same request. A problem with the request itself (400/401/403/404/413/422) is returned as is, with no reroute. Spend is estimated from the gateway's own request ledger; providers have no balance API to ask.",
+  "进程内的实时统计：每个模型的请求数、错误率和延迟估计。错误率超过 15% 的模型在排序时排到同厂商的健康模型之后，不会被剔除。延迟只作排序参考，不参与健康判定。": "Live in-process metrics per model: requests, error rate and a latency estimate. A model above 15% errors sorts after the healthy models of the same provider; it is never removed. Latency is a ranking hint only and does not count as health.",
+  "每行是一条到达网关的请求：客户端请求的模型、网关实际选用的厂商和模型、结果与耗时。每 3 秒自动刷新。": "One row per request that reached the gateway: the model asked for, the provider/model actually used, the outcome and how long it took. Refreshes every 3 seconds.",
+  "每个意图的请求数、tokens、缓存命中、错误与平均分。比率的分子和分母在同一行，方便核对评分权重。": "Requests, tokens, cache hits, errors and the average score per intent. Numerator and denominator sit on one row, for checking the scoring weights.",
+  // agents
+  "能接哪些 Agent": "Which agents can connect",
+  "网关同时讲 OpenAI 和 Anthropic 两种协议。把 Agent 的 base URL 指过来就行，上游用什么协议由网关处理。": "The gateway speaks both OpenAI and Anthropic protocols. Point the agent's base URL here; the gateway handles the upstream protocol.",
+  "Anthropic 兼容端点 ·": "Anthropic-compatible endpoint ·",
+  "Responses 协议 ·": "Responses protocol ·",
+  "OpenAI 协议 ·": "OpenAI protocol ·",
+  "安装 xylem CLI": "Install the xylem CLI",
+  "从 GitHub Releases 安装（macOS / Linux，不需要网关在运行）：": "Install from GitHub Releases (macOS / Linux; the gateway does not need to run):",
+  "一条命令把命令行工具装到": "One command installs the CLI to",
+  "，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。": "; then pick an agent and a model and write the config (Claude Code / Codex CLI) without editing JSON/TOML by hand.",
+  "指定版本，": " pins a version,",
+  "指定目录；默认装到": " sets the directory; the default is",
+  "平台密钥": "Platform key",
+  "设置后，客户端请求网关时必须携带这个 key。网关再用各厂商已保存的 key 转发上游，客户端接触不到上游 key。留空表示不鉴权。": "Once set, clients must send this key to the gateway. The gateway then calls upstream with each provider's stored key, so clients never see it. Leave empty for no auth.",
+  "输入新密钥": "Enter a new key",
+  "获取密钥": "Get API key",
+  "脚本会写入": "The installer writes the",
+  "的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：": " env block (ANTHROPIC_BASE_URL points at the gateway; the API key is passed through to the upstream). Or set the environment variables yourself:",
+
+  // drawer / modal
+  "测试连接": "Test connection",
+  "手动输入模型名称": "Enter the model name",
+  "选择内置厂商会自动填充，也可以手填自定义地址。": "Choosing a built-in provider fills the form; a custom URL works too.",
+  "请求上游时的默认鉴权。同一厂商有多个账号时在下方添加，失败会自动切换。": "Default credential for upstream calls. Add more accounts below for one provider; a failure switches to the next.",
+
+  // toolkit
+  "从本地文件导入工具包，支持两种格式：": "Import a toolkit from a local file. Two formats:",
+  "— 技能目录文件（包含技能列表和元数据）": " — a skill catalog (skill list plus metadata)",
+  "— 单个技能文件（会自动创建目录结构）": " — a single skill file (the directory layout is created for you)",
+  "当前工具包的源目录：": "Toolkit source directory:",
+  "指定自定义路径。": "sets a custom path.",
+  "API 密钥": "API key",
+  "export ANTHROPIC_AUTH_TOKEN=\"&lt;你的 API Key&gt;\"": "export ANTHROPIC_AUTH_TOKEN=\"&lt;your API key&gt;\"",
+  "可用环境变量": "Set",
+  "# 未知模型名由网关按智能选型处理": "# unknown model names are handled as smart selection by the gateway"
+
 };
 
 // Default to Chinese; only an explicit toggle or config.language changes it.
@@ -399,13 +437,14 @@ function wireCopyButtons() {
   document.querySelectorAll(".code-block").forEach(block => {
     if (block.querySelector(".copy-btn")) return;
     const btn = document.createElement("button");
-    btn.className = "btn small copy-btn";
-    btn.textContent = tr("复制");
+    btn.className = "btn small ghost copy-btn";
+    btn.type = "button";
+    btn.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">' + tr("复制") + '</span>';
     btn.onclick = () => {
       copyText(codeBlockText(block)).then(() => {
-        btn.textContent = tr("已复制");
+        btn.querySelector(".copy-label").textContent = tr("已复制");
         btn.classList.add("copied");
-        setTimeout(() => { btn.textContent = tr("复制"); btn.classList.remove("copied"); }, 1600);
+        setTimeout(() => { btn.querySelector(".copy-label").textContent = tr("复制"); btn.classList.remove("copied"); }, 1600);
       }).catch(() => toast(tr("复制失败，请手动选择文本"), true));
     };
     block.appendChild(btn);
@@ -437,7 +476,7 @@ async function loadConfig() {
     renderProviders();
     renderAgentView();
   } catch (e) {
-    $("providerList").innerHTML = '<div class="empty-state"><div class="icon">⚠</div>' + tr("加载配置失败：") + escapeHtml(e.message) + '</div>';
+    $("providerList").innerHTML = '<div class="empty-state"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><div>' + tr("加载配置失败：") + escapeHtml(e.message) + '</div>';
     toast(tr("加载配置失败：") + e.message, true);
   }
 }
@@ -455,7 +494,7 @@ function renderProviders() {
   $("providerCount").textContent = providers.length;
   const list = $("providerList");
   if (!providers.length) {
-    list.innerHTML = '<div class="empty-state"><div class="icon">◇</div>暂无厂商，点击右上角「＋ 新增」添加第一个厂商。</div>';
+    list.innerHTML = '<div class="empty-state"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><div>暂无厂商，点击「新增厂商」添加第一个上游。</div></div>';
     return;
   }
   list.innerHTML = "";
@@ -471,7 +510,7 @@ function renderProviders() {
       rows = models.map(m => `
         <tr class="${m.enabled === false ? "row-disabled" : ""}" draggable="true"
             data-drag-model="${encodeURIComponent(m.name)}" data-drag-provider="${encodeURIComponent(p.name)}">
-          <td><span class="drag-handle" title="拖动调整次序">⠿</span><span class="m-name">${escapeHtml(m.name)}</span></td>
+          <td><span class="drag-handle" title="拖动调整次序"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></svg></span><span class="m-name">${escapeHtml(m.name)}</span></td>
           <td>${escapeHtml(m.display || m.name)}</td>
           <td>
             <span class="quality-bar">
@@ -484,12 +523,11 @@ function renderProviders() {
           <td class="num muted">${Number(m.max_context) ? Number(m.max_context).toLocaleString() : "–"}</td>
           <td>
             <label class="switch" title="启用/停用模型" data-toggle-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">
-              <input type="checkbox" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+              <span class="switch-label">启用</span>
+              <span class="switch-track-wrap"><input type="checkbox" aria-label="启用/停用模型 ${escapeHtml(m.name)}" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span></span>
             </label>
           </td>
           <td class="order-cell">
-            <button class="btn small ghost" title="上移（同分时优先）" data-move-model="up" data-model-provider="${encodeURIComponent(p.name)}" data-move-model-name="${encodeURIComponent(m.name)}">↑</button>
-            <button class="btn small ghost" title="下移" data-move-model="down" data-model-provider="${encodeURIComponent(p.name)}" data-move-model-name="${encodeURIComponent(m.name)}">↓</button>
             <button class="btn small danger" data-del-model="${encodeURIComponent(m.name)}" data-model-provider="${encodeURIComponent(p.name)}">删除</button>
           </td>
         </tr>`).join("");
@@ -507,27 +545,26 @@ function renderProviders() {
         </div>
         <div class="provider-actions">
           <label class="switch" title="启用/停用厂商" data-toggle-provider="${encodeURIComponent(p.name)}">
-            <input type="checkbox" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+            <span class="switch-label">启用</span>
+            <span class="switch-track-wrap"><input type="checkbox" aria-label="启用/停用厂商 ${escapeHtml(p.name)}" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span></span>
           </label>
           <span class="api-type ${p.api_type === "anthropic" ? "anthropic" : p.api_type === "openai" ? "openai" : ""}">${escapeHtml(p.api_type || "unknown")}</span>
           <span class="count-badge">${models.length} ${LANG === "zh" ? "模型" : (models.length === 1 ? "model" : "models")}</span>
           ${(p.accounts || []).length ? '<span class="count-badge">' + p.accounts.length + (LANG === "zh" ? " 账号" : " accounts") + '</span>' : ''}
           <span class="muted" style="font-size:11px;">${Number(p.timeout_ms) || 0}ms</span>
-          <button class="btn small ghost" title="上移（提高优先级）" data-move-provider="up" data-move-name="${encodeURIComponent(p.name)}">↑</button>
-          <button class="btn small ghost" title="下移（降低优先级）" data-move-provider="down" data-move-name="${encodeURIComponent(p.name)}">↓</button>
           <button class="btn small ghost" data-edit-provider="${encodeURIComponent(p.name)}">编辑</button>
           <button class="btn small danger" data-del-provider="${encodeURIComponent(p.name)}">删除厂商</button>
         </div>
       </div>
       <div class="provider-body">
-        <table>
+        <div class="table-scroll"><table class="stat-table">
           <thead>
             <tr><th style="width:22%;">模型</th><th style="width:16%;">显示名</th><th style="width:13%;">质量</th><th style="width:11%;">成本</th><th style="width:9%;">延迟ms</th><th style="width:12%;">上下文</th><th style="width:52px;">启用</th><th style="width:60px;"></th></tr>
           </thead>
           <tbody>${rows}</tbody>
-        </table>
+        </table></div>
         <div style="margin-top:12px;">
-          <button class="btn small" data-add-model="${encodeURIComponent(p.name)}">＋ 添加模型</button>
+          <button class="btn btn--secondary btn--sm" data-add-model="${encodeURIComponent(p.name)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>添加模型</button>
         </div>
       </div>`;
     list.appendChild(card);
@@ -567,7 +604,7 @@ function addAccountRow(name, key, weight) {
     <input placeholder="账号名" value="${escapeHtml(name || "")}" style="width:100px;flex-shrink:0;">
     <input placeholder="密钥" type="password" value="${escapeHtml(key || "")}" style="flex:1;">
     <input placeholder="权重" type="number" min="1" value="${weight || 1}" style="width:64px;flex-shrink:0;">
-    <button class="btn small danger" type="button" title="删除账号">×</button>`;
+    <button class="btn small danger" type="button" title="删除账号"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`;
   row.querySelector("button").onclick = () => row.remove();
   box.appendChild(row);
 }
@@ -1039,18 +1076,24 @@ document.addEventListener("keydown", e => {
 
 function renderAgentView() {
   const origin = window.location.origin;
-  $("installCmd").textContent = "curl -fsSL " + origin + "/install | bash";
-  $("envBase").textContent = origin;
+  const installCmd = $("installCmd");
+  if (installCmd) installCmd.textContent = "curl -fsSL " + origin + "/install | bash";
+  const envBase = $("envBase");
+  if (envBase) envBase.textContent = origin;
   // platform key status
   const hasPlatformKey = !!(config && config.api_key);
-  $("platformKeyHint").textContent = tr(hasPlatformKey ? "已启用鉴权（客户端需携带平台密钥）" : "未设置（所有客户端可直接访问）");
-  $("platformKey").value = "";
+  const hint = $("platformKeyHint");
+  if (hint) hint.textContent = tr(hasPlatformKey ? "已启用鉴权（客户端需携带平台密钥）" : "未设置（所有客户端可直接访问）");
+  const pk = $("platformKey");
+  if (pk) pk.value = "";
+  const box = $("agentModels");
+  if (!box) return;
   const models = [];
   (providers || []).forEach(p => (p.models || []).forEach(m => models.push({ provider: p.name, m })));
-  $("agentModelCount").textContent = LANG === "zh" ? ("共 " + models.length + " 个模型 · " + providers.length + " 个厂商") : (models.length + " models · " + providers.length + " providers");
-  const box = $("agentModels");
+  const cnt = $("agentModelCount");
+  if (cnt) cnt.textContent = LANG === "zh" ? ("共 " + models.length + " 个模型 · " + providers.length + " 个厂商") : (models.length + " models · " + providers.length + " providers");
   if (!models.length) {
-    box.innerHTML = '<div class="empty-state"><div class="icon">◇</div>暂无模型，请先在「厂商与模型」中添加。</div>';
+    box.innerHTML = '<div class="empty-state"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><div>暂无模型，请先在「厂商与模型」中添加。</div></div>';
     return;
   }
   box.innerHTML = models.map(x => `
@@ -1132,7 +1175,7 @@ async function loadStats() {
     renderFallback(fb);
     $("statsUpdated").textContent = tr("更新于 ") + new Date().toLocaleTimeString();
   } catch (e) {
-    $("statRecent").innerHTML = '<div class="empty-state"><div class="icon">◇</div>' + tr("无法读取统计：") + escapeHtml(e.message) + "</div>";
+    $("statRecent").innerHTML = '<div class="empty-state"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><div>' + tr("无法读取统计：") + escapeHtml(e.message) + "</div>";
   }
 }
 
@@ -1205,7 +1248,7 @@ function renderStats(s) {
   renderHealth(s.health || {});
 
   if (!recent.length) {
-    $("statRecent").innerHTML = '<div class="empty-state"><div class="icon">◇</div>还没有请求。把 Agent 指向网关后随便发一条消息，这里就会出现记录。</div>';
+    $("statRecent").innerHTML = '<div class="empty-state"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><div>还没有请求。把 Agent 指向网关，发一条消息，这里就会出现记录。</div>';
     localizeDom();
     return;
   }
@@ -1257,20 +1300,21 @@ function reasonLabel(code) {
 
 function renderFallback(fb) {
   const grid = $("fallbackGrid"), box = $("statFallback");
-  if (!grid || !box) return;
+  if (!grid) return;
   if (!fb) {
     grid.innerHTML = "";
-    box.innerHTML = '<span class="muted">' + escapeHtml(tr("网关未提供改道统计")) + "</span>";
+    if (box) box.innerHTML = '<span class="muted">' + escapeHtml(tr("网关未提供改道统计")) + "</span>";
     return;
   }
   const requests = fb.requests || 0;
   const maxReroutes = fb.max_reroutes === undefined ? "–" : fb.max_reroutes;
   grid.innerHTML = `
-    <div class="stat-card"><div class="stat-label">${tr("改道请求")}</div><div class="stat-value">${requests}</div><div class="stat-sub">${tr("首个上游失败后换了上游")}</div></div>
-    <div class="stat-card"><div class="stat-label">${tr("改道后成功")}</div><div class="stat-value" style="color:#4ade80;">${fb.served || 0}</div><div class="stat-sub">${tr("最终由另一家答完")}</div></div>
-    <div class="stat-card"><div class="stat-label">${tr("全部失败")}</div><div class="stat-value" style="color:${fb.failed ? "#ff8b8e" : "var(--text-1)"};">${fb.failed || 0}</div><div class="stat-sub">${tr("返回最后一个上游的原始错误")}</div></div>
-    <div class="stat-card"><div class="stat-label">${tr("改道上限")}</div><div class="stat-value">${maxReroutes}</div><div class="stat-sub">${tr("每次请求最多改道次数")}</div></div>`;
+    <div class="stat-card has-tip" data-tip="${tr("首个上游失败后换了上游")}"><div class="stat-label">${tr("改道请求")}</div><div class="stat-value">${requests}</div></div>
+    <div class="stat-card has-tip" data-tip="${tr("最终由另一家答完")}"><div class="stat-label">${tr("改道后成功")}</div><div class="stat-value" style="color:#4ade80;">${fb.served || 0}</div></div>
+    <div class="stat-card has-tip" data-tip="${tr("返回最后一个上游的原始错误")}"><div class="stat-label">${tr("全部失败")}</div><div class="stat-value" style="color:${fb.failed ? "#ff8b8e" : "var(--text-1)"};">${fb.failed || 0}</div></div>
+    <div class="stat-card has-tip" data-tip="${tr("每次请求最多改道次数")}"><div class="stat-label">${tr("改道上限")}</div><div class="stat-value">${maxReroutes}</div></div>`;
 
+  if (!box) return;
   const reasons = fb.reasons && fb.reasons.length ? fb.reasons : [];
   const recent = fb.recent || [];
   const budget = fb.budget || [];
@@ -1319,31 +1363,67 @@ function renderFallback(fb) {
           ? `<span class="badge err">${tr("已超（估算）")}</span>`
           : `<span class="badge ok">${tr("有余量")}</span>`}</td></tr>`).join("")}</tbody></table>`;
   }
-  box.innerHTML = html;
+  box.innerHTML = html || '<span class="muted">' + escapeHtml(tr("还没有需要改道的请求")) + "</span>";
 }
 
 const VIEWS = {
-  providers: ["厂商与模型", "管理已接入的 AI 厂商与模型清单"],
-  stats: ["请求统计", "请求是否到达网关、实际命中了哪个模型"],
-  agents: ["Agent 接入", "AI Agent 快速检测与接入指南"],
-  toolkit: ["工具包", "管理 AI Agent 可用的技能包"],
+  providers: ["厂商与模型", "管理已接入的 AI 厂商与模型，调整路由顺序"],
+  stats: ["请求统计", "每个请求打到了谁，花了多少"],
+  settings: ["设置", "平台鉴权密钥、工具包"],
 };
 
-document.querySelectorAll(".nav-item").forEach(item => {
-  item.onclick = () => {
-    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
-    item.classList.add("active");
-    const v = item.dataset.view;
-    Object.keys(VIEWS).forEach(k => {
-      $("view" + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle("active", k === v);
-    });
-    $("pageTitle").textContent = VIEWS[v][0];
-    $("pageCrumb").textContent = VIEWS[v][1];
-    localizeDom(document.querySelector(".topbar"));
-    if (v === "stats") loadStats();
-    if (v === "toolkit") loadToolkit();
+let currentView = "providers";
+
+function showView(v) {
+  const item = document.querySelector('.sidebar-item[data-view="' + v + '"]');
+  if (!item) return;
+  currentView = v;
+  document.querySelectorAll(".sidebar-item").forEach(n => {
+    n.classList.toggle("active", n === item);
+  });
+  // Toggle view display
+  document.querySelectorAll(".view").forEach(view => {
+    view.classList.remove("active");
+  });
+  const viewId = "view" + v.charAt(0).toUpperCase() + v.slice(1);
+  const viewEl = document.getElementById(viewId);
+  if (viewEl) {
+    viewEl.classList.add("active");
+  }
+  const pt = $("pageTitle");
+  const pc = $("pageCrumb");
+  if (pt && VIEWS[v]) pt.textContent = tr(VIEWS[v][0]);
+  if (pc && VIEWS[v]) pc.textContent = tr(VIEWS[v][1]);
+  if (v === "stats") loadStats();
+  if (v === "settings") { loadToolkit(); renderAgentView(); }
+}
+
+// On a phone the tabs sit behind #btnNavMenu; aria-expanded says whether they are out.
+function closeNavMenu() {
+  // No longer needed for sidebar layout
+}
+
+const menuBtn = $("btnNavMenu");
+if (menuBtn) menuBtn.onclick = () => {
+  // No longer needed for sidebar layout
+};
+
+document.querySelectorAll(".sidebar-item").forEach(item => {
+  item.onclick = e => {
+    e.preventDefault();
+    showView(item.dataset.view);
+    history.replaceState(null, "", item.getAttribute("href"));
   };
 });
+
+// Direct entry: #stats opens the stats view; an unknown hash falls back to providers.
+// Support both old (#viewStats) and new (#stats) hash formats.
+const rawHash = location.hash.slice(1);
+const hashView = rawHash.replace(/^view/, "").replace(/^./, c => c.toLowerCase());
+const initialView = VIEWS[hashView] ? hashView : "providers";
+if (initialView) {
+  setTimeout(() => showView(initialView), 100);
+}
 
 document.addEventListener("click", e => {
   const t = e.target;
@@ -1373,13 +1453,23 @@ document.addEventListener("click", e => {
 
 wireCopyButtons();
 document.getElementById("btnLang").onclick = toggleLang;
+(function initTheme(){
+  const btn = document.getElementById("btnTheme");
+  if (!btn) return;
+  btn.onclick = () => {
+    const cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    const next = cur === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("xylem.theme", next); } catch (e) {}
+  };
+})();
 loadConfig().catch(() => {});
 checkHealth();
 setInterval(checkHealth, 15000);
 $("btnRefreshStats").onclick = loadStats;
+// Admin panel: refresh stats only while the stats view is active
 setInterval(() => {
-  const v = document.getElementById("viewStats");
-  if (v && v.classList.contains("active")) loadStats();
+  if (currentView === "stats") loadStats();
 }, 3000);
 
 // ============ Toolkit View ============
@@ -1474,7 +1564,7 @@ function initToolkitView() {
 }
 
 // 初始化工具包视图
-if (document.getElementById('viewToolkit')) {
+if (document.getElementById('btnSyncToolkit')) {
   initToolkitView();
 }
 

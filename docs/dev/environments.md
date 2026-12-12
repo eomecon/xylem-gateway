@@ -1,108 +1,111 @@
-# 三档环境
+# 两档环境 × 两种跑法
 
-xylem-gateway 在本机跑三套互不干扰的环境：开发、验证、正式。端口、数据目录、镜像 tag 全部错开，
-任何一档出问题不会污染另外两档。
+xylem-gateway 本机只分两档数据环境：**验证**（verify）和**正式**（stable）。每档都有两种跑法：
+**本地二进制**（`make dev` / `make stable`，不碰 docker）和 **docker**（`make dev-docker` / `make stable-docker`）。
+端口、数据目录、compose 项目名、镜像 tag 全部错开，任一套出问题不会污染另一套。
 
----
+一张表记住全部：
 
-## 开发（dev）
+|              | 本地二进制（不用镜像） | Docker（用镜像） |
+|--------------|------------------------|------------------|
+| **临时验证** | `make dev`             | `make dev-docker` |
+| **正式**     | `make stable`          | `make stable-docker` |
 
-日常写代码、调试用。
-
-| 项 | 值 |
-|---|---|
-| 命令 | `make docker`（构建 + 起正式栈） |
-| 端口 | gateway `10178`，SurrealDB `20202` |
-| 数据目录 | `~/.xylem` |
-| 镜像 tag | `xylem-gateway:dev`（本地构建，每次覆盖） |
-| 卷 | `sockeye_surrealdb-data` |
-
-**什么时候用**：写代码、本地调试、看日志（`make logs`）、进容器（`make shell`）。
-
-**注意**：`make docker` 会重建镜像并重启容器，正在跑的请求会断。
+| 目标 | 跑法 | 端口 | 数据目录 | 镜像 tag / 项目名 |
+|------|------|------|----------|-------------------|
+| `make dev` | 本地 `./xylem serve`，改 `*.go` 自动重建重启 | gateway `10179` | `~/.xylem-verify` | — |
+| `make dev-docker` | compose 验证栈 | `10179` / surreal `20203` | `~/.xylem-verify` | `xylem-gateway:dev`，项目 `xylem-verify` |
+| `make stable` | 本地 `./xylem serve` | gateway `10178` | `~/.xylem` | — |
+| `make stable-docker` | compose 正式栈 | `10178` / surreal `20202` | `~/.xylem` | `xylem-gateway:stable`，项目 `xylem-gateway` |
 
 ---
 
-## 验证（verify）
+## 验证（verify）——日常写代码、调试、验收
 
-候选镜像的隔离验收环境，端口和数据与正式完全分开。
+### `make dev`（最快，推荐日常用）
 
-| 项 | 值 |
-|---|---|
-| 命令 | `make verify VERSION=rc-<sha>` |
-| 端口 | gateway `10179`，SurrealDB `20203` |
-| 数据目录 | `~/.xylem-verify` |
-| 镜像 tag | `xylem-gateway:rc-<sha>`（由 `docker-build` 构建） |
-| 卷 | `xylem-verify_surrealdb-data-verify` |
-| compose 项目名 | `xylem-verify`（`-p` 隔离，不与默认项目冲突） |
-
-**什么时候用**：代码改完、准备发布之前，用 `make verify` 一条命令跑完构建→起验证实例→等健康→冒烟→清理。
-
-**一条命令**：
+编译后本地跑，改 `*.go` 自动重建并重启进程。数据用 `~/.xylem-verify`，和正式完全隔离。
 
 ```sh
-make verify VERSION=rc-abc123
+make dev
+# dev: http://localhost:10179  data=/data/home/kube/.xylem-verify  (watching *.go — Ctrl-C to stop)
 ```
 
-内部流程：
-1. `docker-build`：用 `docker-compose.build.yml` 覆盖层构建 `xylem-gateway:rc-abc123`
-2. `verify-up`：用独立项目名 `xylem-verify` 起 gateway + surrealdb
-3. 健康检查：最多 60 秒（10 次 `curl /health`，间隔 6 秒）；失败时打印网关日志尾 30 行
-4. 冒烟：`/health` 返回 ok，`/v1/models` 返回 200 或 401（未带 token 时 401 说明路由在）
-5. 清理：`docker compose -p xylem-verify down`（**不加 `-v`**，卷保留）
+- 打开 `http://localhost:10179/ui/`（落地页）/ `http://localhost:10179/ui/console/`（控制台）
+- `Ctrl-C` 停。
+- 数据目录靠 `XYLEM_CONFIG_DIR=~/.xylem-verify` 注入（`XYLEM_CONFIG_DIR` 优先级最高、无条件生效）。
 
-任何一步失败都会 `exit 1`，且通过 `trap` 保证验证实例被 down 掉，不会留下僵尸容器。
+### `make dev-docker`（验证容器化产物）
 
-**手动操作**（不常用）：
+构建 `xylem-gateway:dev` 镜像并起验证栈（端口 `10179` / surreal `20203`，独立 compose 项目 `xylem-verify`）。
 
 ```sh
-make verify-up VERSION=rc-abc123   # 只起不验
-make logs-verify                    # 跟日志
-make shell-verify                   # 进容器
-make verify-down                    # 停掉（卷保留）
+make dev-docker
+# VERIFY gateway   http://localhost:10179   (image xylem-gateway:dev)
+```
+
+配套：
+
+```sh
+make dev-logs            # 跟验证栈日志
+make dev-shell           # 进验证栈容器
+make dev-docker-down     # 停掉（卷保留）
+```
+
+**为什么不会再"拉镜像"**：镜像 tag 固定为 `xylem-gateway:dev`，build 和 run 用同一个值，compose 永远在本机找到镜像，不会去 registry 拉。
+
+---
+
+## 正式（stable）
+
+### `make stable-docker`（正式部署，只认镜像）
+
+构建 `xylem-gateway:stable` 镜像并起正式栈（端口 `10178` / surreal `20202`）。
+项目名固定 `xylem-gateway`，与主工作区起的正式容器同一个——从 worktree 里跑也不会起成新栈撞端口。
+
+```sh
+make stable-docker
+# PROD gateway   http://localhost:10178   (image xylem-gateway:stable)
+```
+
+配套：
+
+```sh
+make stable-logs         # 跟正式日志
+make stable-shell        # 进正式容器
+make stable-restart      # 只重启进程，不重建镜像
+make stable-docker-down  # 停掉（卷保留）
+```
+
+### `make stable`（不用容器时，本地跑正式数据）
+
+本地二进制跑正式数据 `~/.xylem`、端口 `10178`。因为 `10178` 平时被正式容器占着，
+它会先检查端口：被占用就提示先 `make stable-docker-down`。
+
+```sh
+make stable
 ```
 
 ---
 
-## 正式（prod）
+## 数据隔离要点
 
-只跑通过 `make verify` 的镜像 tag。
-
-| 项 | 值 |
-|---|---|
-| 命令 | `make docker-up`（只启动，不构建） |
-| 端口 | gateway `10178`，SurrealDB `20202` |
-| 数据目录 | `~/.xylem` |
-| 镜像 tag | 通过验收的 `rc-<sha>` 或正式发布版本 |
-| 卷 | `sockeye_surrealdb-data` |
-
-**什么时候用**：日常服务。正式 compose 只认 `image:`，不 `build:`——`docker compose up` 不会重建镜像。
-
-**⚠️ 任何情况下不要在验证环境里跑正式数据**：验证环境的 `~/.xylem-verify` 是独立目录，与正式的 `~/.xylem` 完全隔离。不要把正式的配置、数据库或 token 复制到验证环境。
+- **验证**永远用 `~/.xylem-verify`，**正式**用 `~/.xylem`，两个目录互不重叠。
+- ⚠️ 不要把正式的配置、数据库或 token 复制进验证目录。
+- 验证栈的 compose 项目名是 `xylem-verify`（`-p` 隔离），正式是 `xylem-gateway`；
+  两套容器、网络、卷各自独立，可同时运行（`10179` 与 `10178` 并存）。
+- 镜像是本机构建、本机使用，**不推 registry**。
 
 ---
 
-## 验收通过后怎么晋升
+## 常用工具目标（与运行无关）
 
-一个候选镜像从构建到上线的完整路径：
-
+```sh
+make build      # 编译 ./app -> ./xylem
+make check      # pre-commit 门禁（genroutes --check + build + vet + test）
+make test       # 单测
+make e2e        # 容器化端到端（mock upstream，按需本地跑）
+make vuln       # govulncheck 依赖扫描（按需本地跑）
+make snapshot   # 交叉编译发布包到 dist/
+make help       # 列出全部目标
 ```
-1. 构建候选
-   make verify VERSION=rc-abc123
-   # 通过 → 最后一行输出: verify ok: image=xylem-gateway:rc-abc123 gateway=10179
-
-2. 记录镜像 Id（发布记录里留痕）
-   docker image inspect xylem-gateway:rc-abc123 --format '{{.Id}}'
-   # 例: sha256:e3b0c44298fc1c149afbf4c8996fb924...
-
-3. 正式环境切到这个 tag
-   # 在 .env 里设 VERSION=rc-abc123（或 XYLEM_IMAGE=xylem-gateway:rc-abc123）
-   make docker-up
-   # 或
-   docker compose up -d
-```
-
-**关键约束**：
-- 正式环境**只跑**通过 `make verify` 的 tag，不直接跑 `dev` 或未经冒烟的镜像
-- 镜像是本机构建、本机使用，不推 registry
-- 晋升时不改镜像内容——正式用的就是验证实例跑过的那个 tag，`docker image inspect` 的 Id 一致

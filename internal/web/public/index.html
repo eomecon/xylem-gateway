@@ -1,362 +1,319 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-type="software" data-radius="soft" data-buttons="solid">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="google" content="notranslate">
-<title>Xylem Gateway · AI 路由网关</title>
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<title>Xylem Gateway — 把多个模型厂商统一到一个本地端点</title>
+<meta name="description" content="一个本地端点，同时讲 OpenAI 和 Anthropic 协议。把 Claude Code、Codex CLI、OpenCode 指向它，网关按意图实时选厂商与模型，失败自动改道。">
 <link rel="icon" type="image/svg+xml" href="/ui/favicon.svg">
 <link rel="icon" type="image/png" sizes="512x512" href="/ui/icon-512.png">
 <link rel="apple-touch-icon" href="/ui/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/ui/style.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 </head>
 <body>
-<div class="layout">
-  <aside class="sidebar">
-    <div class="logo">
-      <div class="mark">XG</div>
-      <div>
-        <div class="title">Xylem Gateway</div>
-        <div class="subtitle">AI 路由网关控制台</div>
-      </div>
-    </div>
-    <div class="nav-label">管理</div>
-    <nav class="nav">
-      <div class="nav-item active" data-view="providers"><span class="dot"></span>厂商与模型</div>
-      <div class="nav-item" data-view="stats"><span class="dot"></span>请求统计</div>
-      <div class="nav-item" data-view="agents"><span class="dot"></span>Agent 接入</div>
-      <div class="nav-item" data-view="toolkit"><span class="dot"></span>工具包</div>
+<header class="nav topnav">
+  <div class="topnav__bar wrap">
+    <a class="brand" href="/ui/" aria-label="Xylem Gateway 首页">
+      <img class="brand__mark" src="/ui/favicon.svg" alt="" width="24" height="24">
+      <span class="brand__name">Xylem Gateway</span>
+    </a>
+    <nav class="nav__links" aria-label="页面导航">
+      <a href="#routing">路由</a>
+      <a href="#providers">厂商</a>
+      <a href="#agents">Agent</a>
+      <a href="#stats">统计</a>
     </nav>
-    <div class="sidebar-foot">
-      <div class="lang-row">
-        <span class="lang-label">语言</span>
-        <button id="btnLang" class="btn small" title="切换界面语言 / switch language">EN</button>
-      </div>
-      <div class="health">
-        <span id="healthDot" class="pulse checking"></span>
-        <span id="healthText">连接中…</span>
-      </div>
-    </div>
-  </aside>
-
-  <main class="main">
-    <div class="topbar">
-      <div>
-        <h1 id="pageTitle">厂商与模型</h1>
-        <div class="crumb" id="pageCrumb">管理已接入的 AI 厂商与模型清单</div>
-      </div>
-    </div>
-
-    <div class="content">
-      <!-- ============ providers & models ============ -->
-      <section id="viewProviders" class="view active">
-        <div class="section-head">
-          <div class="card-title">已接入厂商</div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span class="count-badge" id="providerCount">0</span>
-            <button id="btnAddProvider" class="btn primary">＋ 新增</button>
-          </div>
-        </div>
-        <div id="providerList"><div class="loading">加载中…</div></div>
-        <div class="card">
-          <div class="card-title">调度说明</div>
-          <div class="card-desc" data-i18n-html="sched.note">
-            顺序即优先级：厂商列表从上到下依次尝试，某家失败自动按同一顺序换下一家；模型按意图实时评分
-            （质量带 + 成本/延迟权重），列表里的先后只在评分相同时作为次序。拖动卡片或点 ↑ ↓ 调整。
-          </div>
-          <table class="stat-table" style="margin-top:8px;">
-            <thead><tr><th style="width:110px;">意图</th><th style="width:110px;">质量带</th><th style="width:140px;">成本 / 延迟权重</th><th>判定信号</th></tr></thead>
-            <tbody>
-              <tr><td>chat</td><td>55%</td><td class="num">0.75 / 0.25</td><td class="muted">默认；短问答</td></tr>
-              <tr><td>code</td><td>15%</td><td class="num">0.60 / 0.40</td><td class="muted">带 tools，或代码/报错类措辞</td></tr>
-              <tr><td>reasoning</td><td>10%</td><td class="num">0.70 / 0.30</td><td class="muted">分析、权衡、为什么</td></tr>
-              <tr><td>long</td><td>40%</td><td class="num">0.70 / 0.30</td><td class="muted">对话 ≥ 约 50k tokens，且窗口 ≥ 200k</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- ============ request stats ============ -->
-      <section id="viewStats" class="view">
-        <div class="section-head">
-          <div class="card-title">概览</div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span class="muted" id="statsUpdated" style="font-size:12px;"></span>
-            <button class="btn small" id="btnRefreshStats">刷新</button>
-          </div>
-        </div>
-        <div class="stat-grid" id="statGrid"></div>
-        <div class="card">
-          <div class="card-title">按客户端分布</div>
-          <div class="card-desc">根据请求的 User-Agent 识别的客户端类型。</div>
-          <div class="chip-row" id="statClients"><span class="muted">暂无请求</span></div>
-        </div>
-        <div class="card">
-          <div class="card-title">按意图分布</div>
-          <div class="card-desc">每个意图的请求数、tokens、缓存命中、错误与平均分——比率的分子和分母都在同一行，便于核对评分权重。</div>
-          <div id="statIntents"><span class="muted">暂无请求</span></div>
-        </div>
-        <div class="card">
-          <div class="card-title">按模型分布</div>
-          <div class="card-desc">网关实际选用的厂商/模型计数（含失败请求）。</div>
-          <div class="chip-row" id="statModels"><span class="muted">暂无请求</span></div>
-        </div>
-        <div class="card">
-          <div class="card-title">模型健康度</div>
-          <div class="card-desc">进程内实时统计：每个模型的请求数、错误率与延迟估计。错误率超过 15% 的模型会在候选排序中排到同厂商健康模型之后（不会被剔除）。延迟只影响排序参考，不参与健康判定。</div>
-          <div id="statHealth"><span class="muted">暂无数据</span></div>
-        </div>
-        <div class="card">
-          <div class="card-title">改道与失败原因</div>
-          <div class="card-desc">上游拒绝服务时（限流 429、额度耗尽、容量打满 503/529、5xx、网络错误），网关在同一次请求内换到下一个可用上游；请求自身的问题（400/401/403/404/413/422）原样返回，不改道。额度是按网关自己的请求账本估算的，不查询厂商真实余额——各家都没有该接口。</div>
-          <div class="stat-grid" id="fallbackGrid"></div>
-          <div id="statFallback"><span class="muted">暂无改道</span></div>
-        </div>
-        <div class="card">
-          <div class="card-title">最近请求</div>
-          <div class="card-desc">每条记录代表一次到达网关的请求：客户端请求的模型（请求模型）、网关实际选用的厂商/模型（实际路由）、结果与耗时。页面每 3 秒自动刷新。</div>
-          <div id="statRecent" class="table-scroll"><div class="loading">加载中…</div></div>
-        </div>
-      </section>
-      <!-- ============ agent onboarding ============ -->
-      <section id="viewAgents" class="view">
-        <div class="card">
-          <div class="card-title">Agent 快速检测与接入</div>
-          <div class="card-desc">网关对外提供 OpenAI / Anthropic 双协议，AI Agent 客户端直接指向网关即可，无需关心上游厂商协议。</div>
-          <div class="agent-row">
-            <div>
-              <div class="agent-name">Claude Code</div>
-              <div class="agent-desc">Anthropic 兼容端点 · <span class="mono">POST /v1/messages</span></div>
-            </div>
-            <span class="badge-ready">已支持</span>
-          </div>
-          <div class="agent-row">
-            <div>
-              <div class="agent-name">OpenAI Codex CLI</div>
-              <div class="agent-desc">Responses 协议 · <span class="mono">POST /v1/responses</span>（工具调用已支持）</div>
-            </div>
-            <span class="badge-ready">已支持</span>
-          </div>
-          <div class="agent-row">
-            <div>
-              <div class="agent-name">Cursor / 其他 OpenAI 兼容客户端</div>
-              <div class="agent-desc">OpenAI 协议 · <span class="mono">POST /v1/chat/completions</span></div>
-            </div>
-            <span class="badge-ready">已支持</span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">安装 xylem CLI（推荐）</div>
-          <div class="card-desc" data-i18n-html="cli.note">一条命令把命令行工具装到 <span class="mono">~/.local/bin/xylem</span>，之后用它选择 Agent 与模型并写入配置（Claude Code / Codex CLI），无需再手动改 JSON/TOML。</div>
-          <div class="card-desc">从 GitHub Releases 安装（macOS / Linux，无需网关在运行）：</div>
-          <div class="code-block" id="installGh">curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash</div>
-          <div class="card-desc">或从本网关直接分发（内网 / 离线可用）：</div>
-          <div class="code-block" id="installCmd"></div>
-          <div class="card-desc">可选参数：<span class="mono">XYLEM_VERSION=v0.2.0</span> 指定版本，<span class="mono">XYLEM_INSTALL_DIR=~/bin</span> 指定目录；默认装到 <span class="mono">~/.local/bin</span>。</div>
-          <div class="card-desc">安装完成后这样用：</div>
-          <div class="code-block"><span class="prompt">$</span> xylem version    <span class="muted"># 确认版本与 PATH 生效</span>
-<span class="prompt">$</span> xylem tui        <span class="muted"># 交互式：选 Agent → 选模型 → 写入配置</span>
-<span class="prompt">$</span> xylem status     <span class="muted"># 网关状态 / 可用模型 / 各 Agent 当前配置</span></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">平台密钥（客户端 → 网关鉴权）</div>
-          <div class="card-desc">设置后，客户端（如 Claude Code）请求网关时必须携带该 key；网关再用各厂商已保存的 key 转发上游。客户端永远接触不到上游 key。留空表示不鉴权。</div>
-          <div class="key-input" style="max-width:440px;">
-            <input id="platformKey" type="password" placeholder="输入新密钥…">
-            <button class="btn" id="btnTogglePlatformKey">显示</button>
-          </div>
-          <div class="form-actions" style="margin-top:12px;">
-            <button class="btn primary" id="btnSavePlatformKey">保存密钥</button>
-            <button class="btn" id="btnGenPlatformKey">生成随机密钥</button>
-            <button class="btn danger" id="btnClearPlatformKey">清除</button>
-            <span id="platformKeyHint" class="muted" style="font-size:12px;"></span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Claude Code 接入</div>
-          <div class="card-desc" data-i18n-html="claude.note">脚本会写入 <span class="mono">~/.claude/settings.json</span> 的 env（ANTHROPIC_BASE_URL 指向网关，API Key 由网关透传上游）。也可手动设置环境变量：</div>
-          <div class="code-block"><span class="prompt">$</span> export ANTHROPIC_BASE_URL="<span id="envBase"></span>"
-<span class="prompt">$</span> export ANTHROPIC_AUTH_TOKEN="&lt;你的 API Key&gt;"
-<span class="prompt">$</span> export ANTHROPIC_MODEL="xylem-auto-1.1"   <span class="muted"># 未知模型名由网关按智能选型处理</span>
-<span class="prompt">$</span> export CLAUDE_CODE_MAX_CONTEXT_TOKENS=128000
-<span class="prompt">$</span> claude
-<span class="muted"># 也可写具体模型名；窗口用 CLAUDE_CODE_MAX_CONTEXT_TOKENS 给，不用借原生模型名</span></div>
-          <div class="kv"><span class="k">协议端点</span><span class="v mono">POST /v1/messages（Anthropic 格式）</span></div>
-          <div class="kv"><span class="k">鉴权透传</span><span class="v">Authorization / x-api-key / anthropic-version 白名单透传上游</span></div>
-          <div class="kv"><span class="k">模型切换</span><span class="v">claude 内 /model 选择下方可用模型</span></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">当前可用模型</div>
-          <div class="card-desc" id="agentModelCount"></div>
-          <div id="agentModels"></div>
-        </div>
-      </section>
-      <!-- ============ toolkit ============ -->
-      <section id="viewToolkit" class="view">
-        <div class="card">
-          <div class="card-title">工具包管理</div>
-          <div class="card-desc">管理 AI Agent 可用的技能包。支持离线导入，无需联网。</div>
-          
-          <div class="section-head" style="margin-top:16px;">
-            <div class="card-title">已加载技能</div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <span class="count-badge" id="skillCount">0</span>
-              <button id="btnSyncToolkit" class="btn primary">从 GitHub 同步</button>
-            </div>
-          </div>
-          
-          <div id="skillList"><div class="loading">加载中…</div></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">离线导入</div>
-          <div class="card-desc">从本地文件导入工具包。支持两种格式：</div>
-          <ul style="margin:8px 0 12px 20px;color:var(--text-2);font-size:13px;line-height:1.8;" data-i18n-html="toolkit.formats">
-            <li><strong>catalog.json</strong> — 技能目录文件（包含技能列表和元数据）</li>
-            <li><strong>SKILL.md</strong> — 单个技能文件（会自动创建目录结构）</li>
-          </ul>
-          <div class="form-actions">
-            <input type="file" id="fileImport" accept=".json,.md" style="display:none;">
-            <button id="btnChooseFile" class="btn">选择文件</button>
-            <span id="importStatus" class="muted" style="font-size:12px;"></span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">工具包目录</div>
-          <div class="card-desc">当前工具包源目录：</div>
-          <div class="code-block" id="toolkitPath"><span class="muted">未配置</span></div>
-          <div class="card-desc" style="margin-top:8px;" data-i18n-html="toolkit.path_note">
-            可通过环境变量 <span class="mono">XYLEM_TOOLKIT_DIR</span> 指定自定义路径。
-          </div>
-        </div>
-      </section>
-    </div>
-  </main>
-</div>
-
-<!-- add-model modal -->
-<div id="modalBackdrop" class="modal-backdrop">
-  <div class="modal">
-    <h3 id="modalTitle">添加模型</h3>
-    <div class="sub" id="modalSub">为厂商追加一个模型</div>
-    <div class="form-grid">
-      <div class="field" style="grid-column:1/-1">
-        <label>模型名称 <span class="req">*</span></label>
-        <select id="mNameSel">
-          <option value="">手动输入…</option>
-        </select>
-        <input id="mName" placeholder="gpt-4o-mini" style="display:none;margin-top:6px;">
-        <div class="field-hint">窗口、输出与图像能力按模型名称自动补全，无需填写</div>
-      </div>
-    </div>
-    <details class="adv">
-      <summary>高级选项（可选）</summary>
-      <div class="form-grid" style="margin-top:10px;">
-        <div class="field">
-          <label>质量分（0–1）</label>
-          <input id="mQuality" type="number" step="0.01" min="0" max="1" value="0.5">
-        </div>
-        <div class="field">
-          <label>成本（$/1K tokens）</label>
-          <input id="mCost" type="number" step="0.001" min="0" value="0.01">
-        </div>
-        <div class="field">
-          <label>延迟（毫秒）</label>
-          <input id="mLatency" type="number" min="0" value="500">
-        </div>
-        <div class="field">
-          <label>显示名</label>
-          <input id="mDisplay" placeholder="留空则用模型表里的名字">
-        </div>
-      </div>
-    </details>
-    <div id="modalError" class="error"></div>
-    <div class="form-actions">
-      <button class="btn" id="btnCancelModel">取消</button>
-      <button class="btn primary" id="btnConfirmModel">添加</button>
+    <div class="topnav__right">
+      <a class="gh-link" href="https://github.com/eomecon/xylem-gateway" target="_blank" rel="noopener" aria-label="GitHub 仓库">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="18" height="18"><path d="M12 .5C5.7.5.5 5.7.5 12a11.5 11.5 0 0 0 7.9 10.9c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C17.3 4.6 18.3 4.9 18.3 4.9c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 23.5 12C23.5 5.7 18.3.5 12 .5Z"/></svg>
+      </a>
+      <a class="btn btn--primary btn--sm" href="/ui/console/">打开控制台</a>
     </div>
   </div>
-</div>
+</header>
 
-<div id="toast" class="toast"></div>
+<main id="top">
+  <!-- HERO -->
+  <section class="hero" aria-labelledby="heroTitle" data-enter>
+    <div class="wrap hero__inner">
+      <div class="hero-text">
+        <div class="hero-text__content">
+          <h1 class="hero__title" id="heroTitle">把多个 AI 模型厂商统一到一个本地端点</h1>
+          <p class="hero__lead">一个地址，同时讲 OpenAI 和 Anthropic 协议。把 Agent 指过来就行，网关按意图实时选厂商与模型，某家失败自动换下一家。</p>
+          <div class="btn-row">
+            <a href="/ui/console/" class="btn btn--primary btn--lg">打开控制台</a>
+            <a href="https://github.com/eomecon/xylem-gateway" class="btn btn--secondary btn--lg" target="_blank" rel="noopener">在 GitHub 查看</a>
+          </div>
+          <div class="hero-install">
+            <span class="hero-install__label">一键安装</span>
+            <code class="hero-install__cmd">curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh</code>
+          </div>
+          <p class="hero-install__hint">固定版本 <code>| sh -s -- v2.7.0</code>　·　自定义目录 <code>XYLEM_INSTALL_DIR=$HOME/bin sh</code>　·　Windows 用 <code>install.ps1</code></p>
+        </div>
+        <div class="hero__visual">
+        <svg viewBox="0 0 480 300" fill="none" xmlns="http://www.w3.org/2000/svg" class="hero-diagram">
+          <g stroke="var(--accent)" stroke-width="1.5" fill="color-mix(in oklab, var(--accent) 6%, transparent)">
+            <rect x="6" y="30" width="118" height="40" rx="6"/>
+            <rect x="6" y="92" width="118" height="40" rx="6"/>
+            <rect x="6" y="154" width="118" height="40" rx="6"/>
+            <rect x="6" y="216" width="118" height="40" rx="6"/>
+          </g>
+          <g fill="var(--ink)" font-size="12" font-family="system-ui" text-anchor="middle">
+            <text x="65" y="55">Claude Code</text>
+            <text x="65" y="117">Codex CLI</text>
+            <text x="65" y="179">OpenCode</text>
+            <text x="65" y="241">Hermes Agent</text>
+          </g>
+          <g stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 3">
+            <line x1="124" y1="50" x2="196" y2="140"/>
+            <line x1="124" y1="112" x2="196" y2="140"/>
+            <line x1="124" y1="174" x2="196" y2="150"/>
+            <line x1="124" y1="236" x2="196" y2="160"/>
+          </g>
+          <rect x="196" y="110" width="112" height="70" rx="8" stroke="var(--accent)" stroke-width="2" fill="color-mix(in oklab, var(--accent) 12%, transparent)"/>
+          <text x="252" y="140" text-anchor="middle" fill="var(--accent)" font-size="13" font-weight="600" font-family="system-ui">Xylem</text>
+          <text x="252" y="158" text-anchor="middle" fill="var(--accent)" font-size="13" font-weight="600" font-family="system-ui">Gateway</text>
+          <g stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 3">
+            <line x1="308" y1="130" x2="366" y2="60"/>
+            <line x1="308" y1="145" x2="366" y2="145"/>
+            <line x1="308" y1="160" x2="366" y2="230"/>
+          </g>
+          <g stroke="var(--line-strong)" stroke-width="1.5" fill="var(--surface)">
+            <rect x="366" y="40" width="108" height="40" rx="6"/>
+            <rect x="366" y="125" width="108" height="40" rx="6"/>
+            <rect x="366" y="210" width="108" height="40" rx="6"/>
+          </g>
+          <g fill="var(--ink)" font-size="12" font-family="system-ui" text-anchor="middle">
+            <text x="420" y="65">OpenAI</text>
+            <text x="420" y="150">Anthropic</text>
+            <text x="420" y="235">自定义</text>
+          </g>
+        </svg>
+        </div>
+      </div>
+    </div>
+  </section>
 
-<!-- add-provider drawer -->
-<div id="drawerBackdrop" class="drawer-backdrop">
-  <div class="drawer">
-    <div class="drawer-head">
-      <div>
-        <div class="drawer-title" id="drawerTitle">新增厂商</div>
-        <div class="drawer-sub">接入一个 OpenAI 或 Anthropic 兼容的 API 厂商</div>
+  <!-- ROUTING -->
+  <section class="section" id="routing" aria-labelledby="routingTitle">
+    <div class="wrap section__inner">
+      <div class="section__content">
+        <div class="section__eyebrow">智能选型</div>
+        <h2 id="routingTitle">按意图实时评分，挑眼下最合适的模型</h2>
+        <p class="section__lead">每个请求先判定意图——短问答、带 tools 的代码、需要权衡的分析、超长上下文——再按质量带和成本、延迟权重给每个候选模型打分，选最高的一家。</p>
+        <ul class="section__points">
+          <li>质量优先：难问题交给更强的模型，简单问题交给更便宜的</li>
+          <li>失败改道：限流、额度耗尽、5xx 时同一次请求内换到下一个上游</li>
+          <li>请求自身的问题（400/401/4xx）原样返回，不改道</li>
+        </ul>
       </div>
-      <button class="btn small ghost" id="btnCloseDrawer">✕</button>
+      <div class="section__visual">
+        <svg viewBox="0 0 400 320" fill="none" xmlns="http://www.w3.org/2000/svg" class="section-diagram">
+          <rect x="20" y="20" width="360" height="280" rx="10" stroke="var(--line-strong)" stroke-width="1" fill="var(--surface)"/>
+          <text x="44" y="52" fill="var(--muted)" font-size="11" font-family="system-ui">意图 → 权重</text>
+          <!-- rows -->
+          <g font-size="11" font-family="system-ui">
+            <text x="44" y="88" fill="var(--ink)">chat</text>
+            <rect x="120" y="78" width="150" height="8" rx="4" fill="var(--accent)" opacity="0.85"/>
+            <text x="286" y="88" fill="var(--muted)">0.75 / 0.25</text>
+
+            <text x="44" y="128" fill="var(--ink)">code</text>
+            <rect x="120" y="118" width="120" height="8" rx="4" fill="var(--accent)" opacity="0.7"/>
+            <text x="286" y="128" fill="var(--muted)">0.60 / 0.40</text>
+
+            <text x="44" y="168" fill="var(--ink)">reason</text>
+            <rect x="120" y="158" width="135" height="8" rx="4" fill="var(--accent)" opacity="0.78"/>
+            <text x="286" y="168" fill="var(--muted)">0.70 / 0.30</text>
+
+            <text x="44" y="208" fill="var(--ink)">long</text>
+            <rect x="120" y="198" width="140" height="8" rx="4" fill="var(--accent)" opacity="0.8"/>
+            <text x="286" y="208" fill="var(--muted)">0.70 / 0.30</text>
+          </g>
+          <line x1="44" y1="238" x2="356" y2="238" stroke="var(--line)" stroke-width="1"/>
+          <text x="44" y="264" fill="var(--muted)" font-size="10" font-family="system-ui">质量带 · 成本/延迟权重</text>
+          <rect x="44" y="274" width="312" height="6" rx="3" fill="var(--accent)" opacity="0.25"/>
+          <rect x="44" y="274" width="200" height="6" rx="3" fill="var(--accent)"/>
+        </svg>
+      </div>
     </div>
-    <div class="drawer-body">
-      <div class="field">
-        <label>预设</label>
-        <select id="pPreset">
-          <option value="">自定义</option>
-          <option value="openai">OpenAI · https://api.openai.com/v1</option>
-          <option value="anthropic">Anthropic · https://api.anthropic.com/v1</option>
-          <option value="opencode">OpenCode · https://opencode.ai/inference/go/v1</option>
-        </select>
-        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">选择内置厂商自动填充，也可手动填写自定义地址。</div>
+  </section>
+
+  <!-- PROVIDERS -->
+  <section class="section" id="providers" aria-labelledby="providersTitle">
+    <div class="wrap section__inner">
+      <div class="section__content">
+        <div class="section__eyebrow">厂商与模型</div>
+        <h2 id="providersTitle">接入任意厂商，从上到下依次尝试</h2>
+        <p class="section__lead">把 OpenAI、Anthropic、任意中转站的 key 存进网关，模型列表自动从 models.dev 同步。厂商从上到下依次尝试，某家失败就换下一家。</p>
+        <ul class="section__points">
+          <li>一个厂商可挂多个模型，窗口与图像能力按名称自动补全</li>
+          <li>上线前可真实发一条请求测试连通性</li>
+          <li>拖动卡片即可调整尝试顺序</li>
+        </ul>
       </div>
-      <div class="field">
-        <label>厂商名称 <span class="req">*</span></label>
-        <input id="pName" placeholder="例如 openai-gpt">
+      <div class="section__visual">
+        <svg viewBox="0 0 400 320" fill="none" xmlns="http://www.w3.org/2000/svg" class="section-diagram">
+          <g stroke="var(--accent)" stroke-width="1.5" fill="color-mix(in oklab, var(--accent) 6%, transparent)">
+            <rect x="16" y="20" width="200" height="80" rx="8"/>
+          </g>
+          <text x="38" y="52" fill="var(--ink)" font-size="13" font-weight="600" font-family="system-ui">OpenAI</text>
+          <text x="38" y="74" fill="var(--muted)" font-size="10" font-family="system-ui">4 模型 · 运行中</text>
+          <circle cx="196" cy="40" r="5" fill="var(--green)"/>
+          <g stroke="var(--line-strong)" stroke-width="1.5" fill="var(--surface)">
+            <rect x="16" y="120" width="200" height="80" rx="8"/>
+            <rect x="16" y="220" width="200" height="80" rx="8"/>
+          </g>
+          <text x="38" y="152" fill="var(--ink)" font-size="13" font-weight="600" font-family="system-ui">Anthropic</text>
+          <text x="38" y="174" fill="var(--muted)" font-size="10" font-family="system-ui">3 模型 · 运行中</text>
+          <circle cx="196" cy="140" r="5" fill="var(--green)"/>
+          <text x="38" y="252" fill="var(--ink)" font-size="13" font-weight="600" font-family="system-ui">自定义</text>
+          <text x="38" y="274" fill="var(--muted)" font-size="10" font-family="system-ui">2 模型 · 运行中</text>
+          <circle cx="196" cy="240" r="5" fill="var(--green)"/>
+          <!-- model panel -->
+          <rect x="240" y="70" width="144" height="180" rx="8" stroke="var(--line-strong)" stroke-width="1" fill="var(--surface)"/>
+          <g font-size="10" font-family="system-ui">
+            <text x="258" y="96" fill="var(--ink)">gpt-4o</text>
+            <text x="258" y="120" fill="var(--ink)">claude-sonnet-4</text>
+            <text x="258" y="144" fill="var(--ink)">gpt-4o-mini</text>
+            <text x="258" y="168" fill="var(--muted)">custom-model</text>
+          </g>
+          <g fill="var(--accent)">
+            <rect x="258" y="102" width="20" height="4" rx="2"/>
+            <rect x="258" y="126" width="16" height="4" rx="2"/>
+            <rect x="258" y="150" width="12" height="4" rx="2"/>
+          </g>
+        </svg>
       </div>
-      <div class="field">
-        <label>API 类型</label>
-        <select id="pType">
-          <option value="openai">openai · OpenAI 兼容</option>
-          <option value="anthropic">anthropic · Anthropic 兼容</option>
-        </select>
-      </div>
-      <div class="field">
-        <label>Base URL <span class="req">*</span></label>
-        <input id="pBase" placeholder="https://api.openai.com/v1" class="mono" style="font-size:13px;">
-      </div>
-      <div class="field">
-        <label>请求超时（毫秒）</label>
-        <input id="pTimeout" type="number" value="60000">
-      </div>
-      <div class="field">
-        <label>API 密钥 <span style="color:var(--text-4);font-weight:400;">（可选，单账号）</span>
-          <a class="key-link" id="pKeyLink" href="#" target="_blank" rel="noopener" hidden>获取密钥 ↗</a>
-        </label>
-        <div class="key-input">
-          <input id="pApiKey" type="password" placeholder="sk-… 留空则依赖客户端透传的 key">
-          <button class="btn" id="btnToggleKey">显示</button>
-        </div>
-        <div style="font-size:11px;color:var(--text-4);margin-top:5px;">请求上游时的默认鉴权；同一厂商多账号请在下方添加（失败自动切换）。</div>
-      </div>
-      <div class="field">
-        <label>账号（同一厂商多账号，轮询 + 故障转移）</label>
-        <div id="accountsList"></div>
-        <div class="form-actions" style="margin-top:6px;">
-          <button class="btn small" id="btnAddAccount" type="button">＋ 添加账号</button>
-        </div>
-      </div>
-      <div id="providerFormError" class="error"></div>
     </div>
-    <div class="drawer-foot">
-      <div id="testResult" class="test-result"></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <button class="btn" id="btnTestProvider" type="button">测试连接</button>
-        <div style="flex:1;"></div>
-        <button class="btn" id="btnCancelProvider">取消</button>
-        <button class="btn primary" id="btnSubmitProvider">新增厂商</button>
+  </section>
+
+  <!-- AGENTS -->
+  <section class="section" id="agents" aria-labelledby="agentsTitle">
+    <div class="wrap section__inner">
+      <div class="section__content">
+        <div class="section__eyebrow">Agent 接入</div>
+        <h2 id="agentsTitle">Claude Code、Codex CLI 指过来就能用</h2>
+        <p class="section__lead">网关同时讲 OpenAI 和 Anthropic 两种协议。把 Agent 的 base URL 指过来就行，上游用什么协议由网关处理，客户端接触不到上游 key。</p>
+        <ul class="section__points">
+          <li>Anthropic 兼容端点：<span class="mono">POST /v1/messages</span></li>
+          <li>OpenAI 兼容端点：<span class="mono">POST /v1/chat/completions</span>、<span class="mono">/v1/responses</span></li>
+          <li>一条命令把 xylem CLI 装到本机，交互式选 Agent 与模型</li>
+        </ul>
       </div>
+      <div class="section__visual">
+        <svg viewBox="0 0 400 320" fill="none" xmlns="http://www.w3.org/2000/svg" class="section-diagram">
+          <g stroke="var(--accent)" stroke-width="1.5" fill="color-mix(in oklab, var(--accent) 5%, transparent)">
+            <rect x="16" y="16" width="176" height="136" rx="10"/>
+            <rect x="208" y="16" width="176" height="136" rx="10"/>
+            <rect x="16" y="168" width="176" height="136" rx="10"/>
+            <rect x="208" y="168" width="176" height="136" rx="10"/>
+          </g>
+          <g font-size="13" font-weight="500" font-family="system-ui" fill="var(--ink)">
+            <text x="40" y="66">Claude Code</text>
+            <text x="232" y="66">Codex CLI</text>
+            <text x="40" y="218">OpenCode</text>
+            <text x="232" y="218">Hermes Agent</text>
+          </g>
+          <g font-size="10" font-family="system-ui" fill="var(--green)">
+            <text x="40" y="130">✓ 已支持</text>
+            <text x="232" y="130">✓ 已支持</text>
+            <text x="40" y="282">✓ 已支持</text>
+            <text x="232" y="282">✓ 已支持</text>
+          </g>
+          <g stroke="var(--accent)" stroke-width="1.5" fill="none" opacity="0.7">
+            <circle cx="66" cy="100" r="14"/>
+            <rect x="248" y="86" width="26" height="26" rx="4"/>
+            <circle cx="66" cy="252" r="14"/>
+            <polygon points="296,240 310,254 296,268 282,254"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="section" id="stats" aria-labelledby="statsTitle">
+    <div class="wrap section__inner">
+      <div class="section__content">
+        <div class="section__eyebrow">请求统计</div>
+        <h2 id="statsTitle">每一次请求都看得见落到哪、多快</h2>
+        <p class="section__lead">控制台实时记录每条请求：客户端要的模型、网关实际选的厂商和模型、结果与耗时。改道与失败原因单独归因，额度按网关自己的账本估算。</p>
+        <ul class="section__points">
+          <li>按客户端、意图、模型四个维度拆开看</li>
+          <li>模型健康度：错误率超阈值的排到同厂商健康模型之后</li>
+          <li>每 3 秒自动刷新，最近请求逐条可查</li>
+        </ul>
+      </div>
+      <div class="section__visual">
+        <svg viewBox="0 0 400 320" fill="none" xmlns="http://www.w3.org/2000/svg" class="section-diagram">
+          <rect x="24" y="20" width="352" height="200" rx="8" stroke="var(--line-strong)" stroke-width="1" fill="var(--surface)"/>
+          <g stroke="var(--line)" stroke-width="0.5">
+            <line x1="24" y1="70" x2="376" y2="70"/>
+            <line x1="24" y1="120" x2="376" y2="120"/>
+            <line x1="24" y1="170" x2="376" y2="170"/>
+          </g>
+          <g fill="var(--accent)">
+            <rect x="48" y="120" width="30" height="100" rx="3" opacity="0.8"/>
+            <rect x="96" y="80" width="30" height="140" rx="3" opacity="0.9"/>
+            <rect x="144" y="140" width="30" height="80" rx="3" opacity="0.7"/>
+            <rect x="192" y="60" width="30" height="160" rx="3"/>
+            <rect x="240" y="100" width="30" height="120" rx="3" opacity="0.85"/>
+            <rect x="288" y="90" width="30" height="130" rx="3" opacity="0.75"/>
+          </g>
+          <g font-size="10" font-family="system-ui" fill="var(--muted)" text-anchor="middle">
+            <text x="63" y="238">Mon</text>
+            <text x="111" y="238">Tue</text>
+            <text x="159" y="238">Wed</text>
+            <text x="207" y="238">Thu</text>
+            <text x="255" y="238">Fri</text>
+            <text x="303" y="238">Sat</text>
+          </g>
+          <g font-size="11" font-family="system-ui" fill="var(--ink)" text-anchor="middle">
+            <rect x="24" y="256" width="108" height="30" rx="6" stroke="var(--line-strong)" fill="var(--surface)"/>
+            <text x="78" y="276">98.5% 成功</text>
+            <rect x="146" y="256" width="108" height="30" rx="6" stroke="var(--line-strong)" fill="var(--surface)"/>
+            <text x="200" y="276">342ms 平均</text>
+            <rect x="268" y="256" width="108" height="30" rx="6" stroke="var(--line-strong)" fill="var(--surface)"/>
+            <text x="322" y="276">12.4k 请求</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="closing">
+  <div class="wrap closing__inner">
+    <div class="closing__content">
+      <h2>现在就把 Agent 接上</h2>
+      <p class="closing__lead">打开控制台，添一个厂商和模型，把 Agent 的 base URL 指过来。或者一条命令装好 CLI，交互式配完。</p>
+      <div class="closing__cta">
+        <a href="/ui/console/" class="btn btn--primary btn--lg">打开控制台</a>
+        <a href="https://github.com/eomecon/xylem-gateway" class="btn btn--secondary btn--lg" target="_blank" rel="noopener">看安装文档</a>
+      </div>
+      <p class="closing__meta">Xylem Gateway · AI 路由网关 · <a href="https://github.com/eomecon/xylem-gateway" target="_blank" rel="noopener">GitHub</a></p>
+    </div>
+    <div class="closing__visual">
+      <svg viewBox="0 0 480 300" fill="none" xmlns="http://www.w3.org/2000/svg" class="closing-diagram">
+        <rect x="6" y="60" width="140" height="70" rx="10" stroke="var(--accent)" stroke-width="1.5" fill="color-mix(in oklab, var(--accent) 6%, transparent)"/>
+        <text x="76" y="100" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="system-ui">你的 Agent</text>
+        <line x1="146" y1="95" x2="200" y2="130" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <rect x="200" y="80" width="130" height="90" rx="12" stroke="var(--accent)" stroke-width="2" fill="color-mix(in oklab, var(--accent) 12%, transparent)"/>
+        <text x="265" y="122" text-anchor="middle" fill="var(--accent)" font-size="14" font-weight="700" font-family="system-ui">Xylem</text>
+        <text x="265" y="142" text-anchor="middle" fill="var(--accent)" font-size="12" font-family="system-ui">:10178</text>
+        <line x1="330" y1="105" x2="380" y2="70" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <line x1="330" y1="145" x2="380" y2="180" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <rect x="380" y="45" width="94" height="55" rx="8" stroke="var(--line-strong)" stroke-width="1.5" fill="var(--surface)"/>
+        <text x="427" y="78" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" font-family="system-ui">OpenAI</text>
+        <rect x="380" y="155" width="94" height="55" rx="8" stroke="var(--line-strong)" stroke-width="1.5" fill="var(--surface)"/>
+        <text x="427" y="188" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" font-family="system-ui">Anthropic</text>
+      </svg>
     </div>
   </div>
-</div>
-<script src="/ui/app.js"></script>
+</footer>
 </body>
 </html>

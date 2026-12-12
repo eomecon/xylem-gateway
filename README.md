@@ -36,8 +36,12 @@
 **1. 安装**
 
 ```bash
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
+# macOS / Linux（默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh
+
+# 固定版本 / 自定义目录（位置参数或环境变量都行）
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh -s -- v2.7.0
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
 ```
 
 ```powershell
@@ -45,8 +49,8 @@ curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/
 irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
 ```
 
-Unix 装到 `~/.local/bin/xylem`，Windows 装到 `%LOCALAPPDATA%\xylem\bin\xylem.exe` 并加入用户 PATH。
-可用 `XYLEM_VERSION=vX.Y.Z` 指定版本、`XYLEM_INSTALL_DIR` 指定目录。
+可用环境变量：`XYLEM_VERSION`（版本）、`XYLEM_INSTALL_DIR`（目录）、`XYLEM_BASE_URL`（镜像，需同时给版本）、`XYLEM_REPO`（换仓库）。
+Windows 装到 `%LOCALAPPDATA%\xylem\bin\xylem.exe` 并加入用户 PATH。脚本按 `checksums.txt` 校验后再落盘。
 
 **2. 准备配置并启动**
 
@@ -69,16 +73,17 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 
 **（可选）Docker 一键启动**
 
-克隆仓库后 `make docker` 自动构建并启动 gateway + SurrealDB：
+克隆仓库后 `make stable-docker` 自动构建并启动正式栈（gateway + SurrealDB）：
 
 ```bash
 git clone https://github.com/eomecon/xylem-gateway.git
 cd xylem-gateway
-make docker
+make stable-docker
 ```
 
-`make docker` 会自动创建 `.env` 和 `config/config.json`，构建镜像并启动容器。
+`make stable-docker` 会自动创建 `.env`、构建 `xylem-gateway:stable` 镜像并启动容器。
 网关监听 `:10178`，SurrealDB 监听 `:20202`。详见 [SurrealDB 启动指南](docs/guide/surrealdb.md)。
+只想写代码调试、不想动正式数据时，用 `make dev`（本地二进制，`:10179`，数据在 `~/.xylem-verify`）。
 
 **（可选）SurrealDB 集成**
 
