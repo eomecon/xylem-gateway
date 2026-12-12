@@ -80,7 +80,7 @@ p { text-wrap: pretty; }
 .wrap { width: min(100% - 2 * var(--gut), var(--container)); margin-inline: auto; }
 .brand { display: inline-flex; align-items: center; gap: var(--s-3); flex: none; border-radius: var(--r-sm); }
 .brand__mark { width: 24px; height: 24px; }
-.brand__text { display: grid; line-height: 1.15; }
+.brand__text { display: flex; align-items: baseline; gap: 6px; line-height: 1.15; }
 .brand__name { font: 500 var(--t-body)/1.2 var(--font-display); letter-spacing: -0.01em; }
 .brand__tag { font-size: var(--t-label); color: var(--muted); }
 .topnav__right { display: flex; align-items: center; gap: var(--s-3); margin-left: auto; flex: none; }
@@ -404,9 +404,9 @@ a { transition: color var(--m-in) var(--ease); }
   .provider-actions { width: 100%; flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; gap: var(--s-1); }
   .provider-actions .btn { flex: none; }
   .provider-body { padding: 0 var(--s-3) var(--s-3); }
-  /* a wide table reaches both screen edges on a phone and scrolls sideways inside */
-  .provider-body .table-scroll { margin-inline: calc(-1 * var(--gut)); padding-inline: var(--s-3); border-radius: 0; }
-  .card > .table-scroll, .card .table-scroll { margin-inline: calc(-1 * var(--gut)); padding-inline: var(--card-pad); }
+  /* a wide table stays on the wrap lines and scrolls sideways inside its frame */
+  .provider-body .table-scroll { border-radius: var(--r-md); }
+  .provider-body table { min-width: 0; }
   /* switch input must be at least 44px tall at 320 for tap-size */
   .switch-track-wrap { min-height: 44px; display: flex; align-items: center; }
   .drawer-head, .drawer-body, .drawer-foot { padding-left: var(--s-4); padding-right: var(--s-4); }
