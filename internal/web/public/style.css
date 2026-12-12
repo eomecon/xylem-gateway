@@ -405,8 +405,8 @@ a { transition: color var(--m-in) var(--ease); }
   .provider-actions .btn { flex: none; }
   .provider-body { padding: 0 var(--s-3) var(--s-3); }
   /* a wide table reaches both screen edges on a phone and scrolls sideways inside */
-  .provider-body .table-scroll { margin-inline: calc(-1 * (var(--gut) + var(--s-3))); padding-inline: var(--s-3); border-radius: 0; }
-  .card > .table-scroll, .card .table-scroll { margin-inline: calc(-1 * (var(--gut) + var(--card-pad))); padding-inline: var(--card-pad); }
+  .provider-body .table-scroll { margin-inline: calc(-1 * var(--gut)); padding-inline: var(--s-3); border-radius: 0; }
+  .card > .table-scroll, .card .table-scroll { margin-inline: calc(-1 * var(--gut)); padding-inline: var(--card-pad); }
   /* switch input must be at least 44px tall at 320 for tap-size */
   .switch-track-wrap { min-height: 44px; display: flex; align-items: center; }
   .drawer-head, .drawer-body, .drawer-foot { padding-left: var(--s-4); padding-right: var(--s-4); }
