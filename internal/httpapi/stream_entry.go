@@ -88,6 +88,19 @@ func StreamChatCompletions(w http.ResponseWriter, req *core.ChatRequest) {
 	if err != nil {
 		// The upstream cannot stream: fetch the whole answer and replay it.
 		if errors.Is(err, core.ErrNotStreamable) {
+			if stream != nil {
+				// Chunks already reached the client. Replaying the whole
+				// answer now would show up as "partial answer + the full
+				// one" — two answers — so this branch may only close the
+				// stream, never replay.
+				stream.Finish("error")
+				core.RecordStreamRequest(req, res, err, time.Since(start))
+				return
+			}
+			// Nothing reached the client, so the one-shot answer is safe to
+			// replay frame by frame. Note this is a re-route, not a replay
+			// of the failed attempt: HandleChat selects again, which may
+			// pick a different model than the stream attempt did.
 			resp, herr := core.HandleChat(req)
 			if herr != nil {
 				writeJSON(w, core.ErrStatus(herr), core.ErrorResponse(herr))
@@ -157,6 +170,18 @@ func StreamMessages(w http.ResponseWriter, req *core.ChatRequest, model string) 
 	})
 	if err != nil {
 		if errors.Is(err, core.ErrNotStreamable) {
+			if stream != nil {
+				// Chunks already reached the client: replaying the whole
+				// answer would duplicate the text it already rendered, so
+				// only close the stream here.
+				stream.Finish("error", nil)
+				core.RecordStreamRequest(req, res, err, time.Since(start))
+				return
+			}
+			// Nothing reached the client, so the one-shot answer is safe to
+			// replay frame by frame. This is a re-route, not a replay of the
+			// failed attempt: HandleChat selects again, which may pick a
+			// different model than the stream attempt did.
 			resp, herr := core.HandleChat(req)
 			if herr != nil {
 				writeJSON(w, core.ErrStatus(herr), protocol.AnthropicError(herr))
