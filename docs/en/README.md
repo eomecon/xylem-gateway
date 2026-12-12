@@ -72,8 +72,8 @@ Both are backed up to `*.bak-<timestamp>` first. Building from source: [docs/dev
 Clone the repo and run `make stable-docker` to build and start the production stack (gateway + SurrealDB):
 
 ```bash
-git clone https://github.com/eomecon/xylem.git
-cd xylem-gateway
+git clone https://github.com/eomecon/xylem.git   # or the same path on gitcode.com / gitee.com
+cd xylem
 make stable-docker
 ```
 

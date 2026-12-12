@@ -21,8 +21,8 @@
 **一键启动**：
 
 ```bash
-git clone https://github.com/eomecon/xylem.git
-cd xylem-gateway
+git clone https://github.com/eomecon/xylem.git   # 或 gitcode.com / gitee.com 上的同名路径
+cd xylem
 make stable-docker
 ```
 

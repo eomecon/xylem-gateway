@@ -80,8 +80,8 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 克隆仓库后 `make stable-docker` 自动构建并启动正式栈（gateway + SurrealDB）：
 
 ```bash
-git clone https://github.com/eomecon/xylem.git
-cd xylem-gateway
+git clone https://github.com/eomecon/xylem.git   # 或 gitcode.com / gitee.com 上的同名路径
+cd xylem
 make stable-docker
 ```
 
