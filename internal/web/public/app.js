@@ -520,7 +520,7 @@ function renderProviders() {
           <td class="num muted">${Number(m.max_context) ? Number(m.max_context).toLocaleString() : "–"}</td>
           <td>
             <label class="switch" title="启用/停用模型" data-toggle-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">
-              <input type="checkbox" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+              <input type="checkbox" aria-label="启用/停用模型 ${escapeHtml(m.name)}" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
             </label>
           </td>
           <td class="order-cell">
@@ -543,7 +543,7 @@ function renderProviders() {
         </div>
         <div class="provider-actions">
           <label class="switch" title="启用/停用厂商" data-toggle-provider="${encodeURIComponent(p.name)}">
-            <input type="checkbox" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+            <input type="checkbox" aria-label="启用/停用厂商 ${escapeHtml(p.name)}" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
           </label>
           <span class="api-type ${p.api_type === "anthropic" ? "anthropic" : p.api_type === "openai" ? "openai" : ""}">${escapeHtml(p.api_type || "unknown")}</span>
           <span class="count-badge">${models.length} ${LANG === "zh" ? "模型" : (models.length === 1 ? "model" : "models")}</span>
