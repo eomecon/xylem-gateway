@@ -38,12 +38,9 @@ type anthropicStreamEvent struct {
 	Type    string `json:"type"`
 	Index   int    `json:"index"`
 	Message struct {
-		ID    string `json:"id"`
-		Model string `json:"model"`
-		Usage struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
-		} `json:"usage"`
+		ID    string             `json:"id"`
+		Model string             `json:"model"`
+		Usage anthropicStreamUse `json:"usage"`
 	} `json:"message"`
 	ContentBlock struct {
 		Type  string `json:"type"`
@@ -59,10 +56,37 @@ type anthropicStreamEvent struct {
 		PartialJSON string `json:"partial_json"`
 		StopReason  string `json:"stop_reason"`
 	} `json:"delta"`
-	Usage struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
-	} `json:"usage"`
+	Usage anthropicStreamUse `json:"usage"`
+}
+
+// anthropicStreamUse is the usage object of message_start and message_delta.
+// Anthropic reports cache reads and writes next to input_tokens, and input_tokens
+// excludes them; a cache hit therefore shows up here and nowhere else.
+type anthropicStreamUse struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+}
+
+// reported says whether the upstream put any token count on this event.
+func (u anthropicStreamUse) reported() bool {
+	return u.InputTokens > 0 || u.OutputTokens > 0 ||
+		u.CacheReadInputTokens > 0 || u.CacheCreationInputTokens > 0
+}
+
+// usage normalises the counts onto the internal Usage: the prompt total includes
+// the cached part (same meaning as UsageUp.promptTokens), and the cached/written
+// parts are reported separately.
+func (u anthropicStreamUse) usage() *Usage {
+	prompt := u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+	return &Usage{
+		PromptTokens:     prompt,
+		CompletionTokens: u.OutputTokens,
+		TotalTokens:      prompt + u.OutputTokens,
+		CachedTokens:     u.CacheReadInputTokens,
+		CacheWriteTokens: u.CacheCreationInputTokens,
+	}
 }
 
 // parseAnthropicChunk maps one Anthropic stream event onto the neutral
@@ -76,8 +100,8 @@ func parseAnthropicChunk(ev sseEvent) (Chunk, error) {
 	switch e.Type {
 	case "message_start":
 		out := Chunk{ID: e.Message.ID, Model: e.Message.Model}
-		if e.Message.Usage.InputTokens > 0 {
-			out.Usage = &Usage{PromptTokens: e.Message.Usage.InputTokens}
+		if e.Message.Usage.reported() {
+			out.Usage = e.Message.Usage.usage()
 		}
 		return out, nil
 
@@ -112,12 +136,8 @@ func parseAnthropicChunk(ev sseEvent) (Chunk, error) {
 
 	case "message_delta":
 		out := Chunk{FinishReason: e.Delta.StopReason}
-		if e.Usage.InputTokens > 0 || e.Usage.OutputTokens > 0 {
-			out.Usage = &Usage{
-				PromptTokens:     e.Usage.InputTokens,
-				CompletionTokens: e.Usage.OutputTokens,
-				TotalTokens:      e.Usage.InputTokens + e.Usage.OutputTokens,
-			}
+		if e.Usage.reported() {
+			out.Usage = e.Usage.usage()
 		}
 		return out, nil
 
@@ -137,7 +157,7 @@ func streamAnthropic(ctx context.Context, c *AnthropicChatClient, req *ChatReque
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
-	system, msgs := anthropicToolMessages(req.Messages)
+	system, msgs, srcLast := anthropicToolMessages(req.Messages)
 	payload := map[string]any{
 		"model":      req.Model,
 		"max_tokens": maxTokens,
@@ -160,6 +180,9 @@ func streamAnthropic(ctx context.Context, c *AnthropicChatClient, req *ChatReque
 			payload["tool_choice"] = tc
 		}
 	}
+	// Claude Code streams every turn: without the markers here its tools + system
+	// prefix is billed in full on each one (see docs/design/prompt-caching.md).
+	applyAnthropicCache(payload, req, srcLast)
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err

@@ -89,6 +89,28 @@ type ToolCallFunction struct {
 	Arguments string `json:"arguments"`
 }
 
+// CacheIntent is the request-side cache intent: the client's own cache_control
+// markers, carried from the entry protocol to the upstream serializer. A cache
+// is a prefix, so "which positions may be cached up to" is all the information
+// needed — Message.Content stays a flattened string and no block boundaries are
+// re-modeled here (see docs/design/prompt-caching.md).
+type CacheIntent struct {
+	Tools  bool // the tools definitions as a whole may be cached
+	System bool // the system prefix may be cached
+	// Breakpoints holds 0-based indices into ChatRequest.Messages, each meaning
+	// "up to the end of this message is a cache breakpoint".
+	Breakpoints []int
+	// Explicit is true when the client marked the request itself; false would
+	// mean the gateway inferred it (not produced by any entry point today).
+	Explicit bool
+	TTL      string // "5m" / "1h" / "" (= the upstream's own default)
+}
+
+// empty reports whether the client asked for no caching at all.
+func (c *CacheIntent) empty() bool {
+	return c == nil || (!c.Tools && !c.System && len(c.Breakpoints) == 0 && !c.Explicit)
+}
+
 type ChatRequest struct {
 	Model       string            `json:"model"`
 	Messages    []Message         `json:"messages"`
@@ -97,9 +119,18 @@ type ChatRequest struct {
 	Headers     map[string]string `json:"-"` // inbound headers to pass through (auth etc.), internal use
 	Source      string            `json:"-"` // inbound protocol source (openai/anthropic/responses), used for stats
 	Client      string            `json:"-"` // client type (Claude Code / Codex CLI / curl ...), detected from the User-Agent
-	Tools       json.RawMessage   `json:"tools,omitempty"`
-	ToolChoice  json.RawMessage   `json:"tool_choice,omitempty"`
-	Stream      bool              `json:"stream,omitempty"` // client wants SSE; the gateway asks the upstream for a stream and relays it
+	// Cache is the client's cache intent (see CacheIntent): filled by the entry
+	// protocol, translated into upstream markers by the provider client, and
+	// never sent back to a client.
+	Cache *CacheIntent `json:"-"`
+	// CacheMode and CacheTTL are the resolved `cache` config section for this
+	// request, stamped by the gateway before dispatch. An empty CacheMode means
+	// auto, the documented default (see NormalizeCacheMode).
+	CacheMode  string          `json:"-"`
+	CacheTTL   string          `json:"-"`
+	Tools      json.RawMessage `json:"tools,omitempty"`
+	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
+	Stream     bool            `json:"stream,omitempty"` // client wants SSE; the gateway asks the upstream for a stream and relays it
 	// Intent is the classified task type (chat/code/reasoning/long). Set once by Select before
 	// routing; recorded in the request ledger and never accepted from the client.
 	Intent string `json:"-"`
@@ -117,6 +148,12 @@ type Usage struct {
 	// OpenAI-compatible upstreams report prompt_tokens_details.cached_tokens, Anthropic
 	// cache_read_input_tokens, DeepSeek prompt_cache_hit_tokens; prompt_tokens already includes them.
 	CachedTokens int `json:"cached_tokens,omitempty"`
+	// CacheWriteTokens is the part of PromptTokens the upstream just wrote into its
+	// prefix cache (Anthropic cache_creation_input_tokens). It is what separates the
+	// two kinds of miss: CachedTokens=0 with CacheWriteTokens>0 is a local miss on an
+	// upstream that does cache, while both zero means the upstream reports no cache
+	// at all.
+	CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
 }
 
 type ChatChoice struct {

@@ -214,6 +214,7 @@ func HandleChatInner(req *ChatRequest) (*ChatResponse, error) {
 func (r *ModelRegistry) HandleWithFallback(req *ChatRequest) (*ChatResponse, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	r.stampCachePolicy(req)
 	candidates, err := r.Select(req, estimateContextLength(req))
 	if err != nil {
 		return nil, err

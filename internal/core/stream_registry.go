@@ -47,6 +47,7 @@ func (r *ModelRegistry) StreamWithFallback(req *ChatRequest, fn func(Chunk) erro
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
+	r.stampCachePolicy(req)
 	candidates, err := r.Select(req, estimateContextLength(req))
 	if err != nil {
 		return nil, err
@@ -147,7 +148,7 @@ func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req
 			res.Model = c.Model
 		}
 		if c.Usage != nil {
-			res.Usage = c.Usage
+			res.Usage = mergeUsage(res.Usage, c.Usage)
 		}
 		if c.FinishReason != "" {
 			res.FinishReason = c.FinishReason
@@ -170,6 +171,37 @@ func (r *ModelRegistry) streamVia(client ProviderClient, cand RouteDecision, req
 	c := cand
 	res.Route = &c
 	return res, true, nil
+}
+
+// mergeUsage folds one chunk's usage into the running total.
+//
+// Both dialects report cumulative counts, but they split them across events: Anthropic puts
+// input + cache_read + cache_creation on message_start and output_tokens on message_delta, while
+// OpenAI sends one final chunk. Letting the last event win therefore drops the cache hit the
+// upstream reported at the start of the stream — the one number this whole path exists for — so
+// each field keeps its maximum.
+func mergeUsage(into, from *Usage) *Usage {
+	if from == nil {
+		return into
+	}
+	if into == nil {
+		cp := *from
+		return &cp
+	}
+	if from.PromptTokens > into.PromptTokens {
+		into.PromptTokens = from.PromptTokens
+	}
+	if from.CompletionTokens > into.CompletionTokens {
+		into.CompletionTokens = from.CompletionTokens
+	}
+	if from.CachedTokens > into.CachedTokens {
+		into.CachedTokens = from.CachedTokens
+	}
+	if from.CacheWriteTokens > into.CacheWriteTokens {
+		into.CacheWriteTokens = from.CacheWriteTokens
+	}
+	into.TotalTokens = into.PromptTokens + into.CompletionTokens
+	return into
 }
 
 // RecordStreamRequest records a streamed request in the ledger. The one-shot
@@ -204,6 +236,7 @@ func RecordStreamRequest(req *ChatRequest, res *StreamResult, err error, d time.
 			l.TokensIn = res.Usage.PromptTokens
 			l.TokensOut = res.Usage.CompletionTokens
 			l.CachedIn = res.Usage.CachedTokens
+			l.CacheWrite = res.Usage.CacheWriteTokens
 		}
 	}
 	if err != nil {

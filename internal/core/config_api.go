@@ -17,6 +17,18 @@ type configFile struct {
 	Providers []ProviderConfig `json:"providers"`
 	Routing   RoutingConfig    `json:"routing"`
 	Storage   StorageConfig    `json:"storage,omitempty"`
+	Cache     CacheConfig      `json:"cache,omitempty"`
+}
+
+// CacheConfig is the `cache` section of config.json: how the gateway treats upstream prefix caching
+// (see docs/design/prompt-caching.md). Every field is optional and the zero value means "behave as
+// before this section existed": mode auto only mirrors what the client already marked.
+type CacheConfig struct {
+	// Mode is auto (default) | passthrough | off. See NormalizeCacheMode.
+	Mode string `json:"mode,omitempty"`
+	// TTL is 5m | 1h | empty (= the upstream's own default). It is the lifetime
+	// asked for on the markers the gateway emits.
+	TTL string `json:"ttl,omitempty"`
 }
 
 // StorageConfig 是 config.json 的 storage 段：运行时状态的可查询投影。
@@ -94,6 +106,13 @@ func (r *ModelRegistry) StorageConfig() StorageConfig {
 	return r.Storage
 }
 
+// CacheConfig 返回 cache 段的快照（同上：锁内拷贝）。
+func (r *ModelRegistry) CacheConfig() CacheConfig {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.Cache
+}
+
 func (r *ModelRegistry) refresh() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -121,6 +140,7 @@ func (r *ModelRegistry) refresh() {
 	r.Language = c.Language
 	r.Routing = c.Routing
 	r.Storage = c.Storage
+	r.Cache = c.Cache
 	if r.rr == nil {
 		r.rr = map[string]*uint64{}
 	}
@@ -210,7 +230,7 @@ func maskKey(k string) string {
 }
 
 func configToFile(reg *ModelRegistry) configFile {
-	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing, Storage: reg.Storage}
+	cf := configFile{Language: reg.Language, Providers: []ProviderConfig{}, Routing: reg.Routing, Storage: reg.Storage, Cache: reg.Cache}
 	cf.APIKey = maskKey(reg.PlatformKey)
 	// Provider priority IS the array order, so write providerOrder first; anything missing from it
 	// (e.g. a provider added behind our back) is appended in name order instead of being dropped.
