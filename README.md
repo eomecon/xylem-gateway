@@ -36,17 +36,21 @@
 **1. 安装**
 
 ```bash
-# macOS / Linux（默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | sh
+# macOS / Linux（从官网取脚本；默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
+curl -fsSL https://eomecon.com/xylem/install.sh | sh
 
-# 固定版本 / 自定义目录（位置参数或环境变量都行）
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | sh -s -- v2.7.0
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
+# 固定版本 / 自定义安装目录
+curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- v2.8.0
+curl -fsSL https://eomecon.com/xylem/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
+
+# 选下载源：github（默认）、gitee、gitcode；不指定时按地区自动选（大陆走 Gitee）
+curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- --repo gitee
+curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- --repo gitcode
 ```
 
 ```powershell
 # Windows（PowerShell，10 1803+ 自带的 tar.exe 解包）
-irm https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.ps1 | iex
+irm https://eomecon.com/xylem/install.ps1 | iex
 ```
 
 可用环境变量：`XYLEM_VERSION`（版本）、`XYLEM_INSTALL_DIR`（目录）、`XYLEM_BASE_URL`（镜像，需同时给版本）、`XYLEM_REPO`（换仓库）。

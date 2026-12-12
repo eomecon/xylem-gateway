@@ -1,5 +1,5 @@
 # Xylem installer for Windows (GitHub Releases) - single binary: gateway + agent setup CLI
-#   irm https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.ps1 | iex
+#   irm https://eomecon.com/xylem/install.ps1 | iex
 #
 # Optional environment variables:
 #   XYLEM_VERSION      pin a version, e.g. v0.4.0 (default: latest)
