@@ -692,3 +692,77 @@ func TestProviderModelsProxiesUpstream(t *testing.T) {
 		t.Fatalf("upstream path = %q, want /models", gotPath)
 	}
 }
+
+// TestUpdateProvider proves PUT replaces a provider's configuration.
+func TestUpdateProvider(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
+	t.Setenv("XYLEM_STATS", filepath.Join(t.TempDir(), "stats.jsonl"))
+	up := newFakeUpstream(t)
+	path := writeConfig(t, up.srv.URL, "openai-gpt", "")
+	initRegistry(t, path)
+
+	// Update the base_url and api_key.
+	newURL := up.srv.URL + "/v2"
+	body := `{"name":"openai-gpt","api_type":"openai","base_url":"` + newURL + `","api_key":"sk-test-key","models":[{"name":"gpt-4o"}]}`
+	w := doParam(t, UpdateProvider, "PUT", "/api/providers/openai-gpt", "openai-gpt", body)
+	if w.Code != 200 {
+		t.Fatalf("want 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// Verify the config was updated.
+	w = do(t, GetConfig, "GET", "/api/config", "", nil)
+	if !strings.Contains(w.Body.String(), newURL) {
+		t.Fatalf("base_url not updated: %s", w.Body.String())
+	}
+}
+
+// TestUpdateProviderNotFound proves PUT on a non-existent provider returns 404.
+func TestUpdateProviderNotFound(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
+	t.Setenv("XYLEM_STATS", filepath.Join(t.TempDir(), "stats.jsonl"))
+	up := newFakeUpstream(t)
+	initRegistry(t, writeConfig(t, up.srv.URL, "openai-gpt", ""))
+
+	body := `{"name":"ghost","api_type":"openai","base_url":"http://x","models":[]}`
+	w := doParam(t, UpdateProvider, "PUT", "/api/providers/ghost", "ghost", body)
+	if w.Code != 404 {
+		t.Fatalf("want 404, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+// TestTestProvider proves the test endpoint returns success for a working provider.
+func TestTestProvider(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
+	t.Setenv("XYLEM_STATS", filepath.Join(t.TempDir(), "stats.jsonl"))
+	up := newFakeUpstream(t)
+	initRegistry(t, writeConfig(t, up.srv.URL, "openai-gpt", ""))
+
+	w := doParam(t, TestProvider, "POST", "/api/providers/openai-gpt/test", "openai-gpt", "")
+	if w.Code != 200 {
+		t.Fatalf("want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var result map[string]any
+	decode(t, w, &result)
+	if result["ok"] != true {
+		t.Fatalf("want ok=true, got %+v", result)
+	}
+}
+
+// TestTestProviderNoModels proves the test endpoint returns 400 when the provider has no models.
+func TestTestProviderNoModels(t *testing.T) {
+	t.Setenv("XYLEM_COOLDOWN", filepath.Join(t.TempDir(), "cooldown.json"))
+	t.Setenv("XYLEM_STATS", filepath.Join(t.TempDir(), "stats.jsonl"))
+	up := newFakeUpstream(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	cfg := `{"providers":[{"name":"empty","api_type":"openai","base_url":"` + up.srv.URL + `","models":[]}]}`
+	if err := os.WriteFile(path, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initRegistry(t, path)
+
+	w := doParam(t, TestProvider, "POST", "/api/providers/empty/test", "empty", "")
+	if w.Code != 400 {
+		t.Fatalf("want 400, got %d: %s", w.Code, w.Body.String())
+	}
+}

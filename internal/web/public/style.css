@@ -351,6 +351,9 @@
 
   .error { color: var(--danger); font-size: 12.5px; margin-top: 10px; display: none; }
   .error.show { display: block; }
+  .test-result { font-size: 12.5px; margin-bottom: 8px; min-height: 18px; }
+  .test-result.success { color: var(--green, #4ade80); }
+  .test-result.error { color: var(--danger, #ff8b8e); }
 
   .toast {
     position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(8px);

@@ -292,7 +292,7 @@
   <div class="drawer">
     <div class="drawer-head">
       <div>
-        <div class="drawer-title">新增厂商</div>
+        <div class="drawer-title" id="drawerTitle">新增厂商</div>
         <div class="drawer-sub">接入一个 OpenAI 或 Anthropic 兼容的 API 厂商</div>
       </div>
       <button class="btn small ghost" id="btnCloseDrawer">✕</button>
@@ -347,8 +347,13 @@
       <div id="providerFormError" class="error"></div>
     </div>
     <div class="drawer-foot">
-      <button class="btn" id="btnCancelProvider">取消</button>
-      <button class="btn primary" id="btnSubmitProvider">新增厂商</button>
+      <div id="testResult" class="test-result"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn" id="btnTestProvider" type="button">测试连接</button>
+        <div style="flex:1;"></div>
+        <button class="btn" id="btnCancelProvider">取消</button>
+        <button class="btn primary" id="btnSubmitProvider">新增厂商</button>
+      </div>
     </div>
   </div>
 </div>

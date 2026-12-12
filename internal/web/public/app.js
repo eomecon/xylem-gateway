@@ -515,6 +515,7 @@ function renderProviders() {
           <span class="muted" style="font-size:11px;">${Number(p.timeout_ms) || 0}ms</span>
           <button class="btn small ghost" title="上移（提高优先级）" data-move-provider="up" data-move-name="${encodeURIComponent(p.name)}">↑</button>
           <button class="btn small ghost" title="下移（降低优先级）" data-move-provider="down" data-move-name="${encodeURIComponent(p.name)}">↓</button>
+          <button class="btn small ghost" data-edit-provider="${encodeURIComponent(p.name)}">编辑</button>
           <button class="btn small danger" data-del-provider="${encodeURIComponent(p.name)}">删除厂商</button>
         </div>
       </div>
@@ -616,14 +617,54 @@ function applyPreset() {
   }
 }
 
+let editingProvider = null; // null = add mode, string = editing provider name
+
 function openDrawer() {
+  editingProvider = null;
+  $("drawerTitle").textContent = tr("新增厂商");
+  $("btnSubmitProvider").textContent = tr("新增厂商");
   $("providerFormError").classList.remove("show");
   $("pPreset").value = "";
   $("pKeyLink").hidden = true;
   $("pKeyLink").removeAttribute("href");
+  $("pName").value = "";
+  $("pName").disabled = false;
+  $("pType").value = "openai";
+  $("pBase").value = "";
+  $("pTimeout").value = "60000";
+  $("pApiKey").value = "";
   resetAccountsEditor();
+  $("testResult").textContent = "";
+  $("testResult").className = "test-result";
   $("drawerBackdrop").classList.add("show");
   $("pName").focus();
+}
+
+function openEditDrawer(name) {
+  const p = (config.providers || []).find(x => x.name === name);
+  if (!p) return;
+  editingProvider = name;
+  $("drawerTitle").textContent = (LANG === "zh" ? "编辑厂商：" : "Edit provider: ") + name;
+  $("btnSubmitProvider").textContent = tr("保存");
+  $("providerFormError").classList.remove("show");
+  $("pPreset").value = "";
+  $("pKeyLink").hidden = true;
+  $("pKeyLink").removeAttribute("href");
+  $("pName").value = p.name;
+  $("pName").disabled = false;
+  $("pType").value = p.api_type || "openai";
+  $("pBase").value = p.base_url || "";
+  $("pTimeout").value = String(p.timeout_ms || 60000);
+  $("pApiKey").value = "";
+  resetAccountsEditor();
+  // Pre-fill accounts if present.
+  if (p.accounts && p.accounts.length) {
+    $("accountsList").innerHTML = "";
+    p.accounts.forEach(a => addAccountRow(a.name, "", a.weight));
+  }
+  $("testResult").textContent = "";
+  $("testResult").className = "test-result";
+  $("drawerBackdrop").classList.add("show");
 }
 
 function closeDrawer() {
@@ -654,14 +695,48 @@ async function submitProvider() {
     if (key) payload.api_key = key;
   }
   try {
-    await api("/api/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    toast(tr("厂商已添加"));
+    if (editingProvider) {
+      // Edit mode: PUT to update existing provider.
+      await api("/api/providers/" + encodeURIComponent(editingProvider), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      toast(LANG === "zh" ? "厂商已更新" : "provider updated");
+    } else {
+      // Add mode: POST to create new provider.
+      await api("/api/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      toast(tr("厂商已添加"));
+    }
     closeDrawer();
     $("pApiKey").value = "";
     await loadConfig();
   } catch (e) {
     $("providerFormError").textContent = e.message;
     $("providerFormError").classList.add("show");
+  }
+}
+
+async function testProvider() {
+  if (!editingProvider) {
+    $("testResult").textContent = LANG === "zh" ? "请先保存厂商后再测试" : "Save the provider first, then test";
+    $("testResult").className = "test-result error";
+    return;
+  }
+  $("testResult").textContent = LANG === "zh" ? "测试中…" : "testing…";
+  $("testResult").className = "test-result";
+  try {
+    const res = await api("/api/providers/" + encodeURIComponent(editingProvider) + "/test", { method: "POST" });
+    if (res.ok) {
+      $("testResult").textContent = (LANG === "zh" ? "✓ 连接成功" : "✓ connection OK") + " (" + (res.model || "") + ")";
+      $("testResult").className = "test-result success";
+    } else {
+      $("testResult").textContent = (LANG === "zh" ? "✗ 连接失败：" : "✗ failed: ") + (res.error || "unknown");
+      $("testResult").className = "test-result error";
+    }
+  } catch (e) {
+    $("testResult").textContent = (LANG === "zh" ? "✗ 测试失败：" : "✗ test failed: ") + e.message;
+    $("testResult").className = "test-result error";
   }
 }
 
@@ -928,6 +1003,7 @@ $("btnAddProvider").onclick = openDrawer;
 $("btnCloseDrawer").onclick = closeDrawer;
 $("btnCancelProvider").onclick = closeDrawer;
 $("btnSubmitProvider").onclick = submitProvider;
+$("btnTestProvider").onclick = testProvider;
 $("btnToggleKey").onclick = () => {
   const inp = $("pApiKey");
   const show = inp.type === "password";
@@ -1281,6 +1357,8 @@ document.addEventListener("click", e => {
   }
   const delP = t.closest("[data-del-provider]");
   if (delP) { removeProvider(decodeURIComponent(delP.dataset.delProvider)); return; }
+  const editP = t.closest("[data-edit-provider]");
+  if (editP) { openEditDrawer(decodeURIComponent(editP.dataset.editProvider)); return; }
   const delM = t.closest("[data-del-model]");
   if (delM) {
     // Provider and name are separate attributes: upstream model ids contain "/"

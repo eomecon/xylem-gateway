@@ -17,6 +17,8 @@
     {"method": "GET", "path": "/api/providers", "handler": "ListProviders", "desc": "厂商列表"},
     {"method": "POST", "path": "/api/providers", "handler": "AddProvider", "desc": "新增厂商"},
     {"method": "DELETE", "path": "/api/providers/{name}", "handler": "DeleteProvider", "desc": "删除厂商"},
+    {"method": "PUT", "path": "/api/providers/{name}", "handler": "UpdateProvider", "desc": "更新厂商"},
+    {"method": "POST", "path": "/api/providers/{name}/test", "handler": "TestProvider", "desc": "测试厂商连接"},
     {"method": "GET", "path": "/api/providers/{name}/models", "handler": "ProviderModels", "desc": "厂商下的模型"},
     {"method": "POST", "path": "/api/models", "handler": "AddModel", "desc": "新增模型"},
     {"method": "DELETE", "path": "/api/models", "handler": "DeleteModel", "desc": "删除模型（provider/name 走查询参数，模型名可能带 /）"},

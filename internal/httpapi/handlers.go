@@ -178,6 +178,30 @@ func DeleteProvider(w http.ResponseWriter, r *http.Request, name string) {
 	writeJSON(w, 200, map[string]string{"ok": "provider deleted"})
 }
 
+// UpdateProvider PUT /api/providers/:name
+func UpdateProvider(w http.ResponseWriter, r *http.Request, name string) {
+	p := &core.ProviderConfig{}
+	if err := core.DecodeBody(r, p); err != nil {
+		writeJSON(w, 400, core.BadRequest(err))
+		return
+	}
+	if err := core.UpdateProvider(name, *p); err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "provider updated"})
+}
+
+// TestProvider POST /api/providers/:name/test
+func TestProvider(w http.ResponseWriter, r *http.Request, name string) {
+	result, err := core.TestProvider(name)
+	if err != nil {
+		writeJSON(w, core.ErrStatus(err), core.ErrorResponse(err))
+		return
+	}
+	writeJSON(w, 200, result)
+}
+
 // AddModel POST /api/models
 func AddModel(w http.ResponseWriter, r *http.Request) {
 	req := &core.ModelAddRequest{}
