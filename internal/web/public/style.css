@@ -28,7 +28,7 @@
 
   --nav: 64px;
   --gut: 32px;
-  --container: 1160px;
+  --container: 1200px;
   --s-1: 4px;  --s-2: 8px;  --s-3: 12px;  --s-4: 16px;  --s-5: 24px;
   --s-6: 32px; --s-7: 48px; --s-8: 64px;
   --card-pad: var(--s-5);
@@ -116,7 +116,6 @@ p { text-wrap: pretty; }
 
 /* ---- page head and content ---- */
 main { padding-top: var(--nav); min-height: 100vh; }
-.page-head, .content { width: min(100% - 2 * var(--gut), var(--container)); margin-inline: auto; }
 .page-head { padding: var(--s-6) 0 var(--s-2); }
 .page-head h1 { font-size: var(--t-h1); }
 .crumb { margin-top: var(--s-1); font-size: var(--t-small); color: var(--muted); max-width: 62ch; }
