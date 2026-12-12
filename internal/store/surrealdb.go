@@ -47,6 +47,7 @@ func connect(ctx context.Context, cfg Config, creds credentials) (*surrealSink, 
 	// would make the first boot look like a broken database. Define them
 	// schemaless — the gateway owns the record shape, not the server.
 	ensureTables(ctx, db)
+	ensureTrajectorySchema(ctx, db)
 	if err := db.Health(ctx); err != nil {
 		return nil, err
 	}

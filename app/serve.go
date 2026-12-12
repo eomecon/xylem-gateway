@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/eomecon/xylem/internal/core"
 	"github.com/eomecon/xylem/internal/store"
@@ -62,6 +63,15 @@ func attachRemoteConfig() error {
 	}
 	if sink == nil {
 		return nil // degraded: file ledger and file config only
+	}
+
+	// Trajectory capture is a separate opt-in (trajectory.enable). When it is on
+	// and the sink can project it, run the WAL -> SurrealDB pump. The WAL file is
+	// the source of truth; the pump is the async projection the design calls for.
+	if core.TrajectoryEnabled() {
+		if ts, ok := sink.(store.TrajectorySink); ok {
+			go store.RunTrajectoryPump(ctx, ts, core.TrajectoryPath(), time.Second, warnf)
+		}
 	}
 
 	// The sink carries the config store methods; a Sink without them means a
