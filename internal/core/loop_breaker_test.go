@@ -102,8 +102,8 @@ func TestExtractToolCalls_NoToolCalls(t *testing.T) {
 
 func TestSessionKey_ExplicitHeader(t *testing.T) {
 	req := &ChatRequest{
-		Headers:    map[string]string{"X-Opencode-Session": "sess-123"},
-		Messages:   []Message{{Role: "user", Content: "hello"}},
+		Headers:  map[string]string{"X-Opencode-Session": "sess-123"},
+		Messages: []Message{{Role: "user", Content: "hello"}},
 	}
 	key := sessionKey(req)
 	if key != "h:sess-123" {
