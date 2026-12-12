@@ -11,6 +11,7 @@ Versions are three-part `MAJOR.MINOR.PATCH` since 2.6.0, following
 bumps, CI, docs and refactors wait for the next version). See `docs/dev/release.md`.
 
 ## [Unreleased]
+- **Console: edit providers and test connections**: new `PUT /api/providers/{name}` replaces a provider's configuration wholesale, and `POST /api/providers/{name}/test` sends a minimal request to verify connectivity (without polluting health/cooldown stats). The provider card gains an "Edit" button, and the edit form gains a "Test connection" button.
 
 ### Fixed
 - **401/403 now triggers rerouting**: new `auth_failed` failure category — 401/403 (without a

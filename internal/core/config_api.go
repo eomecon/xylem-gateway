@@ -326,6 +326,114 @@ func DeleteProvider(name string) error {
 	return reg.fileSave(cf)
 }
 
+// UpdateProvider replaces a provider's configuration entirely. If the name
+// changes (p.Name != oldName), the old entry is removed and the new one is
+// inserted in its place; otherwise the existing entry is overwritten.
+func UpdateProvider(oldName string, p ProviderConfig) error {
+	reg := CurrentRegistry()
+	if reg == nil {
+		return errors.New("model registry is not configured")
+	}
+	if p.Name == "" {
+		return &BadRequestError{Message: "provider name is required"}
+	}
+	cf := reg.fileConfig()
+	idx := -1
+	for i, existing := range cf.Providers {
+		if existing.Name == oldName {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return &NotFoundError{"provider not found: " + oldName}
+	}
+	// If the name changed, make sure the new name doesn't collide with another provider.
+	if p.Name != oldName {
+		for i, existing := range cf.Providers {
+			if i != idx && existing.Name == p.Name {
+				return &BadRequestError{Message: "provider already exists: " + p.Name}
+			}
+		}
+	}
+	cf.Providers[idx] = p
+	return reg.fileSave(cf)
+}
+
+// TestProviderResult is the outcome of a provider connectivity test.
+type TestProviderResult struct {
+	OK      bool   `json:"ok"`
+	Model   string `json:"model,omitempty"`
+	Message string `json:"message,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// TestProvider sends a minimal request to the named provider to verify
+// connectivity. It does NOT update health or cooldown statistics, so a test
+// failure does not affect routing.
+func TestProvider(name string) (*TestProviderResult, error) {
+	reg := CurrentRegistry()
+	if reg == nil {
+		return nil, errors.New("model registry is not configured")
+	}
+	reg.mu.RLock()
+	p, ok := reg.Providers[name]
+	if !ok {
+		reg.mu.RUnlock()
+		return nil, &NotFoundError{"provider not found: " + name}
+	}
+	if len(p.Models) == 0 {
+		reg.mu.RUnlock()
+		return nil, &BadRequestError{Message: "provider has no models"}
+	}
+	// Pick the first enabled model.
+	modelName := ""
+	for _, m := range p.Models {
+		if m.Enabled == nil || *m.Enabled {
+			modelName = m.Name
+			break
+		}
+	}
+	if modelName == "" {
+		reg.mu.RUnlock()
+		return nil, &BadRequestError{Message: "provider has no enabled models"}
+	}
+	client := reg.Clients[name]
+	accounts := p.Accounts
+	apiKey := p.APIKey
+	reg.mu.RUnlock()
+
+	// Build a minimal test request.
+	req := &ChatRequest{
+		Model:     modelName,
+		Messages:  []Message{{Role: "user", Content: "hi"}},
+		MaxTokens: 5,
+		Stream:    false,
+	}
+
+	// Try the primary key first, then accounts.
+	var lastErr error
+	keys := []string{apiKey}
+	for _, acc := range accounts {
+		if acc.Enabled != nil && !*acc.Enabled {
+			continue
+		}
+		keys = append(keys, acc.APIKey)
+	}
+	for _, k := range keys {
+		_, err := chatVia(client, modelName, req, k)
+		if err == nil {
+			return &TestProviderResult{OK: true, Model: modelName, Message: "connection successful"}, nil
+		}
+		lastErr = err
+	}
+	errMsg := "unknown error"
+	if lastErr != nil {
+		errMsg = lastErr.Error()
+	}
+	return &TestProviderResult{OK: false, Model: modelName, Error: errMsg}, nil
+}
+
 type ModelAddRequest struct {
 	Provider string      `json:"provider"`
 	Model    ModelConfig `json:"model"`

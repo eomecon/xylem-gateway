@@ -30,6 +30,12 @@ func mount(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/providers/{name}", func(w http.ResponseWriter, r *http.Request) {
 		httpapi.DeleteProvider(w, r, r.PathValue("name"))
 	})
+	mux.HandleFunc("PUT /api/providers/{name}", func(w http.ResponseWriter, r *http.Request) {
+		httpapi.UpdateProvider(w, r, r.PathValue("name"))
+	})
+	mux.HandleFunc("POST /api/providers/{name}/test", func(w http.ResponseWriter, r *http.Request) {
+		httpapi.TestProvider(w, r, r.PathValue("name"))
+	})
 	mux.HandleFunc("GET /api/providers/{name}/models", func(w http.ResponseWriter, r *http.Request) {
 		httpapi.ProviderModels(w, r, r.PathValue("name"))
 	})
