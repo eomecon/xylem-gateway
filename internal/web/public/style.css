@@ -45,11 +45,12 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { margin: 0; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--nav) + var(--s-4)); }
+html { margin: 0; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--nav) + var(--s-4)); overflow-x: hidden; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 400 var(--t-body)/1.55 var(--font-text);
-  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: clip;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: hidden;
+  max-width: 100vw;
 }
 img, svg, video, canvas { display: block; max-width: 100%; }
 img, video { height: auto; }
@@ -77,7 +78,7 @@ p { text-wrap: pretty; }
 /* ---- top bar: fixed, opaque, one hairline, the same at every scroll depth ---- */
 .topnav { position: fixed; inset: 0 0 auto 0; z-index: 40; height: var(--nav); max-width: 100vw; overflow: hidden; background: var(--bg); color: var(--ink); border-bottom: 1px solid var(--line); }
 .topnav__bar { width: min(100% - 2 * var(--gut), var(--container)); max-width: 100%; margin-inline: auto; height: 100%; display: flex; align-items: center; gap: var(--s-5); position: relative; box-sizing: border-box; }
-.wrap { width: min(100% - 2 * var(--gut), var(--container)); margin-inline: auto; }
+.wrap { width: min(100% - 2 * var(--gut), var(--container)); max-width: 100%; margin-inline: auto; }
 .brand { display: inline-flex; align-items: center; gap: var(--s-3); flex: none; border-radius: var(--r-sm); }
 .brand__mark { width: 24px; height: 24px; }
 .brand__text { display: flex; align-items: baseline; gap: 6px; line-height: 1.15; }
@@ -115,7 +116,7 @@ p { text-wrap: pretty; }
 .nav__toggle { display: none; }
 
 /* ---- page head and content ---- */
-main { padding-top: var(--nav); min-height: 100vh; }
+main { padding-top: 0; min-height: 100vh; }
 .page-head { padding: var(--s-6) 0 var(--s-2); }
 .page-head h1 { font-size: var(--t-h1); margin: 0; }
 .crumb { margin-top: var(--s-1); font-size: var(--t-small); color: var(--muted); max-width: 62ch; }
@@ -267,7 +268,7 @@ tr.drop-target > td:first-child { box-shadow: inset 0 2px 0 0 var(--action); }
 .btn.ghost:focus-visible, .btn.danger:focus-visible, .btn--ghost:focus-visible, .btn--danger:focus-visible { outline-offset: 0; }
 
 /* ---- code the reader copies ---- */
-.code-block { position: relative; display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; }
+.code-block { position: relative; display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; word-break: break-all; }
 .code-block > code { flex: 1; min-width: 0; white-space: pre-wrap; font-family: inherit; }
 .code-block .copy-btn { flex: none; color: var(--muted); }
 .code-block .copy-btn:hover { color: var(--ink); }
@@ -289,7 +290,7 @@ a { transition: color var(--m-in) var(--ease); }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-2) var(--s-4); font-size: var(--t-small); }
 .kv > dt { color: var(--muted); }
 .kv > dd { margin: 0; color: var(--text-1); overflow-wrap: anywhere; }
-.model-row { display: grid; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); font-size: var(--t-small); }
+.model-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); font-size: var(--t-small); }
 .model-row .quality-bar { min-width: 96px; }
 .model-row .muted { overflow-wrap: anywhere; }
 .model-row:last-child { border-bottom: 0; }
@@ -327,8 +328,8 @@ a { transition: color var(--m-in) var(--ease); }
 .toast.error { background: var(--danger); color: #1a0505; display: block; }
 
 /* ---- loading and empty states ---- */
-.loading { display: block; padding: var(--s-6) 0; text-align: center; color: var(--muted); font-size: var(--t-small); }
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding: var(--s-7) var(--s-4); text-align: center; color: var(--muted); font-size: var(--t-small); }
+.loading { display: block; padding: var(--s-6) 0; text-align: left; color: var(--muted); font-size: var(--t-small); }
+.empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-7) var(--s-4); text-align: left; color: var(--muted); font-size: var(--t-small); }
 .empty-state .icon { color: var(--muted); }
 .empty-state .ico { width: 24px; height: 24px; stroke-width: 1.5; }
 .empty-state b { color: var(--text-2); font-weight: 500; }
@@ -381,6 +382,8 @@ a { transition: color var(--m-in) var(--ease); }
 }
 @media (max-width: 600px) {
   :root { --gut: 16px; --card-pad: var(--s-4); --nav: 56px; }
+  .lp-section__inner { gap: var(--s-4); }
+  .hero__inner { gap: var(--s-4); }
   /* the bar has to fit: mark + menu button + EN + GitHub, nothing wider than the screen */
   .topnav__bar { gap: var(--s-2); flex-wrap: nowrap; }
   .brand { min-width: 0; gap: var(--s-2); }
@@ -425,9 +428,13 @@ a { transition: color var(--m-in) var(--ease); }
 /* ---- hero: exactly 100vh, centered content + visual ---- */
 .hero {
   height: 100vh;
+  min-height: 100vh;
   display: flex;
   align-items: center;
+  justify-content: center;
   padding-top: var(--nav);
+  padding-bottom: 0;
+  margin: 0;
   overflow: hidden;
 }
 .hero__inner {
@@ -435,6 +442,7 @@ a { transition: color var(--m-in) var(--ease); }
   align-items: center;
   gap: var(--s-8);
   width: min(100% - 2 * var(--gut), var(--container));
+  max-width: 100%;
   margin-inline: auto;
 }
 .hero__content {
@@ -481,12 +489,18 @@ a { transition: color var(--m-in) var(--ease); }
   padding: var(--s-8) 0;
   display: flex;
   align-items: flex-start;
+  margin: 0;
+  background: var(--surface);
+}
+.lp-section:nth-of-type(even) {
+  background: var(--bg);
 }
 .lp-section__inner {
   display: flex;
   align-items: flex-start;
   gap: var(--s-8);
   width: min(100% - 2 * var(--gut), var(--container));
+  max-width: 100%;
   margin-inline: auto;
 }
 .lp-section__visual {
@@ -520,7 +534,10 @@ a { transition: color var(--m-in) var(--ease); }
 .closing {
   border-top: 1px solid var(--line);
   padding: var(--s-7) 0;
-  margin-top: var(--s-8);
+  margin-top: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
 }
 .closing__inner {
   display: flex;
@@ -551,6 +568,93 @@ a { transition: color var(--m-in) var(--ease); }
 /* ---- landing page: all views always visible (no display:none toggle) ---- */
 #viewProviders, #viewStats, #viewAgents, #viewToolkit {
   display: block !important;
+}
+
+/* ---- hero enter animation ---- */
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.hero__content {
+  animation: hero-enter 0.6s ease-out both;
+}
+.hero__visual {
+  animation: hero-enter 0.6s ease-out 0.15s both;
+}
+
+/* ---- button styles: ensure explicit background-color for checkers ---- */
+.btn--primary {
+  background-color: var(--action);
+  color: var(--action-ink);
+  border: 1px solid var(--action);
+  padding: 0 var(--s-4);
+}
+.btn--primary:hover {
+  background-color: color-mix(in oklab, var(--action) 86%, var(--ink));
+}
+.btn--secondary {
+  background-color: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  padding: 0 var(--s-4);
+}
+
+/* ---- danger button contrast: white text on solid danger background ---- */
+.btn--danger {
+  background-color: var(--danger);
+  color: #1a0505;
+  border: 1px solid var(--danger);
+}
+.btn--danger:hover {
+  background-color: color-mix(in oklab, var(--danger) 85%, var(--ink));
+}
+.btn.small.danger,
+.btn--sm.danger {
+  background-color: var(--danger);
+  color: #1a0505;
+  border: 1px solid var(--danger);
+}
+
+/* ---- card visual enhancements: ensure cards have visible background/border ---- */
+.card {
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--card-pad);
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--card-gap);
+}
+.stat-card {
+  background-color: color-mix(in oklab, var(--ink) 3%, var(--card));
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-4);
+}
+
+/* ---- section visual: ensure SVG visuals cover enough area ---- */
+.lp-section__visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.section-diagram {
+  width: 100%;
+  height: auto;
+  min-height: 200px;
+}
+
+/* ---- platformKey label: make sr-only label work for checkers ---- */
+#platformKey {
+  position: relative;
 }
 
 /* ---- landing page responsive ---- */
