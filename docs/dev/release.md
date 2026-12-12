@@ -37,12 +37,12 @@ semver 的 build metadata（如 `v2.6.0+build.3`），不进排序比较。
 
 现状记录，供届时判断：
 
-- `go.mod` 的 module path 是 `github.com/eomecon/xylem-gateway`，**没有 `/v2` 后缀**
+- `go.mod` 的 module path 是 `github.com/eomecon/xylem`，**没有 `/v2` 后缀**
 - 四段 tag（如 `v2.5.1.0`）不是合法 semver
-- 实测：`go list -m github.com/eomecon/xylem-gateway@v2.5.1.0` 会解析成伪版本 `v1.0.1-0.2026…`，而不是该 tag
+- 实测：`go list -m github.com/eomecon/xylem@v2.5.1.0` 会解析成伪版本 `v1.0.1-0.2026…`，而不是该 tag
 - 切三段号后，因为 module path 没有 `/v2`，`go get` 会直接报「module path must match major version」
 
-因此 2.x 期间本仓**明确不作为 Go module 分发**，只提供二进制、容器镜像与安装脚本。若 3.0 需要对外以库的形式分发，届时 module path 需改为 `github.com/eomecon/xylem-gateway/v3`，tag 用三段 `v3.0.0`。
+因此 2.x 期间本仓**明确不作为 Go module 分发**，只提供二进制、容器镜像与安装脚本。若 3.0 需要对外以库的形式分发，届时 module path 需改为 `github.com/eomecon/xylem/v3`，tag 用三段 `v3.0.0`。
 
 ## 流程
 
@@ -79,7 +79,7 @@ xylem_windows_arm64.tar.gz
 checksums.txt
 ```
 
-版本号通过 `-ldflags "-X github.com/eomecon/xylem-gateway/internal/cli.version=${tag}"` 注入，
+版本号通过 `-ldflags "-X github.com/eomecon/xylem/internal/cli.version=${tag}"` 注入，
 `xylem version` 输出应与 tag 一致。
 
 ## 发布正文
@@ -98,14 +98,14 @@ checksums.txt
 正文支持 Markdown，变更清单末行请链到冻结的 CHANGELOG，而不是 main：
 
 ```markdown
-- 详细条目见 [CHANGELOG.md 的 2.6.0 段](https://github.com/eomecon/xylem-gateway/blob/v2.6.0/CHANGELOG.md#260---2026-12-07)
+- 详细条目见 [CHANGELOG.md 的 2.6.0 段](https://github.com/eomecon/xylem/blob/v2.6.0/CHANGELOG.md#260---2026-12-07)
 ```
 
 锚点由标题生成：小写、去标点（方括号、点）、空格转连字符。三段版本的锚点就是
 `260---<日期>`（两个点变两个连字符）。不确定时先核对：
 
 ```bash
-curl -sL https://github.com/eomecon/xylem-gateway/blob/vX.Y.Z/CHANGELOG.md | grep 'id="user-content-'
+curl -sL https://github.com/eomecon/xylem/blob/vX.Y.Z/CHANGELOG.md | grep 'id="user-content-'
 ```
 
 

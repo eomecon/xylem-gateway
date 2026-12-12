@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // upstreamOK is a fake OpenAI upstream that answers every request.

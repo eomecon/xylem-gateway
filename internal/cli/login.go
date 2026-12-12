@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/fsx"
+	"github.com/eomecon/xylem/internal/fsx"
 )
 
 // Credentials is what `xylem login` leaves behind: a device token plus the

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // streamingUpstream serves an SSE answer with a delay before the first chunk.

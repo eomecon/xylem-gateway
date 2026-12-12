@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/fsx"
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/fsx"
+	"github.com/eomecon/xylem/internal/i18n"
 )
 
 // ApplyOptions is the shared input for writing agent config.

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // Fake is a Sink test double. The degradation path is the whole point of the

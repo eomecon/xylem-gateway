@@ -1,7 +1,7 @@
 #!/bin/sh
 # Xylem install script (GitHub Releases) — single binary: gateway + agent setup CLI
 #
-#   curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | sh
 #
 # Pin a version or pick a directory (positional arg or env):
 #   curl -fsSL .../install.sh | sh -s -- v2.7.0
@@ -13,13 +13,13 @@
 #                      writable, otherwise ~/.local/bin)
 #   XYLEM_BASE_URL     mirror root serving xylem_<os>_<arch>.tar.gz and
 #                      checksums.txt; requires XYLEM_VERSION
-#   XYLEM_REPO         owner/repo to download from (default: eomecon/xylem-gateway)
+#   XYLEM_REPO         owner/repo to download from (default: eomecon/xylem)
 #
 # The tarball is verified against checksums.txt before anything is written to the
 # install directory. Windows uses install.ps1 instead.
 set -eu
 
-repo=${XYLEM_REPO:-eomecon/xylem-gateway}
+repo=${XYLEM_REPO:-eomecon/xylem}
 version=${XYLEM_VERSION:-}
 base=${XYLEM_BASE_URL:-}
 install_dir=${XYLEM_INSTALL_DIR:-}

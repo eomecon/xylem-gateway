@@ -19,7 +19,7 @@ COPY . .
 # Build binary with version stamping
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
-    -ldflags "-s -w -X github.com/eomecon/xylem-gateway/internal/cli.version=${VERSION}" \
+    -ldflags "-s -w -X github.com/eomecon/xylem/internal/cli.version=${VERSION}" \
     -o /xylem ./app
 
 # Runtime stage

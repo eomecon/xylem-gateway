@@ -165,7 +165,7 @@ func renderMount(routes []route) string {
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString("package main\n\n")
-	b.WriteString("import (\n\t\"net/http\"\n\n\t\"github.com/eomecon/xylem-gateway/internal/httpapi\"\n)\n\n")
+	b.WriteString("import (\n\t\"net/http\"\n\n\t\"github.com/eomecon/xylem/internal/httpapi\"\n)\n\n")
 	b.WriteString("// mount registers every route from routes/routes.json. A route missing here is\n")
 	b.WriteString("// not served: the manifest is the only source of truth.\n")
 	b.WriteString("func mount(mux *http.ServeMux) {\n")

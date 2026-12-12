@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
-	"github.com/eomecon/xylem-gateway/internal/release"
+	"github.com/eomecon/xylem/internal/i18n"
+	"github.com/eomecon/xylem/internal/release"
 
 	"github.com/charmbracelet/x/term"
 )
@@ -24,7 +24,7 @@ import (
 // Update checking uses the public GitHub Releases API. XYLEM_UPDATE_API can
 // point at another base URL (tests, mirrors); XYLEM_NO_UPDATE_CHECK disables it.
 
-const updateRepo = "eomecon/xylem-gateway"
+const updateRepo = "eomecon/xylem"
 
 func updateAPIBase() string {
 	if v := os.Getenv("XYLEM_UPDATE_API"); v != "" {

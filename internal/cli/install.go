@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/i18n"
 )
 
 // AgentStatus is what the TUI and `xylem agents` show per agent: what is

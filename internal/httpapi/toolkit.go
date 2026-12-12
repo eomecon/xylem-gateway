@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/skillfile"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/skillfile"
 )
 
 // toolkitDir resolves where the toolkit is read from. Order: $XYLEM_TOOLKIT_DIR,

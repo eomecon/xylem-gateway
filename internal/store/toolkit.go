@@ -6,7 +6,7 @@ import (
 
 	surrealdb "github.com/surrealdb/surrealdb.go/v2"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // toolkitSkillRecord is the row behind `toolkit_skill`, keyed by skill name so a

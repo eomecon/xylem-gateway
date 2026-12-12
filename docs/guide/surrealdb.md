@@ -21,7 +21,7 @@
 **一键启动**：
 
 ```bash
-git clone https://github.com/eomecon/xylem-gateway.git
+git clone https://github.com/eomecon/xylem.git
 cd xylem-gateway
 make stable-docker
 ```

@@ -474,7 +474,7 @@ model ID. Everything below has changed since 0.6.0.
   - Start the gateway: `xylem serve [--addr :10178]`
   - Interactive UI: `xylem tui`; running `xylem` with no arguments prints help
   - Release artifacts are now only `xylem_<os>_<arch>.tar.gz`
-- **Go module path** changed to `github.com/eomecon/xylem-gateway`
+- **Go module path** changed to `github.com/eomecon/xylem`
 
 ### Added
 - Console assets embedded via `go:embed`; `/ui/` no longer depends on the working directory

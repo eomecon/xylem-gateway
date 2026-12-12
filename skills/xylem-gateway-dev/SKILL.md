@@ -348,7 +348,7 @@ MINOR 给新增的用户可见能力，PATCH 给改变结果的修复，前三�
    `gh release edit vX.Y.Z.W --notes-file <file>` with the six-section template
    (`.github/RELEASE_NOTES_TEMPLATE.md`).
 4. Verify the artifact, not just the release page: in a scratch dir outside the repo
-   `gh release download vX.Y.Z.W -R eomecon/xylem-gateway --pattern 'checksums.txt' --pattern
+   `gh release download vX.Y.Z.W -R eomecon/xylem --pattern 'checksums.txt' --pattern
    'xylem_linux_amd64.tar.gz'` (without `-R` it fails: not a git repo), `sha256sum -c`, then run
    `./xylem version`; `XYLEM_VERSION=vX.Y.Z.W XYLEM_INSTALL_DIR=<scratch>/inst bash scripts/install.sh`
    exercises the real install path.

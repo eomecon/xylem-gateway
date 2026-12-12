@@ -1,4 +1,4 @@
-module github.com/eomecon/xylem-gateway
+module github.com/eomecon/xylem
 
 go 1.27
 

@@ -9,7 +9,7 @@ BIN     := xylem
 PORT    ?= 10178
 ADDR    ?= :$(PORT)
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed -e 's/^v//' -e 's/-g[0-9a-f]*$$//')
-LDVERSION := github.com/eomecon/xylem-gateway/internal/cli.version
+LDVERSION := github.com/eomecon/xylem/internal/cli.version
 LDFLAGS := -X $(LDVERSION)=$(VERSION)
 
 

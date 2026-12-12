@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/fsx"
+	"github.com/eomecon/xylem/internal/fsx"
 )
 
 // modelCooldown 是「provider/model 现在能不能试」的运行时判断。

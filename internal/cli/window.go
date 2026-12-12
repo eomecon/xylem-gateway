@@ -1,6 +1,6 @@
 package cli
 
-import "github.com/eomecon/xylem-gateway/internal/modelspec"
+import "github.com/eomecon/xylem/internal/modelspec"
 
 // WindowFor resolves the context window and max output for the model the user
 // picked. Auto is not a real model, but the caller still has to be told a window:

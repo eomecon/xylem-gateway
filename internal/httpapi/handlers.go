@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/i18n"
-	"github.com/eomecon/xylem-gateway/internal/install"
-	"github.com/eomecon/xylem-gateway/internal/protocol"
-	"github.com/eomecon/xylem-gateway/internal/web"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/i18n"
+	"github.com/eomecon/xylem/internal/install"
+	"github.com/eomecon/xylem/internal/protocol"
+	"github.com/eomecon/xylem/internal/web"
 )
 
 // writeJSON writes JSON output consistently.

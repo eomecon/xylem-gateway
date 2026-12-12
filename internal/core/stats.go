@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/fsx"
+	"github.com/eomecon/xylem/internal/fsx"
 )
 
 // RequestLog records one request: which model the client asked for, where it was routed, and the outcome.

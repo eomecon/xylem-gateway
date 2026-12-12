@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/i18n"
 )
 
 // OpenCode (v2) reads opencode.json / opencode.jsonc from the global config dir

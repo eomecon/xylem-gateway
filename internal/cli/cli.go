@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/fsx"
-	"github.com/eomecon/xylem-gateway/internal/i18n"
-	"github.com/eomecon/xylem-gateway/internal/modelspec"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/fsx"
+	"github.com/eomecon/xylem/internal/i18n"
+	"github.com/eomecon/xylem/internal/modelspec"
 )
 
 // Version is injected at build time via -ldflags "-X ...internal/cli.version=..."

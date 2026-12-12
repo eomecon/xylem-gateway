@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/fsx"
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/fsx"
+	"github.com/eomecon/xylem/internal/i18n"
 	"gopkg.in/yaml.v3"
 )
 

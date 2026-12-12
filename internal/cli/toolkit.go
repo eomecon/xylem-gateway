@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eomecon/xylem-gateway/internal/skillfile"
+	"github.com/eomecon/xylem/internal/skillfile"
 )
 
 // RunToolkit implements `xylem toolkit [list|sync|import]`.

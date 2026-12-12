@@ -4,7 +4,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/eomecon/xylem-gateway/internal/httpapi"
+	"github.com/eomecon/xylem/internal/httpapi"
 )
 
 // mount registers every route from routes/routes.json. A route missing here is

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 func TestWriteChatSSEEmitsChunksAndDone(t *testing.T) {

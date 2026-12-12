@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/store"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/store"
 )
 
 // serveApp mounts the generated route table (app/routes_gen.go) and listens.

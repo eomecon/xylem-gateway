@@ -9,7 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/i18n"
 )
 
 var (

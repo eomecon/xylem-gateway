@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/fsx"
+	"github.com/eomecon/xylem/internal/fsx"
 )
 
 type configFile struct {

@@ -5,11 +5,11 @@
   <img alt="English" src="https://img.shields.io/badge/English-%E2%9C%93-2f81f7?style=flat-square">
 </p>
 
-[![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
+[![ci](https://github.com/eomecon/xylem/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/eomecon/xylem)](https://github.com/eomecon/xylem/releases/latest)
 [![agents](https://img.shields.io/badge/agents-5-2f81f7)](../guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](../../go.mod)
-[![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](../../LICENSE)
+[![license](https://img.shields.io/github/license/eomecon/xylem)](../../LICENSE)
 
 One local endpoint for every model vendor. Claude Code, Codex CLI, OpenCode, omp, Hermes Agent and other agents connect directly (press Enter in the TUI to install or update);
 the gateway handles protocol translation, model selection and upstream credentials, so clients only
@@ -35,12 +35,12 @@ model name only — window, output, image support and the display name are fille
 
 ```bash
 # macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | bash
 ```
 
 ```powershell
 # Windows (PowerShell; unpacks with the tar.exe shipped since Windows 10 1803)
-irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.ps1 | iex
 ```
 
 Installs to `~/.local/bin/xylem`. Use `XYLEM_VERSION=vX.Y.Z` to pin a version and `XYLEM_INSTALL_DIR` to change the target.
@@ -69,7 +69,7 @@ Both are backed up to `*.bak-<timestamp>` first. Building from source: [docs/dev
 Clone the repo and run `make stable-docker` to build and start the production stack (gateway + SurrealDB):
 
 ```bash
-git clone https://github.com/eomecon/xylem-gateway.git
+git clone https://github.com/eomecon/xylem.git
 cd xylem-gateway
 make stable-docker
 ```

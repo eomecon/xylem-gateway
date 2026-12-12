@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/i18n"
 )
 
 // Hermes Agent keeps settings in $HERMES_HOME/config.yaml (default ~/.hermes)

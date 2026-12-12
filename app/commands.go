@@ -5,10 +5,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/cli"
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/i18n"
-	"github.com/eomecon/xylem-gateway/internal/modelspec"
+	"github.com/eomecon/xylem/internal/cli"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/i18n"
+	"github.com/eomecon/xylem/internal/modelspec"
 
 	"github.com/spf13/cobra"
 )

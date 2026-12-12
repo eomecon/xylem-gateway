@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // The tests below drive the real HTTP handlers against a fake upstream. They

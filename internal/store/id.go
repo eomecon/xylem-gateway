@@ -7,7 +7,7 @@ import (
 
 	"github.com/surrealdb/surrealdb.go/v2/pkg/models"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // recordID derives the SurrealDB record id from the ledger content. It is a

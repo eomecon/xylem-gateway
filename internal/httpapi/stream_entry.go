@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/protocol"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/protocol"
 )
 
 // The streaming entries.

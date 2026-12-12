@@ -1,5 +1,5 @@
 # Xylem installer for Windows (GitHub Releases) - single binary: gateway + agent setup CLI
-#   irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.ps1 | iex
 #
 # Optional environment variables:
 #   XYLEM_VERSION      pin a version, e.g. v0.4.0 (default: latest)
@@ -10,7 +10,7 @@
 
 $ErrorActionPreference = "Stop"
 
-$Repo = "eomecon/xylem-gateway"
+$Repo = "eomecon/xylem"
 $Version = if ($env:XYLEM_VERSION) { $env:XYLEM_VERSION } else { "latest" }
 $InstallDir = if ($env:XYLEM_INSTALL_DIR) { $env:XYLEM_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "xylem\bin" }
 

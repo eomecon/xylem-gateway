@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
-	"github.com/eomecon/xylem-gateway/internal/modelspec"
+	"github.com/eomecon/xylem/internal/i18n"
+	"github.com/eomecon/xylem/internal/modelspec"
 )
 
 // RunModels lists the local model table, or syncs it from models.dev.

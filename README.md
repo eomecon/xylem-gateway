@@ -5,11 +5,11 @@
   <a href="docs/en/README.md"><img alt="English" src="https://img.shields.io/badge/English-%E2%86%92-6e7781?style=flat-square"></a>
 </p>
 
-[![ci](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem-gateway/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/eomecon/xylem-gateway)](https://github.com/eomecon/xylem-gateway/releases/latest)
+[![ci](https://github.com/eomecon/xylem/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/eomecon/xylem)](https://github.com/eomecon/xylem/releases/latest)
 [![agents](https://img.shields.io/badge/agents-5-2f81f7)](docs/guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](go.mod)
-[![license](https://img.shields.io/github/license/eomecon/xylem-gateway)](LICENSE)
+[![license](https://img.shields.io/github/license/eomecon/xylem)](LICENSE)
 
 把多个模型厂商统一到一个本地端点。Claude Code、Codex CLI、OpenCode、omp、Hermes Agent 等直接接入（未安装/可更新时在 TUI 里按 Enter 安装），
 网关负责协议转换、模型选型与上游凭据保管：客户端只认一个地址，厂商 key 不出本机。
@@ -37,16 +37,16 @@
 
 ```bash
 # macOS / Linux（默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | sh
 
 # 固定版本 / 自定义目录（位置参数或环境变量都行）
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | sh -s -- v2.7.0
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | sh -s -- v2.7.0
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
 ```
 
 ```powershell
 # Windows（PowerShell，10 1803+ 自带的 tar.exe 解包）
-irm https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.ps1 | iex
 ```
 
 可用环境变量：`XYLEM_VERSION`（版本）、`XYLEM_INSTALL_DIR`（目录）、`XYLEM_BASE_URL`（镜像，需同时给版本）、`XYLEM_REPO`（换仓库）。
@@ -76,7 +76,7 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 克隆仓库后 `make stable-docker` 自动构建并启动正式栈（gateway + SurrealDB）：
 
 ```bash
-git clone https://github.com/eomecon/xylem-gateway.git
+git clone https://github.com/eomecon/xylem.git
 cd xylem-gateway
 make stable-docker
 ```

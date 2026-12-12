@@ -21,20 +21,20 @@
 
 ```bash
 # CLI 与网关是同一个二进制：装好后 `xylem serve` 就是网关
-curl -fsSL https://raw.githubusercontent.com/eomecon/xylem-gateway/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/eomecon/xylem/main/scripts/install.sh | bash
 xylem version
 ```
 
 ## 校验
 
 ```bash
-curl -fsSL https://github.com/eomecon/xylem-gateway/releases/download/vX.Y.Z.W/checksums.txt
+curl -fsSL https://github.com/eomecon/xylem/releases/download/vX.Y.Z.W/checksums.txt
 shasum -a 256 xylem_*.tar.gz
 ```
 
 ## 变更清单
 - <commit 摘要>
-- 详细条目见 [CHANGELOG.md 的 X.Y.Z.W 段](https://github.com/eomecon/xylem-gateway/blob/vX.Y.Z.W/CHANGELOG.md#锚点)
+- 详细条目见 [CHANGELOG.md 的 X.Y.Z.W 段](https://github.com/eomecon/xylem/blob/vX.Y.Z.W/CHANGELOG.md#锚点)
 
 <!-- CHANGELOG 链接：指向 tag（冻结），不要指 main。锚点由标题生成：小写、去标点（方括号/点）、
      空格转连字符。例：`## [2.1.1.0] - 2026-12-07` → `#2110---2026-12-07`；

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // fakeToolkitStore stands in for the SurrealDB sink so the handler logic (DB

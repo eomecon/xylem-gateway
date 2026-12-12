@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
-	"github.com/eomecon/xylem-gateway/internal/sse"
+	"github.com/eomecon/xylem/internal/core"
+	"github.com/eomecon/xylem/internal/sse"
 )
 
 // WriteChatSSE turns a completed chat response into an OpenAI-compatible SSE

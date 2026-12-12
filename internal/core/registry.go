@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/fsx"
-	"github.com/eomecon/xylem-gateway/internal/modelspec"
+	"github.com/eomecon/xylem/internal/fsx"
+	"github.com/eomecon/xylem/internal/modelspec"
 )
 
 type ProviderConfig struct {

@@ -31,7 +31,7 @@ COPY . .
 # the build argument so the test can tell which build it is running.
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
-      -ldflags "-s -w -X github.com/eomecon/xylem-gateway/internal/cli.version=${VERSION}" \
+      -ldflags "-s -w -X github.com/eomecon/xylem/internal/cli.version=${VERSION}" \
       -o /out/xylem ./app && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w" \
       -o /out/mock-upstream ./tools/mock-upstream && \

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/i18n"
+	"github.com/eomecon/xylem/internal/i18n"
 )
 
 // ModelInfo is one element of the gateway's GET /v1/models response. The gateway speaks the

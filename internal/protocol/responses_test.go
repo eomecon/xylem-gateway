@@ -2,7 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 	"net/http/httptest"
 	"strings"
 	"testing"

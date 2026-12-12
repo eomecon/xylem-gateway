@@ -391,7 +391,7 @@
   - 启动网关：`xylem serve [--addr :10178]`
   - 交互界面：`xylem tui`；`xylem` 无参数时打印帮助
   - Release 制品只剩 `xylem_<os>_<arch>.tar.gz`
-- **Go module 路径**改为 `github.com/eomecon/xylem-gateway`
+- **Go module 路径**改为 `github.com/eomecon/xylem`
 
 ### 新增
 - 控制台静态资源用 `go:embed` 打包进二进制，`/ui/` 不再依赖运行目录

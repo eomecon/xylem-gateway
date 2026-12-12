@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/eomecon/xylem-gateway/internal/core"
+	"github.com/eomecon/xylem/internal/core"
 )
 
 // Sink is the projection target. The file ledger is not a Sink — it is the

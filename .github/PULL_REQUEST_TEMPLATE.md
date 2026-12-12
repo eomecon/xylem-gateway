@@ -13,7 +13,7 @@ diff 里看不到的：什么毛病、根因是什么、为什么这么修而不
 
 ```
 $ make check
-ok  	github.com/eomecon/xylem-gateway/internal/web	0.008s
+ok  	github.com/eomecon/xylem/internal/web	0.008s
 ...
 
 $ E2E_AGENT=claude make e2e
