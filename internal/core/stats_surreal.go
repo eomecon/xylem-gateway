@@ -81,7 +81,7 @@ func QueryStatsRaw(sql string) ([]map[string]any, error) {
 
 type noStatsSinkError struct{}
 
-func (noStatsSinkError) Error() string  { return "surrealdb stats not available" }
+func (noStatsSinkError) Error() string     { return "surrealdb stats not available" }
 func (noStatsSinkError) Unavailable() bool { return true }
 
 var errNoStatsSink error = noStatsSinkError{}

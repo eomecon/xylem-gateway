@@ -11,11 +11,11 @@ import (
 // fakeStatsSink is a minimal StatsSink for testing the core integration
 // without a real SurrealDB. It records calls and can simulate failures.
 type fakeStatsSink struct {
-	recordErr  error
-	recentLogs []core.RequestLog
-	recentErr  error
-	queryRows  []map[string]any
-	queryErr   error
+	recordErr   error
+	recentLogs  []core.RequestLog
+	recentErr   error
+	queryRows   []map[string]any
+	queryErr    error
 	recordCalls int
 }
 

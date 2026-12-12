@@ -28,20 +28,20 @@ type StatsReader interface {
 // statsRecord is the row shape stored in the stats table. Time is a datetime
 // (SurrealDB indexes it); the other fields mirror core.RequestLog.
 type statsRecord struct {
-	Time       time.Time  `json:"time"`
-	Source     string     `json:"source"`
-	Client     string     `json:"client"`
-	Requested  string     `json:"requested"`
-	Provider   string     `json:"provider"`
-	Model      string     `json:"model"`
-	Status     string     `json:"status"`
-	Error      string     `json:"error,omitempty"`
-	LatencyMs  int64      `json:"latency_ms"`
-	TokensIn   int        `json:"tokens_in"`
-	TokensOut  int        `json:"tokens_out"`
-	CachedIn   int        `json:"cached_in,omitempty"`
-	Intent     string     `json:"intent,omitempty"`
-	Score      *float64   `json:"score,omitempty"`
+	Time      time.Time `json:"time"`
+	Source    string    `json:"source"`
+	Client    string    `json:"client"`
+	Requested string    `json:"requested"`
+	Provider  string    `json:"provider"`
+	Model     string    `json:"model"`
+	Status    string    `json:"status"`
+	Error     string    `json:"error,omitempty"`
+	LatencyMs int64     `json:"latency_ms"`
+	TokensIn  int       `json:"tokens_in"`
+	TokensOut int       `json:"tokens_out"`
+	CachedIn  int       `json:"cached_in,omitempty"`
+	Intent    string    `json:"intent,omitempty"`
+	Score     *float64  `json:"score,omitempty"`
 }
 
 // ensureStatsTable defines the stats table and its indexes. Called from
@@ -96,20 +96,20 @@ func (s *surrealSink) QueryRaw(ctx context.Context, sql string) ([]map[string]an
 // statsRow is the deserialized shape of a stats record read back from
 // SurrealDB. Time comes back as a time.Time from the SDK (datetime type).
 type statsRow struct {
-	Time       time.Time `json:"time"`
-	Source     string    `json:"source"`
-	Client     string    `json:"client"`
-	Requested  string    `json:"requested"`
-	Provider   string    `json:"provider"`
-	Model      string    `json:"model"`
-	Status     string    `json:"status"`
-	Error      string    `json:"error,omitempty"`
-	LatencyMs  int64     `json:"latency_ms"`
-	TokensIn   int       `json:"tokens_in"`
-	TokensOut  int       `json:"tokens_out"`
-	CachedIn   int       `json:"cached_in,omitempty"`
-	Intent     string    `json:"intent,omitempty"`
-	Score      *float64  `json:"score,omitempty"`
+	Time      time.Time `json:"time"`
+	Source    string    `json:"source"`
+	Client    string    `json:"client"`
+	Requested string    `json:"requested"`
+	Provider  string    `json:"provider"`
+	Model     string    `json:"model"`
+	Status    string    `json:"status"`
+	Error     string    `json:"error,omitempty"`
+	LatencyMs int64     `json:"latency_ms"`
+	TokensIn  int       `json:"tokens_in"`
+	TokensOut int       `json:"tokens_out"`
+	CachedIn  int       `json:"cached_in,omitempty"`
+	Intent    string    `json:"intent,omitempty"`
+	Score     *float64  `json:"score,omitempty"`
 }
 
 // RecentStats returns the last `limit` request logs, newest first.
