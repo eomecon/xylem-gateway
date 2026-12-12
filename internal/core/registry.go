@@ -290,18 +290,17 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 // that has no passwd entry, which makes HOME "/" and would send config writes
 // to the filesystem root (that is how a copy once landed in the repo's cwd).
 // An explicit XYLEM_CONFIG_DIR wins, so the compose stack pins the mount path
-// and never depends on HOME semantics.
+// and never depends on HOME semantics. XYLEM_HOME is the user's explicit data
+// directory (e.g. ~/.xylem-verify for isolation), so it beats UserHomeDir().
 func ConfigDir() string {
 	if d := strings.TrimSpace(os.Getenv("XYLEM_CONFIG_DIR")); d != "" {
 		return d
 	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" {
-		return filepath.Join(home, ".xylem")
-	}
-	// XYLEM_HOME is the same directory the compose volume mounts, so honouring
-	// it keeps the host and the container pointed at one place.
 	if d := strings.TrimSpace(os.Getenv("XYLEM_HOME")); d != "" {
 		return d
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && home != "/" {
+		return filepath.Join(home, ".xylem")
 	}
 	return ".xylem"
 }

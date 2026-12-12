@@ -43,7 +43,7 @@ dev:
 	@echo "dev: http://localhost:$(DEV_PORT)  data=$(DEV_HOME)  (watching *.go — Ctrl-C to stop)"
 	@mkdir -p $(DEV_HOME)
 	@snap() { find . -name '*.go' -not -path './.git/*' -print0 | xargs -0 -r stat -c '%Y %s %n' | sort; }; \
-	run() { XYLEM_CONFIG_DIR=$(DEV_HOME) ./$(BIN) serve --addr :$(DEV_PORT) & echo $$! > .dev.pid; }; \
+	run() { XYLEM_HOME=$(DEV_HOME) ./$(BIN) serve --addr :$(DEV_PORT) & echo $$! > .dev.pid; }; \
 	last=$$(snap); $(MAKE) --no-print-directory build || exit 1; run; \
 	trap 'kill $$(cat .dev.pid 2>/dev/null) 2>/dev/null; rm -f .dev.pid; exit 0' INT TERM; \
 	while true; do sleep 1; now=$$(snap); \
@@ -60,7 +60,7 @@ stable: build
 	@if ss -ltn 2>/dev/null | grep -q ':$(STABLE_PORT) '; then \
 	  echo "!! :$(STABLE_PORT) is in use (the prod container?). run 'make stable-docker-down' first, or use 'make dev'."; exit 1; fi
 	@mkdir -p $(STABLE_HOME)
-	XYLEM_CONFIG_DIR=$(STABLE_HOME) ./$(BIN) serve --addr :$(STABLE_PORT)
+	XYLEM_HOME=$(STABLE_HOME) ./$(BIN) serve --addr :$(STABLE_PORT)
 
 ## tui: build and open the agent → model → config TUI
 tui: build
