@@ -195,8 +195,10 @@ func ListModels() (*ModelList, error) {
 
 func HandleChat(req *ChatRequest) (*ChatResponse, error) {
 	start := time.Now()
+	tr := beginTrajectory(req)
 	resp, err := HandleChatInner(req)
 	RecordRequest(req, resp, err, time.Since(start))
+	tr.record(req, resp, err)
 	return resp, err
 }
 
