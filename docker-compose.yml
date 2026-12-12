@@ -60,7 +60,7 @@ services:
       HOME: /home/xylem
       # 配置目录优先级最高的一项：不依赖 HOME，su-exec 换成无 passwd 条目的 uid 也不会写错地方
       XYLEM_CONFIG_DIR: /home/xylem/.xylem
-      # 挂载目录的属主与降权目标（make docker 从宿主机透传，直接 compose up 时用默认）
+      # 挂载目录的属主与降权目标（make stable-docker 从宿主机透传，直接 compose up 时用默认）
       HOST_UID: ${HOST_UID:-1000}
       HOST_GID: ${HOST_GID:-1000}
     ports:

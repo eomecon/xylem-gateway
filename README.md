@@ -69,16 +69,17 @@ xylem status                           # 网关状态 / 可用模型 / 各 Agent
 
 **（可选）Docker 一键启动**
 
-克隆仓库后 `make docker` 自动构建并启动 gateway + SurrealDB：
+克隆仓库后 `make stable-docker` 自动构建并启动正式栈（gateway + SurrealDB）：
 
 ```bash
 git clone https://github.com/eomecon/xylem-gateway.git
 cd xylem-gateway
-make docker
+make stable-docker
 ```
 
-`make docker` 会自动创建 `.env` 和 `config/config.json`，构建镜像并启动容器。
+`make stable-docker` 会自动创建 `.env`、构建 `xylem-gateway:stable` 镜像并启动容器。
 网关监听 `:10178`，SurrealDB 监听 `:20202`。详见 [SurrealDB 启动指南](docs/guide/surrealdb.md)。
+只想写代码调试、不想动正式数据时，用 `make dev`（本地二进制，`:10179`，数据在 `~/.xylem-verify`）。
 
 **（可选）SurrealDB 集成**
 

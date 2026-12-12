@@ -23,13 +23,13 @@
 ```bash
 git clone https://github.com/eomecon/xylem-gateway.git
 cd xylem-gateway
-make docker
+make stable-docker
 ```
 
-`make docker` 会自动：
+`make stable-docker` 会自动：
 - 从 `.env.example` 创建 `.env`（如果不存在）
 - 创建 `config/` 目录和 `config.json`（启用 SurrealDB）
-- 构建并启动 gateway + surrealdb 容器
+- 构建 `xylem-gateway:stable` 镜像并启动 gateway + surrealdb 容器
 
 **手动配置**（可选）：
 
@@ -66,8 +66,8 @@ curl -fsS http://127.0.0.1:10178/health
 **常用命令**：
 
 ```bash
-make docker-logs    # 查看日志
-make docker-stop    # 停止服务
+make stable-logs    # 查看日志
+make stable-docker-down    # 停止服务
 docker compose down -v   # 停止并删除数据卷
 ```
 

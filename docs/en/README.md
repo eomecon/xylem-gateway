@@ -66,16 +66,17 @@ Both are backed up to `*.bak-<timestamp>` first. Building from source: [docs/dev
 
 **(Optional) Docker one-command startup**
 
-Clone the repo and run `make docker` to build and start gateway + SurrealDB:
+Clone the repo and run `make stable-docker` to build and start the production stack (gateway + SurrealDB):
 
 ```bash
 git clone https://github.com/eomecon/xylem-gateway.git
 cd xylem-gateway
-make docker
+make stable-docker
 ```
 
-`make docker` auto-creates `.env` and `config/config.json`, builds the image and starts containers.
-Gateway listens on `:10178`, SurrealDB on `:20202`. See [SurrealDB startup guide](../guide/surrealdb.md) (Chinese).
+`make stable-docker` auto-creates `.env`, builds the `xylem-gateway:stable` image and starts containers.
+Gateway listens on `:10178`, SurrealDB on `:20202`. For local coding without touching production data, use
+`make dev` (local binary, `:10179`, data in `~/.xylem-verify`). See [SurrealDB startup guide](../guide/surrealdb.md) (Chinese).
 
 ## Documentation
 
