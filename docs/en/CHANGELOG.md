@@ -10,10 +10,21 @@ Versions are three-part `MAJOR.MINOR.PATCH` since 2.6.0, following
 [SemVer](https://semver.org/); a release is cut only for changes that deserve one (dependency
 bumps, CI, docs and refactors wait for the next version). See `docs/dev/release.md`.
 
-## [Unreleased]
+## [2.8.0] - 2026-12-12
 
 ### Changed
-- **Console shell redesigned per taste-skill**: top navigation bar (four view tabs + GitHub entry + health status + language switch), soot-pale-lime palette (dark background #0f0f0f + lime accent #dafa9c), sharp radius 4/6/8, solid button style, system font stack. Four views (Providers & Models / Request Stats / Agent Setup / Toolkit) retain original functionality, hash routing (`#providers` / `#stats` / `#agents` / `#toolkit`) supports direct linking. Character icons (⠿ ↑ ↓ ＋ × ◇ ⚠) replaced with inline SVG. EN dictionary synced (276 keys, 0 orphans).
+- **Console is now a left-sidebar admin panel**: the top navigation bar became a left sidebar; configuration and data are split into three views — Providers & Models (config), Request Stats (data), Settings (platform key, toolkit). The sidebar collapses to icons on narrow screens.
+- **Request Stats switched to a two-column layout**: the six overview cards span the full width on top; below them the left column holds the stat breakdowns and the right column keeps the widened "Recent requests" card, sticky while scrolling so it is visible without scrolling to the bottom.
+- **"Fallback & failure reasons" simplified**: the outer card is gone and its four summary cards sit bare in one row (their descriptions moved into a hover tooltip; the question-mark cursor is removed). The failure-reason, recent-fallback and budget tables are kept in a separate "Fallback details" card.
+- **Light/dark theme switch**: sun/moon toggle at the bottom-left, persisted in `localStorage`, following the system preference on first visit, with a full light palette. GitHub icon added at the bottom-left.
+- **Install script rewritten with mink-style usage** (`scripts/install.sh`): POSIX `sh` (`| sh` and `| bash` both work), a positional version arg `sh -s -- vX.Y.Z`, env vars `XYLEM_VERSION` / `XYLEM_INSTALL_DIR` / `XYLEM_BASE_URL` (mirror, requires a version) / `XYLEM_REPO`; installs to `/usr/local/bin` by default (`~/.local/bin` when not writable); resolves `latest` via the `/releases/latest` redirect; checksum verification kept.
+- **One-line install block on the landing page**: the `/ui/` hero now shows the `curl | sh` command plus pinned-version / custom-directory / Windows hints.
+- **Landing page and console split**: `/ui/` is the landing page; the console moved to `/ui/console/`.
+- **Make collapsed to a 2×2 entry matrix**: dev/stable × local/docker; the production compose only consumes an image and no longer builds.
+
+### Fixed
+- **XYLEM_HOME priority fixed**: `ConfigDir()` / `modelspec.LocalPath()` moved `XYLEM_HOME` ahead of `UserHomeDir()`, so `make dev`'s isolated directory (`~/.xylem-verify`) actually takes effect and no longer reads the production `~/.xylem` (permission denied).
+- **Grayish-white haze on buttons in dark mode**: added the legacy class names `.small` / `.ghost` / `.danger` / `.primary` used by the dynamic buttons in app.js and reset the `.btn` base background, removing the browser default light-gray fill.
 
 ## [2.7.0] - 2026-12-12
 - **Console: edit providers and test connections**: new `PUT /api/providers/{name}` replaces a provider's configuration wholesale, and `POST /api/providers/{name}/test` sends a minimal request to verify connectivity (without polluting health/cooldown stats). The provider card gains an "Edit" button, and the edit form gains a "Test connection" button.

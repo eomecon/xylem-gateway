@@ -10,10 +10,21 @@
 值得单独成版的改动才发版本（依赖升级、CI、文档、代码整理这类攒进下一个版本）。
 详见 [`docs/dev/release.md`](docs/dev/release.md)。
 
-## [未发布]
+## [2.8.0] - 2026-12-12
 
 ### 变更
-- **控制台外壳按 taste-skill 重做**：顶栏导航（四个视图 tab + GitHub 入口 + 健康状态 + 语言切换），配色 soot-pale-lime（深底 #0f0f0f + 青柠强调 #dafa9c），圆角 sharp 4/6/8，按钮 solid 风格，系统字体栈。四个视图（厂商与模型 / 请求统计 / Agent 接入 / 工具包）保持原有功能，hash 路由（`#providers` / `#stats` / `#agents` / `#toolkit`）支持直接链接。字符图标（⠿ ↑ ↓ ＋ × ◇ ⚠）替换为内联 SVG。EN 字典同步（276 键，0 孤儿）。
+- **控制台改为左侧栏管理后台**：顶栏导航换成左侧栏，配置与数据分离为三个视图——厂商与模型（配置）、请求统计（数据）、设置（平台密钥、工具包）。窄屏左侧栏收成图标。
+- **请求统计改两列布局**：概览 6 卡满宽在上，下方左列统计明细、右列「最近请求」加宽并随滚动固定（sticky），不必滚到底才看到。
+- **改道与失败原因精简**：外层大卡去掉，4 个汇总卡裸露一排（说明文字收进 hover tooltip，去掉问号光标）；失败原因、最近改道、额度估算明细保留在独立的「改道明细」卡片。
+- **亮/暗主题切换**：左下角太阳/月亮切换，`localStorage` 持久化，首次访问跟随系统偏好；整套浅色调色板。左下角加 GitHub 图标。
+- **安装脚本按 mink 用法重写**（`scripts/install.sh`）：POSIX `sh`（`| sh` / `| bash` 均可），支持位置参数 `sh -s -- vX.Y.Z`，环境变量 `XYLEM_VERSION` / `XYLEM_INSTALL_DIR` / `XYLEM_BASE_URL`（镜像，需带版本）/ `XYLEM_REPO`；默认装 `/usr/local/bin`（不可写退 `~/.local/bin`），latest 走 `/releases/latest` 重定向取 tag；保留 checksums 校验。
+- **官网落地页加一键安装块**：`/ui/` hero 直接给出 `curl | sh` 命令与固定版本 / 自定义目录 / Windows 提示。
+- **落地页与控制台拆分**：`/ui/` 为落地页，控制台移到 `/ui/console/`。
+- **Make 收口为 2×2 入口**：dev/stable × 本地/docker；正式 compose 只认镜像、不再构建。
+
+### 修复
+- **XYLEM_HOME 优先级修正**：`ConfigDir()` / `modelspec.LocalPath()` 把 `XYLEM_HOME` 提到 `UserHomeDir()` 之前，`make dev` 的隔离目录（`~/.xylem-verify`）真正生效，不再读到正式 `~/.xylem`（权限拒绝）。
+- **暗色下按钮灰白蒙尘**：补齐 app.js 动态按钮的旧类名 `.small`/`.ghost`/`.danger`/`.primary`，`.btn` 基底背景归零，去掉浏览器默认浅灰底。
 
 ## [2.7.0] - 2026-12-12
 - **控制台支持编辑厂商与连接测试**：新增 `PUT /api/providers/{name}` 整体替换厂商配置，`POST /api/providers/{name}/test` 发送最小请求验证连通性（不污染健康度/冷却统计）。控制台厂商卡片增加「编辑」按钮，编辑表单底部增加「测试连接」按钮。
