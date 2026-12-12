@@ -1,51 +1,42 @@
-# Xylem Gateway
-
 <p align="right">
-  <img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E2%9C%93-2f81f7?style=flat-square">
-  <a href="docs/en/README.md"><img alt="English" src="https://img.shields.io/badge/English-%E2%86%92-6e7781?style=flat-square"></a>
+   <strong>简体中文</strong> | <a href="docs/en/README.md">English</a>
 </p>
+
+# Xylem
+
+单二进制 AI 网关。把多家厂商收进一个本地端点，协议自动互转，厂商 key 不出本机。
+
+![控制台](docs/assets/console.png)
 
 [![ci](https://github.com/eomecon/xylem/actions/workflows/ci.yml/badge.svg)](https://github.com/eomecon/xylem/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/eomecon/xylem)](https://github.com/eomecon/xylem/releases/latest)
-[![agents](https://img.shields.io/badge/agents-5-2f81f7)](docs/guide/cli.md)
 [![go](https://img.shields.io/badge/go-1.27%2B-blue)](go.mod)
 [![license](https://img.shields.io/github/license/eomecon/xylem)](LICENSE)
 
-把多个模型厂商统一到一个本地端点。Claude Code、Codex CLI、OpenCode、omp、Hermes Agent 等直接接入（未安装/可更新时在 TUI 里按 Enter 安装），
-网关负责协议转换、模型选型与上游凭据保管：客户端只认一个地址，厂商 key 不出本机。
+`安装` · `5 分钟接入` · `支持矩阵` · `和同类比` · `文档` · `排错`
 
-## 能力
+## 它解决什么
 
-- **三套协议入口**：OpenAI Chat Completions、Anthropic Messages、OpenAI Responses（Codex CLI 使用）
-- **Agent 状态检测与一键安装**：`xylem agents` 对比本机版本与上游（npm registry / GitHub Releases），
-  标出未安装与可更新；TUI 里按 Enter 执行官方安装脚本，完成后自动回到列表并继续配置
-- **三种寻址方式**：`auto` 智能选型、指定模型名、`provider:model` 锁定厂商
-- **模型表来自上游**：窗口 / 输出 / 图像能力不再由仓库手工维护，`xylem models sync` 从
-  [models.dev](https://models.dev/api.json) 拉取并折算成本地表——新增模型不用改代码、不用重新打包；
-  `auto` 不写死窗口，由网关按请求决定
-- **可观测**：统计每次请求是否到达、命中哪个模型、来自哪个客户端、耗时多少
-- **可运维**：Web 控制台管理厂商 / 模型 / 路由，厂商与模型均可单独启停
-- **单二进制**：`xylem` 同时是网关与 CLI；静态资源打包在内，无运行时依赖
-- **中英双语**：CLI、控制台与日志均支持中文 / 英文，默认跟随系统语言
+Claude Code 只认 Anthropic、Codex 只认 Responses、别的工具只认 OpenAI Chat……
+每接一家厂商就要改一次客户端配置，key 散落在各个工具里。
 
-默认监听 `:10178`，控制台 `http://127.0.0.1:10178/ui/`。添加模型时只填模型名称，
-窗口 / 输出 / 图像能力、显示名都由模型表自动补全（质量、成本、延迟等路由权重收在“高级选项”里，可不管）。
+Xylem 让客户端只认 `http://127.0.0.1:10178`，剩下的它来转。
 
-## 快速开始
+## 能做什么
 
-**1. 安装**
+- [x] **3 套协议互转** —— OpenAI Chat / Anthropic Messages / OpenAI Responses，请求与流式响应都转
+- [x] **5 个 Agent 一键接入** —— `xylem tui` 选完按 Enter，配置写进各自文件并自动备份
+- [x] **失败自动降级** —— 厂商冷却后改走备用模型，响应带 `x_fallback` 标记
+- [x] **模型表自动同步** —— 从 models.dev 拉取，新增模型不用改代码、不用重打包
+- [x] **零依赖单文件** —— `xylem` 一个二进制，网关 + CLI + 控制台静态资源都在里面
+
+## 快速开始（5 分钟）
+
+### 1. 安装
 
 ```bash
-# macOS / Linux（从官网取脚本；默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
+# macOS / Linux（默认装到 /usr/local/bin，不可写时退回 ~/.local/bin）
 curl -fsSL https://eomecon.com/xylem/install.sh | sh
-
-# 固定版本 / 自定义安装目录
-curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- v2.8.0
-curl -fsSL https://eomecon.com/xylem/install.sh | XYLEM_INSTALL_DIR=$HOME/bin sh
-
-# 选下载源：github（默认）、gitee、gitcode；不指定时按地区自动选（大陆走 Gitee）
-curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- --repo gitee
-curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- --repo gitcode
 ```
 
 ```powershell
@@ -53,18 +44,36 @@ curl -fsSL https://eomecon.com/xylem/install.sh | sh -s -- --repo gitcode
 irm https://eomecon.com/xylem/install.ps1 | iex
 ```
 
-可用环境变量：`XYLEM_VERSION`（版本）、`XYLEM_INSTALL_DIR`（目录）、`XYLEM_BASE_URL`（镜像，需同时给版本）、`XYLEM_REPO`（换仓库）。
-Windows 装到 `%LOCALAPPDATA%\xylem\bin\xylem.exe` 并加入用户 PATH。脚本按 `checksums.txt` 校验后再落盘。
+> 支持 `--repo gitee` / `--repo gitcode` 选源（不指定按地区自动选），`XYLEM_VERSION=v2.8.0` 固定版本。
 
-**2. 准备配置并启动**
+### 2. 准备配置并启动
+
+创建最小配置（只填一个厂商即可）：
 
 ```bash
-mkdir -p ~/.xylem && cp config/example.json ~/.xylem/config.json
-chmod 600 ~/.xylem/config.json        # 填入厂商 base_url 与 key
-xylem serve                           # 或 xylem serve --addr :8080
+mkdir -p ~/.xylem
+cat > ~/.xylem/config.json << 'EOF'
+{
+  "providers": {
+    "openai": {
+      "base_url": "https://api.openai.com/v1",
+      "api_key": "sk-..."
+    }
+  }
+}
+EOF
+chmod 600 ~/.xylem/config.json
 ```
 
-**3. 接入 Agent**
+启动网关：
+
+```bash
+xylem serve
+```
+
+> 网关运行在 `http://127.0.0.1:10178`，控制台 `http://127.0.0.1:10178/ui/`。
+
+### 3. 接入 Agent
 
 ```bash
 xylem tui                              # 交互式：选 Agent → 选模型 → 写入配置
@@ -94,6 +103,27 @@ make stable-docker
 请求日志的结构化查询、实时订阅、14 天历史保留需要 SurrealDB，**默认关闭**，
 不开时行为与旧版完全一致。部署有 docker-compose 全栈与本地两种方式，步骤、配置字段、
 认证与排错见 [SurrealDB 集成：启动指南](docs/guide/surrealdb.md)。
+
+## 支持矩阵
+
+| Agent | 入口协议 | 写入文件 |
+|---|---|---|
+| Claude Code | Anthropic Messages | `~/.claude/settings.json` |
+| Codex CLI | OpenAI Responses | `~/.codex/config.toml` |
+| OpenCode | OpenAI Chat | `~/.config/opencode/config.json` |
+| omp | OpenAI Chat | `~/.omp/config.json` |
+| Hermes Agent | OpenAI Chat | `~/.hermes/config.json` |
+
+## 和同类比
+
+| 特性 | Xylem | LiteLLM | one-api |
+|---|---|---|---|
+| 单二进制 | ✓ | ✗（Python） | ✗（Go 但需编译） |
+| 本地部署 | ✓ | ✓ | ✓ |
+| key 不出本机 | ✓ | ✗ | ✗ |
+| Agent 配置写入 | ✓ | ✗ | ✗ |
+| 失败自动降级 | ✓ | ✓ | ✗ |
+| 模型表自动同步 | ✓ | ✗ | ✗ |
 
 ## 文档
 
@@ -133,4 +163,4 @@ make stable-docker
 
 ## License
 
-[MIT](LICENSE)
+MIT License - see [LICENSE](LICENSE) for details.
