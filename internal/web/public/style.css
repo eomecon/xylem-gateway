@@ -419,3 +419,193 @@ a { transition: color var(--m-in) var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ============ LANDING PAGE ============ */
+
+/* ---- hero: exactly 100vh, centered content + visual ---- */
+.hero {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  padding-top: var(--nav);
+  overflow: hidden;
+}
+.hero__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  width: min(100% - 2 * var(--gut), var(--container));
+  margin-inline: auto;
+}
+.hero__content {
+  flex: 1;
+  min-width: 0;
+}
+.hero__title {
+  font-size: clamp(36px, 5vw, 56px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: 0;
+}
+.hero__lead {
+  font-size: clamp(16px, 2vw, 20px);
+  color: var(--text-3);
+  margin-top: var(--s-4);
+  max-width: 48ch;
+  line-height: 1.5;
+}
+.btn-row {
+  display: flex;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+  flex-wrap: wrap;
+}
+.btn--lg {
+  height: 48px;
+  padding: 0 var(--s-5);
+  font-size: var(--t-body);
+}
+.hero__visual {
+  flex: 0 0 45%;
+  max-width: 45%;
+}
+.hero-diagram {
+  width: 100%;
+  height: auto;
+}
+
+/* ---- landing page sections: each one min 100vh, visual + content side by side ---- */
+.lp-section {
+  min-height: 100vh;
+  padding: var(--s-8) 0;
+  display: flex;
+  align-items: flex-start;
+}
+.lp-section__inner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-8);
+  width: min(100% - 2 * var(--gut), var(--container));
+  margin-inline: auto;
+}
+.lp-section__visual {
+  flex: 0 0 40%;
+  max-width: 40%;
+  position: sticky;
+  top: calc(var(--nav) + var(--s-5));
+}
+.lp-section__visual--right {
+  order: 2;
+}
+.lp-section__content {
+  flex: 1;
+  min-width: 0;
+}
+.section-diagram {
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+}
+
+/* sections alternate visual position */
+.lp-section:nth-child(odd) .lp-section__inner {
+  flex-direction: row;
+}
+.lp-section:nth-child(even) .lp-section__inner {
+  flex-direction: row-reverse;
+}
+
+/* ---- footer ---- */
+.closing {
+  border-top: 1px solid var(--line);
+  padding: var(--s-7) 0;
+  margin-top: var(--s-8);
+}
+.closing__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  width: min(100% - 2 * var(--gut), var(--container));
+  margin-inline: auto;
+}
+.closing__version {
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+.closing__links {
+  display: flex;
+  gap: var(--s-5);
+}
+.closing__links a {
+  font-size: var(--t-small);
+  color: var(--text-3);
+  transition: color var(--m-in) var(--ease);
+}
+.closing__links a:hover {
+  color: var(--ink);
+}
+
+/* ---- landing page: all views always visible (no display:none toggle) ---- */
+#viewProviders, #viewStats, #viewAgents, #viewToolkit {
+  display: block !important;
+}
+
+/* ---- landing page responsive ---- */
+@media (max-width: 900px) {
+  .hero__inner {
+    flex-direction: column;
+    text-align: center;
+  }
+  .hero__visual {
+    flex: none;
+    max-width: 100%;
+    width: 100%;
+  }
+  .hero__lead {
+    margin-inline: auto;
+  }
+  .btn-row {
+    justify-content: center;
+  }
+  .lp-section__inner {
+    flex-direction: column !important;
+  }
+  .lp-section__visual {
+    flex: none;
+    max-width: 100%;
+    width: 100%;
+    position: static;
+    order: -1;
+  }
+  .lp-section__visual--right {
+    order: -1;
+  }
+  .lp-section {
+    min-height: auto;
+    padding: var(--s-7) 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .hero {
+    height: 100vh;
+    padding-top: var(--nav);
+  }
+  .hero__title {
+    font-size: var(--t-h1);
+  }
+  .btn-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .btn--lg {
+    justify-content: center;
+  }
+  .closing__inner {
+    flex-direction: column;
+    text-align: center;
+  }
+}

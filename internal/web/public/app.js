@@ -1373,12 +1373,17 @@ function showView(v) {
     n.classList.toggle("active", n === item);
     if (n === item) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current");
   });
-  $("view" + v.charAt(0).toUpperCase() + v.slice(1)).classList.add("active");
-  Object.keys(VIEWS).forEach(k => {
-    if (k !== v) $("view" + k.charAt(0).toUpperCase() + k.slice(1)).classList.remove("active");
-  });
-  $("pageTitle").textContent = tr(VIEWS[v][0]);
-  $("pageCrumb").textContent = tr(VIEWS[v][1]);
+  // Landing page: scroll to the section instead of toggling display
+  const sectionId = v === "providers" ? "providers" : v;
+  const section = document.getElementById(sectionId);
+  if (section) {
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  // pageTitle/pageCrumb are now per-section; update only if they exist (backward compat)
+  const pt = $("pageTitle");
+  const pc = $("pageCrumb");
+  if (pt && VIEWS[v]) pt.textContent = tr(VIEWS[v][0]);
+  if (pc && VIEWS[v]) pc.textContent = tr(VIEWS[v][1]);
   closeNavMenu();
   if (v === "stats") loadStats();
   if (v === "toolkit") loadToolkit();
@@ -1403,14 +1408,19 @@ document.querySelectorAll(".nav-item").forEach(item => {
   item.onclick = e => {
     e.preventDefault();
     showView(item.dataset.view);
-    history.replaceState(null, "", "#" + item.getAttribute("href").slice(1));
+    history.replaceState(null, "", item.getAttribute("href"));
   };
 });
 
-// Direct entry: #viewStats opens the stats view; an unknown hash falls back to the first tab.
-const hashView = location.hash.slice(1).replace(/^view/, "").replace(/^./, c => c.toLowerCase());
-const initialView = VIEWS[hashView] ? hashView : "providers";
-if (initialView !== "providers") showView(initialView);
+// Direct entry: #stats opens the stats section; an unknown hash falls back to top.
+// Support both old (#viewStats) and new (#stats) hash formats.
+const rawHash = location.hash.slice(1);
+const hashView = rawHash.replace(/^view/, "").replace(/^./, c => c.toLowerCase());
+const initialView = VIEWS[hashView] ? hashView : null;
+if (initialView) {
+  // Delay scroll to let the page render first
+  setTimeout(() => showView(initialView), 100);
+}
 
 document.addEventListener("click", e => {
   const t = e.target;
@@ -1444,9 +1454,22 @@ loadConfig().catch(() => {});
 checkHealth();
 setInterval(checkHealth, 15000);
 $("btnRefreshStats").onclick = loadStats;
+// Landing page: all sections always visible, so always refresh stats
+// Use IntersectionObserver to only refresh when stats section is in view
+let statsInView = true;
+if (typeof IntersectionObserver !== "undefined") {
+  const statsSection = document.getElementById("stats");
+  if (statsSection) {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        statsInView = entry.isIntersecting;
+      });
+    }, { threshold: 0.1 });
+    observer.observe(statsSection);
+  }
+}
 setInterval(() => {
-  const v = document.getElementById("viewStats");
-  if (v && v.classList.contains("active")) loadStats();
+  if (statsInView) loadStats();
 }, 3000);
 
 // ============ Toolkit View ============
