@@ -168,6 +168,7 @@ type ModelRegistry struct {
 	Clients     map[string]ProviderClient
 	Routing     RoutingConfig
 	Storage     StorageConfig // storage.surrealdb 段；凭据不在其中，只从环境变量读
+	Cache       CacheConfig   // cache 段：上游前缀缓存的处理方式（见 docs/design/prompt-caching.md）
 	remote      ConfigStore   // nil = file-only；DB 可用时 config 以它为准
 	configPath  string
 
@@ -266,6 +267,7 @@ func LoadRegistry(path string) (*ModelRegistry, error) {
 		Clients:        make(map[string]ProviderClient),
 		Routing:        cfg.Routing,
 		Storage:        cfg.Storage,
+		Cache:          cfg.Cache,
 		configPath:     path,
 		providerOrder:  mergeProviderOrder(cfg.Providers, legacy.Routing.PreferenceOrder),
 		rr:             map[string]*uint64{},

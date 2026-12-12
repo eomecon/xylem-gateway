@@ -248,10 +248,20 @@ func (s *AnthropicStream) Finish(finish string, usage *core.Usage) {
 	if finish == "" {
 		finish = "end_turn"
 	}
-	u := map[string]any{"input_tokens": 0, "output_tokens": 0}
+	u := map[string]any{
+		"input_tokens":                0,
+		"output_tokens":               0,
+		"cache_read_input_tokens":     0,
+		"cache_creation_input_tokens": 0,
+	}
 	if usage != nil {
-		u["input_tokens"] = usage.PromptTokens
+		// Same split as the one-shot response (see ToAnthropicResponse): Anthropic's
+		// input_tokens excludes the cache, so a hit is reported in its own field. A
+		// client that adds the two must not count the prefix twice.
+		u["input_tokens"] = nonNegative(usage.PromptTokens - usage.CachedTokens)
 		u["output_tokens"] = usage.CompletionTokens
+		u["cache_read_input_tokens"] = usage.CachedTokens
+		u["cache_creation_input_tokens"] = usage.CacheWriteTokens
 	}
 	s.w.SendEvent("message_delta", map[string]any{
 		"type":  "message_delta",

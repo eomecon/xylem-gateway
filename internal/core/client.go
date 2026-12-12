@@ -385,7 +385,7 @@ func (c *AnthropicChatClient) chat(ctx context.Context, req *ChatRequest, apiKey
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
-	system, msgs := anthropicToolMessages(req.Messages)
+	system, msgs, srcLast := anthropicToolMessages(req.Messages)
 	payload := map[string]any{
 		"model":       req.Model,
 		"max_tokens":  maxTokens,
@@ -405,6 +405,9 @@ func (c *AnthropicChatClient) chat(ctx context.Context, req *ChatRequest, apiKey
 			payload["tool_choice"] = tc
 		}
 	}
+	// The client's cache markers travel to the upstream here; without this hop the
+	// prefix is billed in full on every turn (see docs/design/prompt-caching.md).
+	applyAnthropicCache(payload, req, srcLast)
 	up, err := c.post(ctx, payload, req.Headers, apiKey)
 	if err != nil {
 		return nil, err
@@ -479,6 +482,7 @@ func anthropicChatResponse(up *AnthropicResponseUpstream) (*ChatResponse, error)
 			CompletionTokens: up.Usage.OutputTokens,
 			TotalTokens:      up.Usage.promptTokens() + up.Usage.OutputTokens,
 			CachedTokens:     up.Usage.cachedTokens(),
+			CacheWriteTokens: up.Usage.CacheCreationInputTokens,
 		},
 	}, nil
 }
@@ -486,24 +490,30 @@ func anthropicChatResponse(up *AnthropicResponseUpstream) (*ChatResponse, error)
 // anthropicToolMessages converts the internal (OpenAI-shaped) history into Anthropic messages: system
 // turns are hoisted to the top-level `system`, tool results become `tool_result` blocks, and
 // consecutive same-role turns are merged because Anthropic wants strictly alternating roles.
-func anthropicToolMessages(messages []Message) (string, []map[string]any) {
+//
+// The third return value maps every emitted turn to the index of the last internal message folded
+// into it, which is how a cache breakpoint ("up to the end of message N") is placed on the right
+// turn after that merging.
+func anthropicToolMessages(messages []Message) (string, []map[string]any, []int) {
 	type run struct {
 		role   string
 		blocks []map[string]any
+		src    int // index of the last internal message folded into this turn
 	}
 	var sys []string
 	runs := make([]run, 0, len(messages))
-	add := func(role string, blocks []map[string]any) {
+	add := func(role string, blocks []map[string]any, src int) {
 		if len(blocks) == 0 {
 			return
 		}
 		if n := len(runs); n > 0 && runs[n-1].role == role {
 			runs[n-1].blocks = append(runs[n-1].blocks, blocks...)
+			runs[n-1].src = src
 			return
 		}
-		runs = append(runs, run{role: role, blocks: blocks})
+		runs = append(runs, run{role: role, blocks: blocks, src: src})
 	}
-	for _, m := range messages {
+	for idx, m := range messages {
 		switch m.Role {
 		case "system":
 			if m.Content != "" {
@@ -530,14 +540,14 @@ func anthropicToolMessages(messages []Message) (string, []map[string]any) {
 					"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": json.RawMessage(input),
 				})
 			}
-			add("assistant", blocks)
+			add("assistant", blocks, idx)
 		case "tool":
 			add("user", []map[string]any{{
 				"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Content,
-			}})
+			}}, idx)
 		default: // user
 			if m.Content != "" {
-				add("user", []map[string]any{{"type": "text", "text": m.Content}})
+				add("user", []map[string]any{{"type": "text", "text": m.Content}}, idx)
 			}
 		}
 	}
@@ -560,10 +570,12 @@ func anthropicToolMessages(messages []Message) (string, []map[string]any) {
 		runs[i].blocks = first
 	}
 	msgs := make([]map[string]any, 0, len(runs))
+	srcLast := make([]int, 0, len(runs))
 	for _, r := range runs {
 		msgs = append(msgs, map[string]any{"role": r.role, "content": r.blocks})
+		srcLast = append(srcLast, r.src)
 	}
-	return strings.Join(sys, "\n\n"), msgs
+	return strings.Join(sys, "\n\n"), msgs, srcLast
 }
 
 // anthropicTools remaps OpenAI function schemas to Anthropic tool definitions.

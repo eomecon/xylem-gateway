@@ -30,6 +30,11 @@ type RequestLog struct {
 	// CachedIn is the part of TokensIn served from the upstream prefix cache. 0 when the upstream
 	// does not report it.
 	CachedIn int `json:"cached_in,omitempty"`
+	// CacheWrite is the part of TokensIn the upstream wrote into its cache on this request
+	// (Anthropic cache_creation_input_tokens). Together with CachedIn it tells the two kinds of
+	// miss apart: cached_in absent with cache_write > 0 is a local miss (the prefix was stored,
+	// it just was not there yet), while both absent means the upstream reports no cache at all.
+	CacheWrite int `json:"cache_write,omitempty"`
 	// Intent is what auto selection classified the turn as (chat/code/reasoning/long).
 	Intent string `json:"intent,omitempty"`
 	// Score is the intent-weighted breakdown of the served model (nil for requests that never got
@@ -397,6 +402,7 @@ func RecordRequest(req *ChatRequest, resp *ChatResponse, err error, d time.Durat
 		l.TokensIn = resp.Usage.PromptTokens
 		l.TokensOut = resp.Usage.CompletionTokens
 		l.CachedIn = resp.Usage.CachedTokens
+		l.CacheWrite = resp.Usage.CacheWriteTokens
 	}
 	if err != nil {
 		l.Status = "error"

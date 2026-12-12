@@ -23,6 +23,10 @@ type AnthropicIncomingRequest struct {
 	Messages    []AnthropicIncomingMessage `json:"messages"`
 	Tools       []AnthropicTool            `json:"tools"`
 	ToolChoice  json.RawMessage            `json:"tool_choice"`
+	// CacheControl is the request-level marker: Anthropic's automatic caching, one
+	// field that covers the prefix and moves with the conversation. It is not a
+	// block marker, so it is read separately from the per-block ones below.
+	CacheControl json.RawMessage `json:"cache_control"`
 	// Stream asks for an SSE stream. Claude Code always sends it; the gateway
 	// used to ignore it and answer with one body, which the client accepted
 	// but without the point of streaming.
@@ -35,6 +39,9 @@ type AnthropicTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	// CacheControl marks the end of the cacheable tool prefix (a breakpoint is
+	// always on the LAST definition, so only that one is read).
+	CacheControl json.RawMessage `json:"cache_control"`
 }
 
 type AnthropicIncomingMessage struct {
@@ -55,6 +62,10 @@ type anthropicBlock struct {
 	ToolUseID string          `json:"tool_use_id"` // tool_result
 	Content   json.RawMessage `json:"content"`     // tool_result
 	IsError   bool            `json:"is_error"`    // tool_result
+	// CacheControl is the client's prefix-cache marker on this block. It was
+	// silently dropped before (no field to unmarshal into), which is why the
+	// upstream never cached anything (see docs/design/prompt-caching.md).
+	CacheControl json.RawMessage `json:"cache_control"`
 }
 
 // ToChatRequest normalizes an Anthropic request into internal core.ChatRequest:
@@ -62,22 +73,32 @@ type anthropicBlock struct {
 // tool_use / tool_result blocks become OpenAI tool_calls / role=tool messages, and `tools` is translated
 // to the OpenAI function schema. Without the last part the upstream model never learns the tools and
 // writes its call as prose (e.g. DeepSeek's <|DSML|> markup), which the client renders as text.
+//
+// The client's cache_control markers are collected into ChatRequest.Cache as they are found: a marker
+// is a prefix breakpoint, so all that has to survive the normalisation is "which positions are
+// cacheable up to". Nothing is reordered or rewritten here — the message order stays the client's.
 func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 	if req == nil || len(req.Messages) == 0 {
 		return nil, &core.BadRequestError{Message: "messages is required"}
 	}
-	sys, err := anthropicText(req.System)
+	sys, sysCache, err := anthropicBlocks(req.System)
 	if err != nil {
 		return nil, &core.BadRequestError{Message: "invalid system: " + err.Error()}
 	}
+	intent := &core.CacheIntent{System: hasCacheControl(sysCache), TTL: cacheControlTTL(sysCache)}
 	msgs := make([]core.Message, 0, len(req.Messages)+1)
 	for _, m := range req.Messages {
 		// clients such as Claude Code may put the system prompt in messages;
 		// fold it into the top-level system text instead of erroring (the upstream Messages API has no system role).
 		if m.Role == "system" {
-			text, terr := anthropicText(m.Content)
+			text, msgCache, terr := anthropicBlocks(m.Content)
 			if terr != nil {
 				return nil, &core.BadRequestError{Message: "invalid message content: " + terr.Error()}
+			}
+			// a marker on a system block still describes the system prefix
+			if hasCacheControl(msgCache) {
+				intent.System = true
+				intent.TTL = pickTTL(intent.TTL, cacheControlTTL(msgCache))
 			}
 			if text != "" {
 				if sys != "" {
@@ -90,20 +111,42 @@ func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 		if m.Role != "user" && m.Role != "assistant" {
 			return nil, &core.BadRequestError{Message: "invalid role: " + m.Role}
 		}
-		turn, terr := anthropicTurn(m)
+		turn, turnCache, terr := anthropicTurn(m)
 		if terr != nil {
 			return nil, &core.BadRequestError{Message: "invalid message content: " + terr.Error()}
 		}
 		msgs = append(msgs, turn...)
+		// "cache up to the end of this message": the marker sits on its last block
+		if len(turn) > 0 && hasCacheControl(turnCache) {
+			intent.Breakpoints = append(intent.Breakpoints, len(msgs)-1)
+			intent.TTL = pickTTL(intent.TTL, cacheControlTTL(turnCache))
+		}
 	}
 	if sys != "" {
 		msgs = append([]core.Message{{Role: "system", Content: sys}}, msgs...)
+		// the folded system turn shifted every recorded index by one
+		for i := range intent.Breakpoints {
+			intent.Breakpoints[i]++
+		}
 	}
 	tools, err := anthropicTools(req.Tools)
 	if err != nil {
 		return nil, &core.BadRequestError{Message: "invalid tools: " + err.Error()}
 	}
-	return &core.ChatRequest{
+	// the breakpoint of a tool array is on its last definition; the array itself is forwarded in order
+	if n := len(req.Tools); n > 0 && hasCacheControl(req.Tools[n-1].CacheControl) {
+		intent.Tools = true
+		intent.TTL = pickTTL(intent.TTL, cacheControlTTL(req.Tools[n-1].CacheControl))
+	}
+	if hasCacheControl(req.CacheControl) {
+		// request-level marker: one field covering the prefix, following the last turn
+		intent.Explicit = true
+		intent.TTL = pickTTL(intent.TTL, cacheControlTTL(req.CacheControl))
+		if len(msgs) > 0 {
+			intent.Breakpoints = append(intent.Breakpoints, len(msgs)-1)
+		}
+	}
+	chat := &core.ChatRequest{
 		Model:       req.Model,
 		Messages:    msgs,
 		MaxTokens:   req.MaxTokens,
@@ -111,34 +154,44 @@ func ToChatRequest(req *AnthropicIncomingRequest) (*core.ChatRequest, error) {
 		Tools:       tools,
 		ToolChoice:  anthropicToolChoice(req.ToolChoice),
 		Stream:      req.Stream,
-	}, nil
+	}
+	if intent.System || intent.Tools || len(intent.Breakpoints) > 0 {
+		chat.Cache = intent
+	}
+	return chat, nil
 }
 
 // anthropicTurn expands one Anthropic turn into the messages OpenAI expects: a plain user/assistant
 // text message, an assistant message carrying tool_calls, and one role=tool message per tool_result.
-func anthropicTurn(m AnthropicIncomingMessage) ([]core.Message, error) {
+// It also returns the cache_control of the turn's LAST block (nil when it carries none), which is
+// where the client put its "cache up to here" breakpoint.
+func anthropicTurn(m AnthropicIncomingMessage) ([]core.Message, json.RawMessage, error) {
 	trimmed := bytes.TrimSpace(m.Content)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	// Only a JSON string takes the fast path: a block array must be walked below, otherwise
 	// tool_use / tool_result blocks are silently flattened into text and the tools never reach the model.
 	if trimmed[0] == '"' {
 		var s string
 		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return nil, errors.New("expected string content")
+			return nil, nil, errors.New("expected string content")
 		}
 		if s == "" {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return []core.Message{{Role: m.Role, Content: s}}, nil
+		return []core.Message{{Role: m.Role, Content: s}}, nil, nil
 	}
 	if trimmed[0] != '[' {
-		return nil, errors.New("expected string or content block array")
+		return nil, nil, errors.New("expected string or content block array")
 	}
 	var blocks []anthropicBlock
 	if err := json.Unmarshal(trimmed, &blocks); err != nil {
-		return nil, errors.New("invalid content block array")
+		return nil, nil, errors.New("invalid content block array")
+	}
+	var lastCache json.RawMessage
+	if n := len(blocks); n > 0 {
+		lastCache = blocks[n-1].CacheControl
 	}
 	var text strings.Builder
 	var reasoning strings.Builder
@@ -177,7 +230,7 @@ func anthropicTurn(m AnthropicIncomingMessage) ([]core.Message, error) {
 		case "tool_result":
 			out, terr := anthropicText(b.Content)
 			if terr != nil {
-				return nil, errors.New("invalid tool_result content: " + terr.Error())
+				return nil, nil, errors.New("invalid tool_result content: " + terr.Error())
 			}
 			if b.IsError && out != "" {
 				out = "[tool error] " + out
@@ -194,9 +247,9 @@ func anthropicTurn(m AnthropicIncomingMessage) ([]core.Message, error) {
 			ReasoningContent: reasoning.String(), ReasoningSignature: signature})
 	}
 	if len(out) == 0 && len(results) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
-	return out, nil
+	return out, lastCache, nil
 }
 
 // anthropicTools translates Anthropic tools (input_schema) into the OpenAI function schema.
@@ -261,24 +314,66 @@ func anthropicToolChoice(raw json.RawMessage) json.RawMessage {
 // anthropicText parses the Anthropic content/system fields: accepts a plain string or
 // a [{type:"text",text:...}] text-block array.
 func anthropicText(raw json.RawMessage) (string, error) {
+	text, _, err := anthropicBlocks(raw)
+	return text, err
+}
+
+// anthropicBlocks parses the same shapes as anthropicText and also reports the cache_control of the
+// LAST block. Anthropic treats a marker as "cache everything up to here", so of all the markers in
+// one array only the trailing one carries information — an array whose last block has no marker
+// means "no breakpoint", even if an earlier block has one.
+func anthropicBlocks(raw json.RawMessage) (string, json.RawMessage, error) {
 	if len(raw) == 0 || string(raw) == "null" {
-		return "", nil
+		return "", nil, nil
 	}
 	var s string
 	if err := json.Unmarshal(raw, &s); err == nil {
-		return s, nil
+		return s, nil, nil
 	}
-	var blocks []core.ContentBlock
+	var blocks []anthropicBlock
 	if err := json.Unmarshal(raw, &blocks); err != nil {
-		return "", errors.New("expected string or text block array")
+		return "", nil, errors.New("expected string or text block array")
 	}
 	var sb strings.Builder
+	var last json.RawMessage
 	for _, b := range blocks {
 		if b.Type == "text" || b.Type == "textarea" {
 			sb.WriteString(b.Text)
 		}
+		// reassigned (not kept) on every block: only the last block's marker counts
+		last = b.CacheControl
 	}
-	return sb.String(), nil
+	return sb.String(), last, nil
+}
+
+// hasCacheControl reports whether a raw cache_control field carries an actual object.
+func hasCacheControl(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null"
+}
+
+// cacheControlTTL extracts the ttl of a cache_control object ("5m" / "1h"); empty means the
+// upstream's own default.
+func cacheControlTTL(raw json.RawMessage) string {
+	if !hasCacheControl(raw) {
+		return ""
+	}
+	var cc struct {
+		TTL string `json:"ttl"`
+	}
+	if json.Unmarshal(raw, &cc) != nil {
+		return ""
+	}
+	return strings.TrimSpace(cc.TTL)
+}
+
+// pickTTL keeps the first ttl found: the client may repeat the same ttl on every marker, and a
+// request that mixes them has no single answer, so the first one wins predictably.
+func pickTTL(current, next string) string {
+	if current != "" {
+		return current
+	}
+	return next
 }
 
 // ToAnthropicResponse converts the internal unified response into Anthropic Messages API format.
@@ -328,7 +423,7 @@ func ToAnthropicResponse(resp *core.ChatResponse) map[string]any {
 			"input_tokens":                nonNegative(resp.Usage.PromptTokens - resp.Usage.CachedTokens),
 			"output_tokens":               resp.Usage.CompletionTokens,
 			"cache_read_input_tokens":     resp.Usage.CachedTokens,
-			"cache_creation_input_tokens": 0,
+			"cache_creation_input_tokens": resp.Usage.CacheWriteTokens,
 		},
 	}
 }
