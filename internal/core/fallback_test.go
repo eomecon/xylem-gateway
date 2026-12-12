@@ -35,8 +35,8 @@ func TestClassifyFailure(t *testing.T) {
 		{"timeout", context.DeadlineExceeded, ReasonNetwork},
 		// Not reroutable: the request itself is wrong, every upstream answers the same.
 		{"400", &UpstreamError{StatusCode: 400, Message: "invalid request"}, ReasonClientError},
-		{"401", &UpstreamError{StatusCode: 401, Message: "invalid api key"}, ReasonClientError},
-		{"403", &UpstreamError{StatusCode: 403, Message: "forbidden"}, ReasonClientError},
+		{"401", &UpstreamError{StatusCode: 401, Message: "invalid api key"}, ReasonAuth},
+		{"403", &UpstreamError{StatusCode: 403, Message: "forbidden"}, ReasonAuth},
 		{"404", &UpstreamError{StatusCode: 404, Message: "no such model"}, ReasonClientError},
 		{"413", &UpstreamError{StatusCode: 413, Message: "payload too large"}, ReasonClientError},
 		{"422", &UpstreamError{StatusCode: 422, Message: "unprocessable"}, ReasonClientError},
@@ -50,7 +50,7 @@ func TestClassifyFailure(t *testing.T) {
 	}
 	// The retryable set is exactly the upstream-side classes; client errors and "no failure"
 	// must never spend another provider's quota.
-	for _, r := range []FallbackReason{ReasonRateLimited, ReasonQuota, ReasonCapacity, ReasonUpstream, ReasonNetwork} {
+	for _, r := range []FallbackReason{ReasonRateLimited, ReasonQuota, ReasonCapacity, ReasonUpstream, ReasonNetwork, ReasonAuth} {
 		if !r.Retryable() {
 			t.Fatalf("%q must be retryable", r)
 		}
@@ -195,6 +195,45 @@ func TestFallbackDoesNotRerouteClientError(t *testing.T) {
 	}
 	if healthy.hits.Load() != 0 {
 		t.Fatalf("secondary was tried %d times for a client error", healthy.hits.Load())
+	}
+}
+
+// A 401 from the primary (expired key) must not fail the turn: the secondary has its own key
+// and should serve the request.
+func TestFallbackAuthError(t *testing.T) {
+	resetStatsForTest()
+	unauthorized := newFakeProvider(t, 401, `{"error":{"message":"invalid api key"}}`)
+	healthy := newFakeProvider(t, 200, "served-by-secondary")
+	registryFor(t,
+		`{"preference_order":["primary","secondary"]}`,
+		providerBlock("primary", unauthorized.srv.URL, "m1"),
+		providerBlock("secondary", healthy.srv.URL, "m2"),
+	)
+
+	req := &ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}, Source: "openai"}
+	resp, err := HandleChat(req)
+	if err != nil {
+		t.Fatalf("want the secondary to serve after a 401, got %v", err)
+	}
+	if got := resp.Choices[0].Message.Content; got != "served-by-secondary" {
+		t.Fatalf("served by %q, want the secondary's answer", got)
+	}
+	if unauthorized.hits.Load() != 1 || healthy.hits.Load() != 1 {
+		t.Fatalf("hits primary=%d secondary=%d, want 1/1", unauthorized.hits.Load(), healthy.hits.Load())
+	}
+
+	trace := req.Fallback
+	if trace == nil || len(trace.Attempts) != 1 {
+		t.Fatalf("want one failed attempt in the trace, got %+v", trace)
+	}
+	if trace.Attempts[0].Provider != "primary" || trace.Attempts[0].Reason != ReasonAuth {
+		t.Fatalf("unexpected attempt: %+v", trace.Attempts[0])
+	}
+	if trace.Attempts[0].Status != 401 {
+		t.Fatalf("attempt status = %d, want 401", trace.Attempts[0].Status)
+	}
+	if trace.Served != "secondary/m2" || trace.Reroutes != 1 {
+		t.Fatalf("unexpected trace outcome: %+v", trace)
 	}
 }
 

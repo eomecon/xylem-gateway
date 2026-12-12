@@ -102,7 +102,8 @@ intent_stats.chat = { requests, errors, tokens_in, tokens_out, cached_in, score_
 | `capacity` | 503 / 529，或错误体说 `at capacity` / `overloaded` | 是 |
 | `upstream_5xx` | 其它 5xx | 是 |
 | `network` | 连接失败、重置、TLS、等响应头超时 | 是 |
-| `client_error` | 400 / 401 / 403 / 404 / 413 / 422 等 | **否**，原样返回 |
+| `auth_failed` | 401 / 403（不含额度类文案） | 是，换另一个 key 不同的厂商 |
+| `client_error` | 400 / 404 / 413 / 422 等 | **否**，原样返回 |
 
 规则：
 

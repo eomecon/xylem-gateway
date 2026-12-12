@@ -12,6 +12,11 @@ bumps, CI, docs and refactors wait for the next version). See `docs/dev/release.
 
 ## [Unreleased]
 
+### Fixed
+- **401/403 now triggers rerouting**: new `auth_failed` failure category — 401/403 (without a
+  quota phrase) no longer fall into `client_error` and return immediately; instead the request
+  moves to the next provider with a different key (#40)
+
 ## [2.6.0] - 2026-12-11
 
 ### Changed
