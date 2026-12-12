@@ -19,7 +19,7 @@
 <header class="topnav">
   <div class="topnav__bar wrap">
     <a class="skip-link" href="#top">跳到主要内容</a>
-    <a class="brand" href="/ui/#providers" aria-label="Xylem Gateway 控制台首页">
+    <a class="brand" href="/ui/" aria-label="Xylem Gateway 控制台首页">
       <img class="brand__mark" src="/ui/favicon.svg" alt="" width="24" height="24">
       <span class="brand__text">
         <span class="brand__name">Xylem Gateway</span>
@@ -63,22 +63,22 @@
   <section id="viewProviders" class="view active" aria-labelledby="pageTitle">
     <div class="wrap">
     <div class="page-head">
-      <h1 id="pageTitle">厂商与模型</h1>
+      <h1 id="pageTitle">管理已接入的 AI 厂商与模型</h1>
       <p class="crumb" id="pageCrumb">哪些上游可以调用，按什么顺序尝试</p>
     </div>
     <div class="section-head">
-      <h2 class="card-title">已接入厂商</h2>
+      <div class="card-title">已接入厂商</div>
       <div class="section-head__actions">
         <span class="count-badge" id="providerCount">0</span>
         <button id="btnAddProvider" class="btn btn--primary" type="button">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
-          <span>新增厂商</span>
+          <span>添加新厂商</span>
         </button>
       </div>
     </div>
     <div id="providerList"><div class="loading">加载中…</div></div>
     <div class="card">
-      <h2 class="card-title">路由顺序怎么定</h2>
+      <div class="card-title">路由顺序怎么定</div>
       <p class="card-desc" data-i18n-html="sched.note">
         厂商从上到下依次尝试，某家失败就换下一家；模型按意图实时评分（质量带 + 成本/延迟权重），列表里的先后只在评分相同时才起作用。拖动卡片或点上移、下移调整。
       </p>

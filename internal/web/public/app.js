@@ -9,6 +9,8 @@ const EN = {
   // title / navigation
   "管理": "MANAGE",
   "厂商与模型": "Providers & Models",
+  "管理已接入的 AI 厂商与模型": "Manage connected AI providers and models",
+  "启用": "Enable",
   "请求统计": "Requests",
   "Agent 接入": "Agents",
   "连接中…": "connecting…",
@@ -124,6 +126,7 @@ const EN = {
   "取消": "Cancel",
   "添加": "Add",
   "新增厂商": "Add provider",
+  "添加新厂商": "Add new provider",
   "接入一个 OpenAI 或 Anthropic 兼容的 API 厂商": "Connect an OpenAI- or Anthropic-compatible API provider",
   "预设": "Preset",
   "自定义": "Custom",
@@ -520,12 +523,11 @@ function renderProviders() {
           <td class="num muted">${Number(m.max_context) ? Number(m.max_context).toLocaleString() : "–"}</td>
           <td>
             <label class="switch" title="启用/停用模型" data-toggle-model="${encodeURIComponent(p.name)}/${encodeURIComponent(m.name)}">
-              <input type="checkbox" aria-label="启用/停用模型 ${escapeHtml(m.name)}" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+              <span class="switch-label">启用</span>
+              <span class="switch-track-wrap"><input type="checkbox" aria-label="启用/停用模型 ${escapeHtml(m.name)}" ${m.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span></span>
             </label>
           </td>
           <td class="order-cell">
-            <button class="btn small ghost" type="button" title="上移（同分时优先）" data-move-model="up" data-model-provider="${encodeURIComponent(p.name)}" data-move-model-name="${encodeURIComponent(m.name)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-            <button class="btn small ghost" type="button" title="下移" data-move-model="down" data-model-provider="${encodeURIComponent(p.name)}" data-move-model-name="${encodeURIComponent(m.name)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></button>
             <button class="btn small danger" data-del-model="${encodeURIComponent(m.name)}" data-model-provider="${encodeURIComponent(p.name)}">删除</button>
           </td>
         </tr>`).join("");
@@ -543,14 +545,13 @@ function renderProviders() {
         </div>
         <div class="provider-actions">
           <label class="switch" title="启用/停用厂商" data-toggle-provider="${encodeURIComponent(p.name)}">
-            <input type="checkbox" aria-label="启用/停用厂商 ${escapeHtml(p.name)}" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span>
+            <span class="switch-label">启用</span>
+            <span class="switch-track-wrap"><input type="checkbox" aria-label="启用/停用厂商 ${escapeHtml(p.name)}" ${p.enabled === false ? "" : "checked"}><span class="track"></span><span class="thumb"></span></span>
           </label>
           <span class="api-type ${p.api_type === "anthropic" ? "anthropic" : p.api_type === "openai" ? "openai" : ""}">${escapeHtml(p.api_type || "unknown")}</span>
           <span class="count-badge">${models.length} ${LANG === "zh" ? "模型" : (models.length === 1 ? "model" : "models")}</span>
           ${(p.accounts || []).length ? '<span class="count-badge">' + p.accounts.length + (LANG === "zh" ? " 账号" : " accounts") + '</span>' : ''}
           <span class="muted" style="font-size:11px;">${Number(p.timeout_ms) || 0}ms</span>
-          <button class="btn small ghost" type="button" title="上移（提高优先级）" data-move-provider="up" data-move-name="${encodeURIComponent(p.name)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-          <button class="btn small ghost" type="button" title="下移（降低优先级）" data-move-provider="down" data-move-name="${encodeURIComponent(p.name)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></button>
           <button class="btn small ghost" data-edit-provider="${encodeURIComponent(p.name)}">编辑</button>
           <button class="btn small danger" data-del-provider="${encodeURIComponent(p.name)}">删除厂商</button>
         </div>
@@ -1359,7 +1360,7 @@ function renderFallback(fb) {
 }
 
 const VIEWS = {
-  providers: ["厂商与模型", "哪些上游可以调用，按什么顺序尝试"],
+  providers: ["管理已接入的 AI 厂商与模型", "哪些上游可以调用，按什么顺序尝试"],
   stats: ["请求统计", "每个请求打到了谁，花了多少"],
   agents: ["Agent 接入", "把 Claude Code、Codex 这些客户端指向网关"],
   toolkit: ["工具包", "Agent 能用的技能包。不联网也能导入。"],
