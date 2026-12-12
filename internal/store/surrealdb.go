@@ -75,6 +75,8 @@ func ensureNamespace(ctx context.Context, db *surrealdb.DB, ns, database string)
 func ensureTables(ctx context.Context, db *surrealdb.DB) {
 	stmt := "DEFINE TABLE IF NOT EXISTS config SCHEMALESS; DEFINE TABLE IF NOT EXISTS auth_token SCHEMALESS; DEFINE TABLE IF NOT EXISTS toolkit_skill SCHEMALESS;"
 	_, _ = surrealdb.Query[any](ctx, db, stmt, nil)
+	ensureStatsTable(ctx, db)
+	ensureCooldownTable(ctx, db)
 }
 
 // validIdent keeps the DEFINE statement's identifiers away from quoting tricks.

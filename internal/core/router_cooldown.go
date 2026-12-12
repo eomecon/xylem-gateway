@@ -164,6 +164,9 @@ func retryAfterFromBody(body string) time.Duration {
 
 // updateCooldown 记一次尝试的结果，决定升档还是降档。
 // 由 updateHealth 的调用点顺带调（gateway.go / stream_registry.go 那四处）。
+//
+// 持久化走 SurrealDB（cooldown + health 同一事务）；数据库不可用时降级写回
+// cooldown.json，保证降级期间也不丢冷却状态。
 func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 	key := provider + "/" + model
 	kind, retryAfter := classifyUpstreamError(err)
@@ -197,11 +200,13 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 			// Clean up fully recovered entries
 			if c.Level == 0 {
 				delete(r.modelCooldowns, key)
+				r.stateMu.Unlock()
+				r.persistCooldownDeleted(key)
+				return
 			}
+			rec, health := r.cooldownSnapshotLocked(key)
 			r.stateMu.Unlock()
-			if err := r.saveCooldowns(); err != nil {
-				fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
-			}
+			r.persistCooldown(rec, health)
 			return
 		}
 		r.stateMu.Unlock()
@@ -221,10 +226,9 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 		}
 		c.Until = time.Now().Add(retryAfter)
 		c.HardReason = kind.String()
+		rec, health := r.cooldownSnapshotLocked(key)
 		r.stateMu.Unlock()
-		if err := r.saveCooldowns(); err != nil {
-			fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
-		}
+		r.persistCooldown(rec, health)
 		return
 	}
 
@@ -253,13 +257,65 @@ func (r *ModelRegistry) updateCooldown(provider, model string, err error) {
 			// 已到最高档，只刷新冷却时间
 			c.Until = time.Now().Add(steps[len(steps)-1])
 		}
+		rec, health := r.cooldownSnapshotLocked(key)
+		r.stateMu.Unlock()
+		r.persistCooldown(rec, health)
+		return
 	}
 	r.stateMu.Unlock()
+}
 
-	if shouldUp {
-		if err := r.saveCooldowns(); err != nil {
-			fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
+// cooldownSnapshotLocked copies one model's cooldown record and health stats so
+// they can be persisted after the lock is released (a network write must not
+// run while holding stateMu). The caller holds stateMu.
+func (r *ModelRegistry) cooldownSnapshotLocked(key string) (CooldownRecord, *HealthSnapshot) {
+	var rec CooldownRecord
+	if c := r.modelCooldowns[key]; c != nil {
+		rec = CooldownRecord{
+			Model:      key,
+			Until:      c.Until,
+			Level:      c.Level,
+			Streak:     c.Streak,
+			HardReason: c.HardReason,
 		}
+	}
+	var health *HealthSnapshot
+	if h := r.healthStats[key]; h != nil {
+		health = &HealthSnapshot{
+			RequestCount:   h.RequestCount,
+			ErrorCount:     h.ErrorCount,
+			TotalLatencyMs: h.TotalLatencyMs,
+			LatencyMs:      h.LatencyMs,
+			ErrorRate:      h.ErrorRate,
+			LastUpdated:    h.LastUpdated,
+		}
+	}
+	return rec, health
+}
+
+// persistCooldown writes one model's cooldown + health to SurrealDB in a single
+// transaction. When the database is unavailable it falls back to cooldown.json,
+// so no cooldown is lost in degraded mode.
+func (r *ModelRegistry) persistCooldown(rec CooldownRecord, health *HealthSnapshot) {
+	if rec.Model == "" {
+		return
+	}
+	if writeCooldownTxToSurreal(rec.Model, rec, health) {
+		return // SurrealDB is the source of truth; never write the file too
+	}
+	if err := r.saveCooldowns(); err != nil {
+		fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
+	}
+}
+
+// persistCooldownDeleted removes one model's cooldown from SurrealDB. When the
+// database is unavailable it falls back to rewriting cooldown.json.
+func (r *ModelRegistry) persistCooldownDeleted(key string) {
+	if deleteCooldownFromSurreal(key) {
+		return
+	}
+	if err := r.saveCooldowns(); err != nil {
+		fmt.Fprintf(os.Stderr, "[xylem] cooldown persist failed: %v\n", err)
 	}
 }
 
@@ -464,6 +520,85 @@ func cooldownPath() string {
 		return p
 	}
 	return filepath.Join(ConfigDir(), "cooldown.json")
+}
+
+// LoadCooldownsFromSurreal replaces the in-memory cooldown map with the active
+// set held in SurrealDB. Called once after the cooldown sink is attached, so a
+// restart picks up the cooldowns written to the database instead of an empty
+// map (the file is no longer written while the database is reachable). When the
+// database is unavailable the call is a no-op and the file-loaded state stands.
+func (r *ModelRegistry) LoadCooldownsFromSurreal() {
+	recs, ok := listCooldownsFromSurreal()
+	if !ok {
+		return
+	}
+	now := time.Now()
+	r.stateMu.Lock()
+	defer r.stateMu.Unlock()
+	// The database is the durable source of truth once reachable: replace the
+	// file-loaded map with the active set it holds (possibly empty).
+	r.modelCooldowns = make(map[string]*modelCooldown, len(recs))
+	for _, rec := range recs {
+		if rec.Model == "" || !now.Before(rec.Until) {
+			continue
+		}
+		r.modelCooldowns[rec.Model] = &modelCooldown{
+			Until:      rec.Until,
+			Level:      rec.Level,
+			Streak:     rec.Streak,
+			HardReason: rec.HardReason,
+		}
+	}
+}
+
+// CooldownView is one cooling model's shape in GET /api/cooldown. It mirrors
+// the cooldown.json entry shape so an existing consumer keeps working.
+type CooldownView struct {
+	Until      time.Time `json:"until"`
+	Level      int       `json:"level"`
+	Streak     int       `json:"streak"`
+	HardReason string    `json:"hard_reason,omitempty"`
+}
+
+// GetActiveCooldowns returns every cooling model, keyed by "provider/model",
+// in the same shape as the cooldown section of ~/.xylem/cooldown.json. It is the
+// source for GET /api/cooldown: SurrealDB when reachable (the durable copy),
+// otherwise the in-memory map (degraded mode).
+func GetActiveCooldowns() map[string]CooldownView {
+	out := map[string]CooldownView{}
+	if recs, ok := listCooldownsFromSurreal(); ok {
+		for _, rec := range recs {
+			if rec.Model == "" {
+				continue
+			}
+			out[rec.Model] = CooldownView{
+				Until:      rec.Until,
+				Level:      rec.Level,
+				Streak:     rec.Streak,
+				HardReason: rec.HardReason,
+			}
+		}
+		return out
+	}
+	reg := CurrentRegistry()
+	if reg == nil {
+		return out
+	}
+	reg.stateMu.RLock()
+	defer reg.stateMu.RUnlock()
+	now := time.Now()
+	for k, c := range reg.modelCooldowns {
+		if c == nil || !now.Before(c.Until) {
+			continue
+		}
+		out[k] = CooldownView{
+			Until:      c.Until,
+			Level:      c.Level,
+			Streak:     c.Streak,
+			HardReason: c.HardReason,
+		}
+	}
+	return out
 }
 
 // CooldownConfig 是配置文件的冷却配置形状。

@@ -90,6 +90,24 @@ func attachRemoteConfig() error {
 		core.AttachToolkitStore(ks)
 	}
 
+	// The stats sink writes request logs to SurrealDB as the primary target;
+	// the file ledger (stats.jsonl) is the fallback when the database is
+	// unreachable. The sink implements StatsRecorder + StatsReader + StatsQuerier.
+	if ss, ok := sink.(core.StatsSink); ok {
+		core.AttachStatsSink(ss)
+		warnf("stats writing to surrealdb")
+	}
+
+	// The cooldown sink writes model cooldown state to SurrealDB (cooldown +
+	// health in one transaction); the in-memory map and cooldown.json remain the
+	// fallback. After attaching, adopt the database's active set so a restart
+	// resumes the cooldowns that live there instead of an empty map.
+	if cs2, ok := sink.(core.CooldownSink); ok {
+		core.AttachCooldownSink(cs2)
+		reg.LoadCooldownsFromSurreal()
+		warnf("cooldown writing to surrealdb")
+	}
+
 	adopted, err := reg.AttachRemoteConfig(ctx, cs)
 	if err != nil {
 		warnf("remote config unavailable, continuing with the local file: %v", err)

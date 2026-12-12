@@ -175,6 +175,12 @@ func recordStat(l RequestLog) {
 	statsMu.Lock()
 	applyStatLocked(l)
 	statsMu.Unlock()
+	// SurrealDB is the primary write target; the file ledger is the fallback
+	// when the database is unreachable. When the write succeeds we skip the
+	// jsonl append so the file does not grow with duplicate records.
+	if recordStatToSurreal(l) {
+		return
+	}
 	appendStat(l)
 }
 
@@ -573,6 +579,11 @@ func GetStats() StatsSnapshot {
 	}
 	recent := make([]RequestLog, len(statsRecent))
 	copy(recent, statsRecent)
+	// When SurrealDB is available, prefer its recent list: it survives restarts
+	// and is not bounded by the in-memory ring size.
+	if dbRecent := recentFromSurreal(maxRecentLogs); len(dbRecent) > 0 {
+		recent = dbRecent
+	}
 	var health map[string]HealthView
 	if reg := loadRegistry(); reg != nil {
 		raw := reg.getHealthStats()
